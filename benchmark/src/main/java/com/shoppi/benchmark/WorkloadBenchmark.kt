@@ -17,6 +17,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.platform.app.InstrumentationRegistry
+import com.shoppi.benchmark.BenchAppDriver.inspectUniqueVisibleEnabledField
 import com.shoppi.benchmark.BenchAppDriver.requireText
 import com.shoppi.benchmark.BenchAppDriver.requireVisible
 import com.shoppi.benchmark.BenchAppDriver.swipeCatalog

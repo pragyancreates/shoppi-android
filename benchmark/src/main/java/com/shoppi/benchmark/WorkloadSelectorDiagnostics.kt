@@ -7,6 +7,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
+import com.shoppi.benchmark.BenchAppDriver.inspectUniqueVisibleEnabledField
 import com.shoppi.benchmark.BenchAppDriver.requireText
 import com.shoppi.benchmark.BenchAppDriver.requireVisible
 import com.shoppi.benchmark.BenchAppDriver.tapText
