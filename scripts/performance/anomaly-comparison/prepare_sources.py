@@ -10,6 +10,7 @@ BASE = "afd040edf5916f3f2bd9e0c8c096fff7e013cbf4"
 FILES = (
     "core/model/src/main/kotlin/com/shoppi/model/analytics/AnomalyEngine.kt",
     "core/model/src/main/kotlin/com/shoppi/model/analytics/ReorderEngine.kt",
+    "core/model/src/main/kotlin/com/shoppi/model/analytics/FullDaysBetween.kt",
     "core/model/src/main/kotlin/com/shoppi/model/stock/AnalyticsMovementKind.kt",
     "core/model/src/main/kotlin/com/shoppi/model/stock/QuantityFormat.kt",
     "core/model/src/main/kotlin/com/shoppi/model/Quantity.kt",
