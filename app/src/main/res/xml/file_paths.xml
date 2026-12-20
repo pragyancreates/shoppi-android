@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="invoices" path="invoices/" />
+    <cache-path name="receipts" path="receipts/" />
+    <cache-path name="statements" path="statements/" />
+    <cache-path name="daybook" path="daybook/" />
+    <cache-path name="purchase-orders" path="purchase-orders/" />
+</paths>

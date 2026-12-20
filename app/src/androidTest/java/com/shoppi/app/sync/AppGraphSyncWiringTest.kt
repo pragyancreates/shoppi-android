@@ -1,0 +1,90 @@
+package com.shoppi.app.sync
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.google.common.truth.Truth.assertThat
+import com.shoppi.app.di.AppGraph
+import com.shoppi.data.cloud.CloudSessionStore
+import com.shoppi.database.entity.SyncStateEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * M23 T8 wiring pin: the engine holder and scheduling deps exist exactly when
+ * the build is cloud-configured. local.properties presence is build-variant
+ * dependent; this test asserts the branch matching THIS test APK's BuildConfig.
+ */
+@RunWith(AndroidJUnit4::class)
+class AppGraphSyncWiringTest {
+    private lateinit var context: Context
+    private lateinit var graph: AppGraph
+    private lateinit var databaseName: String
+    private lateinit var keyStoreFileName: String
+
+    @Before fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        val suffix = System.nanoTime()
+        databaseName = "shoppi_syncgraph_test_$suffix.db"
+        keyStoreFileName = "shoppi_syncgraph_test_$suffix.preferences_pb"
+        graph = AppGraph(context, databaseName, keyStoreFileName)
+        SyncGraph.clearForTests()
+    }
+
+    @After fun tearDown() {
+        try { WorkManager.getInstance(context).cancelUniqueWork(SyncScheduling.UNIQUE_PERIODIC).getResult().get() } catch (_: Exception) {}
+        try { runBlocking { graph.databaseProvider.database() }.close() } catch (_: Exception) {}
+        try { context.deleteDatabase(databaseName) } catch (_: Exception) {}
+        val path = context.getDatabasePath(databaseName).path
+        File(path).delete(); File("$path-journal").delete()
+        File("$path-wal").delete(); File("$path-shm").delete()
+        File(File(context.filesDir, "datastore"), keyStoreFileName).delete()
+        SyncGraph.clearForTests()
+    }
+
+    /**
+     * FIX R1 pin: a store that was linked BEFORE this init (the upgraded
+     * pre-M23 case) must seed periodic work during init itself — Application
+     * onCreate's seed cannot, because schedulingDeps is not published yet.
+     */
+    @Test fun initWithLinkedStoreSeedsPeriodicWork(): Unit = runBlocking {
+        if (!graph.isCloudConfigured()) return@runBlocking // unconfigured build: no cloud work
+        WorkManager.getInstance(context).cancelUniqueWork(SyncScheduling.UNIQUE_PERIODIC).getResult().get()
+
+        // Stage link + session through a seed graph over the SAME encrypted DB.
+        val seedGraph = AppGraph(context, databaseName, keyStoreFileName)
+        seedGraph.init()
+        seedGraph.syncStateDao.put(SyncStateEntity("cloud_session", "session-json", 0L))
+        seedGraph.syncStateDao.put(
+            SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_ID, "cloud-company-1", 0L),
+        )
+        seedGraph.databaseProvider.database().close()
+
+        // Fresh init now sees the staged link and must enqueue periodic work.
+        graph.init()
+        val infos: List<WorkInfo> = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(SyncScheduling.UNIQUE_PERIODIC).get()
+        assertThat(infos).hasSize(1)
+        assertThat(infos[0].state).isEqualTo(WorkInfo.State.ENQUEUED)
+    }
+
+    @Test fun engineHolderMatchesConfiguredBuild() = runBlocking {
+        graph.init()
+
+        if (graph.isCloudConfigured()) {
+            assertThat(SyncGraph.engineProvider).isNotNull()
+            assertThat(SyncGraph.engineProvider!!.current()).isNotNull()
+            assertThat(SyncGraph.schedulingDeps).isNotNull()
+            assertThat(SyncGraph.schedulingDeps!!.isConfigured()).isTrue()
+        } else {
+            assertThat(SyncGraph.engineProvider).isNull()
+            assertThat(SyncGraph.schedulingDeps).isNull()
+        }
+    }
+}

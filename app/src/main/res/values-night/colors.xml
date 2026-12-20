@@ -1,0 +1,4 @@
+<resources>
+    <!-- Strict dark identity: the launcher tile must never flash white. -->
+    <color name="ic_launcher_background">#FF000000</color>
+</resources>

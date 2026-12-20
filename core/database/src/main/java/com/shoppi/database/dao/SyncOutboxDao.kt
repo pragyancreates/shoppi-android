@@ -1,0 +1,97 @@
+package com.shoppi.database.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import com.shoppi.database.entity.SyncOutboxEntity
+
+@Dao
+interface SyncOutboxDao {
+
+    @Insert
+    suspend fun insert(entry: SyncOutboxEntity)
+
+    @Query(
+        """
+        SELECT * FROM sync_outbox
+        WHERE status = 'PENDING'
+        ORDER BY created_at ASC, op_id ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun pending(limit: Int): List<SyncOutboxEntity>
+
+    @Query("UPDATE sync_outbox SET status = :status, error = :error WHERE op_id = :opId")
+    suspend fun updateStatus(opId: String, status: String, error: String?)
+
+    /**
+     * M23 protocol: all actionable rows in insertion order - every PENDING
+     * row plus FAILED rows whose backoff has elapsed. CONFLICT rows are never
+     * due. rowid (insertion order) is the tie-breaker for equal created_at.
+     */
+    @Query(
+        """
+        SELECT * FROM sync_outbox
+        WHERE status = 'PENDING' OR (status = 'FAILED' AND next_attempt_at <= :nowMillis)
+        ORDER BY rowid ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun due(nowMillis: Long, limit: Int): List<SyncOutboxEntity>
+
+    /** Acknowledge = physical delete; missing ids are a no-op. */
+    @Query("DELETE FROM sync_outbox WHERE op_id IN (:opIds)")
+    suspend fun ack(opIds: List<String>)
+
+    /** Transport failure: status FAILED, attempt count and next retry time stored. */
+    @Query(
+        "UPDATE sync_outbox SET status = 'FAILED', attempt_count = :attempt, " +
+            "next_attempt_at = :nextAttemptAt, error = :error WHERE op_id = :opId",
+    )
+    suspend fun markFailed(opId: String, attempt: Int, nextAttemptAt: Long, error: String)
+
+    /** Server rejection: terminal CONFLICT, never retried automatically. */
+    @Query("UPDATE sync_outbox SET status = 'CONFLICT', error = :error WHERE op_id = :opId")
+    suspend fun markConflict(opId: String, error: String)
+
+    /** Non-terminal work for one entity (PENDING + FAILED), in insertion order. */
+    @Query(
+        """
+        SELECT * FROM sync_outbox
+        WHERE entity_type = :entityType AND entity_id = :entityId
+          AND status IN ('PENDING', 'FAILED')
+        ORDER BY rowid ASC
+        """,
+    )
+    suspend fun pendingForEntity(entityType: String, entityId: String): List<SyncOutboxEntity>
+
+    /**
+     * M23 fix round: all non-terminal rows of one entity type (PENDING + FAILED
+     * + CONFLICT), in insertion order. Needed by dependency/coverage gates that
+     * must see aggregates outside the current `due()` snapshot (backoff/conflict).
+     */
+    @Query(
+        """
+        SELECT * FROM sync_outbox
+        WHERE entity_type = :entityType AND status IN ('PENDING', 'FAILED', 'CONFLICT')
+        ORDER BY rowid ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun allNonTerminalForType(entityType: String, limit: Int): List<SyncOutboxEntity>
+
+    /** Count of actionable work (PENDING + FAILED), including scheduled retries. */
+    @Query("SELECT COUNT(*) FROM sync_outbox WHERE status IN ('PENDING', 'FAILED')")
+    suspend fun countPending(): Int
+
+    @Query("SELECT * FROM sync_outbox WHERE status = 'CONFLICT' ORDER BY rowid ASC")
+    suspend fun conflicts(): List<SyncOutboxEntity>
+
+    /**
+     * Wave #5 (signed-out null-stamp healing): single atomic UPDATE stamping
+     * ops created while signed out (company_id IS NULL) to the relinked
+     * company. Rows stamped with any other company are deliberately untouched.
+     */
+    @Query("UPDATE sync_outbox SET company_id = :companyId WHERE company_id IS NULL")
+    suspend fun stampNullCompany(companyId: String): Int
+}

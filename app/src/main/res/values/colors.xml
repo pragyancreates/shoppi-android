@@ -1,0 +1,6 @@
+<resources>
+    <color name="shoppi_light_background">#FFFFFF</color>
+    <color name="shoppi_dark_background">#000000</color>
+    <!-- Adaptive launcher icon: strict green day / black night (values-night). -->
+    <color name="ic_launcher_background">#FF006D3C</color>
+</resources>

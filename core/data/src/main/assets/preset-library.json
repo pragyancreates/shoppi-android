@@ -1,0 +1,3626 @@
+[
+  {
+    "key": "television",
+    "label": "Television",
+    "displayNoun": "TV",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "televisions",
+    "aliases": [
+      "tv",
+      "television",
+      "led tv",
+      "smart tv"
+    ],
+    "keywords": [
+      "led",
+      "qled",
+      "oled",
+      "4k",
+      "2k",
+      "1080p",
+      "uhd",
+      "screen"
+    ],
+    "fields": [
+      {
+        "key": "size_in_inches",
+        "label": "Size",
+        "type": "number",
+        "unit": "in"
+      },
+      {
+        "key": "display",
+        "label": "Display",
+        "type": "select",
+        "options": [
+          "LED",
+          "QLED",
+          "OLED"
+        ]
+      },
+      {
+        "key": "resolution",
+        "label": "Resolution",
+        "type": "select",
+        "options": [
+          "1080p",
+          "2K",
+          "4K"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8528",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "size_in_inches"
+    ]
+  },
+  {
+    "key": "refrigerator",
+    "label": "Refrigerator",
+    "displayNoun": "Fridge",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "refrigeration",
+    "aliases": [
+      "fridge",
+      "refrigerator",
+      "deep fridge"
+    ],
+    "keywords": [
+      "single door",
+      "double door",
+      "side by side",
+      "frost free",
+      "litre",
+      "litres",
+      "star"
+    ],
+    "fields": [
+      {
+        "key": "capacity_litres",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "L"
+      },
+      {
+        "key": "door_type",
+        "label": "Door type",
+        "type": "select",
+        "options": [
+          "Single Door",
+          "Double Door",
+          "Side by Side"
+        ]
+      },
+      {
+        "key": "star_rating",
+        "label": "Star rating",
+        "type": "select",
+        "options": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8418",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_litres"
+    ]
+  },
+  {
+    "key": "washing_machine",
+    "label": "Washing Machine",
+    "displayNoun": "Washing Machine",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "washing-machines",
+    "aliases": [
+      "washing machine",
+      "washer",
+      "wm"
+    ],
+    "keywords": [
+      "front load",
+      "top load",
+      "semi automatic",
+      "fully automatic",
+      "kg"
+    ],
+    "fields": [
+      {
+        "key": "capacity_kg",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "kg"
+      },
+      {
+        "key": "load_type",
+        "label": "Load type",
+        "type": "select",
+        "options": [
+          "Front Load",
+          "Top Load"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8450",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_kg"
+    ]
+  },
+  {
+    "key": "air_conditioner",
+    "label": "Air Conditioner",
+    "displayNoun": "AC",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "air-conditioners",
+    "aliases": [
+      "ac",
+      "split ac",
+      "window ac",
+      "air conditioner"
+    ],
+    "keywords": [
+      "split",
+      "window",
+      "ton",
+      "1.5 ton",
+      "inverter ac",
+      "star"
+    ],
+    "fields": [
+      {
+        "key": "capacity_ton",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "ton"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Split",
+          "Window"
+        ]
+      },
+      {
+        "key": "star_rating",
+        "label": "Star rating",
+        "type": "select",
+        "options": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8415",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_ton"
+    ]
+  },
+  {
+    "key": "microwave_oven",
+    "label": "Microwave / Oven",
+    "displayNoun": "Microwave",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "kitchen-appliances",
+    "aliases": [
+      "microwave",
+      "oven",
+      "otg"
+    ],
+    "keywords": [
+      "solo",
+      "convection",
+      "grill",
+      "otg",
+      "litre",
+      "watt"
+    ],
+    "fields": [
+      {
+        "key": "capacity_litres",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "L"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Solo",
+          "Convection",
+          "OTG"
+        ]
+      },
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8516",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_litres"
+    ]
+  },
+  {
+    "key": "chimney",
+    "label": "Chimney",
+    "displayNoun": "Chimney",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "fans-air-treatment",
+    "aliases": [
+      "chimney",
+      "kitchen hood",
+      "hood"
+    ],
+    "keywords": [
+      "auto clean",
+      "manual",
+      "suction",
+      "filterless",
+      "m3/hr"
+    ],
+    "fields": [
+      {
+        "key": "size_in_inches",
+        "label": "Size",
+        "type": "number",
+        "unit": "in"
+      },
+      {
+        "key": "suction",
+        "label": "Suction",
+        "type": "number",
+        "unit": "m³/hr"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Auto-clean",
+          "Manual"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8414",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "size_in_inches"
+    ]
+  },
+  {
+    "key": "fan",
+    "label": "Fan",
+    "displayNoun": "Fan",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "fans-air-treatment",
+    "aliases": [
+      "fan",
+      "table fan",
+      "wall fan",
+      "ceiling fan",
+      "exhaust fan"
+    ],
+    "keywords": [
+      "table",
+      "wall",
+      "pedestal",
+      "ceiling",
+      "exhaust",
+      "sweep",
+      "mm"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Table",
+          "Wall",
+          "Pedestal",
+          "Ceiling",
+          "Exhaust"
+        ]
+      },
+      {
+        "key": "sweep_mm",
+        "label": "Sweep",
+        "type": "number",
+        "unit": "mm"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8414",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "sweep_mm"
+    ]
+  },
+  {
+    "key": "mixer_grinder",
+    "label": "Mixer Grinder",
+    "displayNoun": "Mixer Grinder",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "kitchen-appliances",
+    "aliases": [
+      "mixer",
+      "grinder",
+      "mixie",
+      "mixer grinder"
+    ],
+    "keywords": [
+      "jar",
+      "jars",
+      "watt",
+      "wattage",
+      "blender"
+    ],
+    "fields": [
+      {
+        "key": "jars_count",
+        "label": "Jars",
+        "type": "number"
+      },
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8509",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "wattage"
+    ]
+  },
+  {
+    "key": "rice_cooker",
+    "label": "Electric Rice Cooker",
+    "displayNoun": "Rice Cooker",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "kitchen-appliances",
+    "aliases": [
+      "rice cooker",
+      "electric cooker",
+      "cooker"
+    ],
+    "keywords": [
+      "litre",
+      "steamer",
+      "rice"
+    ],
+    "fields": [
+      {
+        "key": "capacity_litres",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "L"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8516",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_litres"
+    ]
+  },
+  {
+    "key": "pressure_cooker",
+    "label": "Pressure Cooker",
+    "displayNoun": "Pressure Cooker",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "kitchen-appliances",
+    "aliases": [
+      "pressure cooker",
+      "cooker"
+    ],
+    "keywords": [
+      "aluminium",
+      "steel",
+      "litre",
+      "whistle"
+    ],
+    "fields": [
+      {
+        "key": "capacity_litres",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "L"
+      },
+      {
+        "key": "material",
+        "label": "Material",
+        "type": "select",
+        "options": [
+          "Aluminium",
+          "Steel"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "7615",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_litres"
+    ]
+  },
+  {
+    "key": "induction_cooktop",
+    "label": "Induction Cooktop",
+    "displayNoun": "Induction Cooktop",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "kitchen-appliances",
+    "aliases": [
+      "induction",
+      "induction stove",
+      "cooktop"
+    ],
+    "keywords": [
+      "watt",
+      "wattage",
+      "stove"
+    ],
+    "fields": [
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8516",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "wattage"
+    ]
+  },
+  {
+    "key": "geyser",
+    "label": "Geyser",
+    "displayNoun": "Geyser",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "small-appliances",
+    "aliases": [
+      "geyser",
+      "water heater",
+      "heater"
+    ],
+    "keywords": [
+      "litre",
+      "watt",
+      "instant",
+      "storage"
+    ],
+    "fields": [
+      {
+        "key": "capacity_litres",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "L"
+      },
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8516",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_litres"
+    ]
+  },
+  {
+    "key": "air_cooler",
+    "label": "Air Cooler",
+    "displayNoun": "Air Cooler",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "fans-air-treatment",
+    "aliases": [
+      "air cooler",
+      "cooler"
+    ],
+    "keywords": [
+      "desert",
+      "tower",
+      "personal",
+      "litre"
+    ],
+    "fields": [
+      {
+        "key": "capacity_litres",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "L"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Desert",
+          "Tower",
+          "Personal"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8479",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_litres"
+    ]
+  },
+  {
+    "key": "water_purifier",
+    "label": "Water Purifier / RO",
+    "displayNoun": "Water Purifier",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "small-appliances",
+    "aliases": [
+      "water purifier",
+      "ro",
+      "uv",
+      "uf"
+    ],
+    "keywords": [
+      "ro",
+      "uv",
+      "uf",
+      "purifier",
+      "litre",
+      "filter"
+    ],
+    "fields": [
+      {
+        "key": "capacity_litres",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "L"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "RO",
+          "UV",
+          "UF"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8421",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_litres"
+    ]
+  },
+  {
+    "key": "stabilizer",
+    "label": "Stabilizer",
+    "displayNoun": "Stabilizer",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "stabilizer",
+      "stab"
+    ],
+    "keywords": [
+      "kva",
+      "voltage",
+      "ac",
+      "tv",
+      "fridge",
+      "mainline"
+    ],
+    "fields": [
+      {
+        "key": "capacity_kva",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "kVA"
+      },
+      {
+        "key": "for",
+        "label": "Suitable for",
+        "type": "select",
+        "options": [
+          "AC",
+          "TV",
+          "Fridge",
+          "Mainline"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8504",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_kva"
+    ]
+  },
+  {
+    "key": "inverter_ups_battery",
+    "label": "Inverter / UPS + Battery",
+    "displayNoun": "Inverter",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "inverter",
+      "ups",
+      "battery",
+      "inverter battery"
+    ],
+    "keywords": [
+      "va",
+      "tubular",
+      "lithium",
+      "backup"
+    ],
+    "fields": [
+      {
+        "key": "capacity_va",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "VA"
+      },
+      {
+        "key": "battery_type",
+        "label": "Battery type",
+        "type": "select",
+        "options": [
+          "Tubular",
+          "Lithium"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8504",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_va"
+    ]
+  },
+  {
+    "key": "extension_board",
+    "label": "Extension Board / Spike Guard",
+    "displayNoun": "Extension Board",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "extension board",
+      "spike guard",
+      "extension",
+      "power strip"
+    ],
+    "keywords": [
+      "socket",
+      "sockets",
+      "spike",
+      "board",
+      "metre"
+    ],
+    "fields": [
+      {
+        "key": "sockets_count",
+        "label": "Sockets",
+        "type": "number"
+      },
+      {
+        "key": "length_m",
+        "label": "Length",
+        "type": "number",
+        "unit": "m"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8536",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "sockets_count"
+    ]
+  },
+  {
+    "key": "electric_iron",
+    "label": "Electric Iron",
+    "displayNoun": "Iron",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "small-appliances",
+    "aliases": [
+      "iron",
+      "electric iron",
+      "press"
+    ],
+    "keywords": [
+      "steam",
+      "dry",
+      "watt"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Steam",
+          "Dry"
+        ]
+      },
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8516",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "wattage"
+    ]
+  },
+  {
+    "key": "electric_kettle",
+    "label": "Electric Kettle",
+    "displayNoun": "Kettle",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "small-appliances",
+    "aliases": [
+      "kettle",
+      "electric kettle"
+    ],
+    "keywords": [
+      "litre",
+      "watt",
+      "steam"
+    ],
+    "fields": [
+      {
+        "key": "capacity_litres",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "L"
+      },
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8516",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_litres"
+    ]
+  },
+  {
+    "key": "room_heater",
+    "label": "Room Heater",
+    "displayNoun": "Room Heater",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "small-appliances",
+    "aliases": [
+      "room heater",
+      "heater"
+    ],
+    "keywords": [
+      "oil",
+      "quartz",
+      "fan heater",
+      "watt"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Oil",
+          "Quartz",
+          "Fan Heater"
+        ]
+      },
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8516",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "wattage"
+    ]
+  },
+  {
+    "key": "air_fryer",
+    "label": "Air Fryer",
+    "displayNoun": "Air Fryer",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "kitchen-appliances",
+    "aliases": [
+      "air fryer",
+      "fryer"
+    ],
+    "keywords": [
+      "litre",
+      "watt",
+      "oil free"
+    ],
+    "fields": [
+      {
+        "key": "capacity_litres",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "L"
+      },
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8516",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_litres"
+    ]
+  },
+  {
+    "key": "vacuum_cleaner",
+    "label": "Vacuum Cleaner",
+    "displayNoun": "Vacuum Cleaner",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "small-appliances",
+    "aliases": [
+      "vacuum cleaner",
+      "vacuum"
+    ],
+    "keywords": [
+      "dry",
+      "wet and dry",
+      "watt",
+      "canister"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Dry",
+          "Wet and Dry"
+        ]
+      },
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8508",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "wattage"
+    ]
+  },
+  {
+    "key": "gas_stove",
+    "label": "Gas Stove",
+    "displayNoun": "Gas Stove",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "kitchen-appliances",
+    "aliases": [
+      "gas stove",
+      "stove",
+      "gas chulha"
+    ],
+    "keywords": [
+      "burner",
+      "burners",
+      "auto ignition",
+      "manual"
+    ],
+    "fields": [
+      {
+        "key": "burners_count",
+        "label": "Burners",
+        "type": "number"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Auto Ignition",
+          "Manual"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "7321",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "burners_count"
+    ]
+  },
+  {
+    "key": "cctv_camera",
+    "label": "CCTV Camera",
+    "displayNoun": "CCTV Camera",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "cctv",
+      "camera",
+      "cctv camera"
+    ],
+    "keywords": [
+      "dome",
+      "bullet",
+      "ip camera",
+      "resolution",
+      "mp"
+    ],
+    "fields": [
+      {
+        "key": "resolution",
+        "label": "Resolution",
+        "type": "text"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Dome",
+          "Bullet",
+          "IP Camera"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8525",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "resolution"
+    ]
+  },
+  {
+    "key": "air_purifier",
+    "label": "Air Purifier",
+    "displayNoun": "Air Purifier",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "fans-air-treatment",
+    "aliases": [
+      "air purifier",
+      "purifier"
+    ],
+    "keywords": [
+      "hepa",
+      "filter",
+      "coverage",
+      "sq ft"
+    ],
+    "fields": [
+      {
+        "key": "coverage_area",
+        "label": "Coverage area",
+        "type": "number",
+        "unit": "sq ft"
+      },
+      {
+        "key": "filter_type",
+        "label": "Filter type",
+        "type": "text"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8421",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "coverage_area"
+    ]
+  },
+  {
+    "key": "deep_freezer",
+    "label": "Deep Freezer",
+    "displayNoun": "Deep Freezer",
+    "shopType": "electronics",
+    "group": "home_appliances",
+    "categorySlug": "refrigeration",
+    "aliases": [
+      "deep freezer",
+      "freezer",
+      "chest freezer"
+    ],
+    "keywords": [
+      "litre",
+      "chest",
+      "freezer",
+      "commercial"
+    ],
+    "fields": [
+      {
+        "key": "capacity_litres",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "L"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "text",
+        "placeholder": "Chest Freezer"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8418",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_litres"
+    ]
+  },
+  {
+    "key": "mobile_phone",
+    "label": "Mobile Phone",
+    "displayNoun": "Mobile Phone",
+    "shopType": "electronics",
+    "group": "mobile_accessories",
+    "categorySlug": "mobile-computing",
+    "aliases": [
+      "mobile",
+      "phone",
+      "smartphone",
+      "cell phone",
+      "handset"
+    ],
+    "keywords": [
+      "android",
+      "ios",
+      "5g",
+      "4g",
+      "ram",
+      "storage",
+      "gb",
+      "dual sim"
+    ],
+    "fields": [
+      {
+        "key": "storage_gb",
+        "label": "Storage",
+        "type": "number",
+        "unit": "GB"
+      },
+      {
+        "key": "ram_gb",
+        "label": "RAM",
+        "type": "number",
+        "unit": "GB"
+      },
+      {
+        "key": "colour",
+        "label": "Colour",
+        "type": "text"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8517",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "storage_gb"
+    ]
+  },
+  {
+    "key": "mobile_cover",
+    "label": "Mobile Cover",
+    "displayNoun": "Mobile Cover",
+    "shopType": "electronics",
+    "group": "mobile_accessories",
+    "categorySlug": "mobile-computing",
+    "aliases": [
+      "cover",
+      "back cover",
+      "flip cover",
+      "mobile case",
+      "case"
+    ],
+    "keywords": [
+      "silicone",
+      "back cover",
+      "flip",
+      "case",
+      "protective"
+    ],
+    "fields": [
+      {
+        "key": "compatible_model",
+        "label": "Compatible model",
+        "type": "text"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Back Cover",
+          "Flip"
+        ]
+      },
+      {
+        "key": "colour",
+        "label": "Colour",
+        "type": "text"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "3926",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "tempered_glass",
+    "label": "Tempered Glass / Screen Guard",
+    "displayNoun": "Tempered Glass",
+    "shopType": "electronics",
+    "group": "mobile_accessories",
+    "categorySlug": "mobile-computing",
+    "aliases": [
+      "tempered glass",
+      "screen guard",
+      "screen protector",
+      "glass",
+      "guard"
+    ],
+    "keywords": [
+      "tempered",
+      "privacy",
+      "guard",
+      "protector",
+      "9h"
+    ],
+    "fields": [
+      {
+        "key": "compatible_model",
+        "label": "Compatible model",
+        "type": "text"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Tempered",
+          "Privacy"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "7007",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "compatible_model"
+    ]
+  },
+  {
+    "key": "charger_adapter",
+    "label": "Charger / Adapter",
+    "displayNoun": "Charger",
+    "shopType": "electronics",
+    "group": "mobile_accessories",
+    "categorySlug": "mobile-computing",
+    "aliases": [
+      "charger",
+      "adapter",
+      "adaptor",
+      "fast charger"
+    ],
+    "keywords": [
+      "type-c",
+      "micro-usb",
+      "lightning",
+      "watt",
+      "fast charging",
+      "ports"
+    ],
+    "fields": [
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      },
+      {
+        "key": "port",
+        "label": "Port",
+        "type": "select",
+        "options": [
+          "Type-C",
+          "Micro-USB",
+          "Lightning"
+        ]
+      },
+      {
+        "key": "ports_count",
+        "label": "Ports",
+        "type": "number"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8504",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "wattage"
+    ]
+  },
+  {
+    "key": "data_cable",
+    "label": "Data Cable",
+    "displayNoun": "Data Cable",
+    "shopType": "electronics",
+    "group": "mobile_accessories",
+    "categorySlug": "mobile-computing",
+    "aliases": [
+      "cable",
+      "data cable",
+      "usb cable",
+      "charging cable"
+    ],
+    "keywords": [
+      "type-c",
+      "micro-usb",
+      "lightning",
+      "fast charging",
+      "braided",
+      "metre"
+    ],
+    "fields": [
+      {
+        "key": "length_m",
+        "label": "Length",
+        "type": "number",
+        "unit": "m"
+      },
+      {
+        "key": "port",
+        "label": "Port",
+        "type": "select",
+        "options": [
+          "Type-C",
+          "Micro-USB",
+          "Lightning"
+        ]
+      },
+      {
+        "key": "fast_charging",
+        "label": "Fast charging",
+        "type": "boolean"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8544",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "power_bank",
+    "label": "Power Bank",
+    "displayNoun": "Power Bank",
+    "shopType": "electronics",
+    "group": "mobile_accessories",
+    "categorySlug": "mobile-computing",
+    "aliases": [
+      "power bank",
+      "powerbank",
+      "battery pack",
+      "portable charger"
+    ],
+    "keywords": [
+      "mah",
+      "charging",
+      "fast charging",
+      "ports",
+      "backup"
+    ],
+    "fields": [
+      {
+        "key": "capacity_mah",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "mAh"
+      },
+      {
+        "key": "ports_count",
+        "label": "Ports",
+        "type": "number"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8507",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_mah"
+    ]
+  },
+  {
+    "key": "earphones",
+    "label": "Earphones / Earbuds / Neckband",
+    "displayNoun": "Earphones",
+    "shopType": "electronics",
+    "group": "mobile_accessories",
+    "categorySlug": "audio-video",
+    "aliases": [
+      "earphones",
+      "earbuds",
+      "neckband",
+      "headphones",
+      "tws",
+      "headset"
+    ],
+    "keywords": [
+      "wired",
+      "tws",
+      "neckband",
+      "bluetooth",
+      "in ear"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Wired",
+          "TWS",
+          "Neckband"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8518",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "bluetooth_speaker",
+    "label": "Bluetooth Speaker",
+    "displayNoun": "Speaker",
+    "shopType": "electronics",
+    "group": "mobile_accessories",
+    "categorySlug": "audio-video",
+    "aliases": [
+      "speaker",
+      "bluetooth speaker",
+      "bt speaker",
+      "sound box"
+    ],
+    "keywords": [
+      "bluetooth",
+      "portable",
+      "sound",
+      "wireless",
+      "party"
+    ],
+    "fields": [],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8518",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "smartwatch",
+    "label": "Smartwatch / Fitness Band",
+    "displayNoun": "Smartwatch",
+    "shopType": "electronics",
+    "group": "mobile_accessories",
+    "categorySlug": "mobile-computing",
+    "aliases": [
+      "smartwatch",
+      "fitness band",
+      "watch",
+      "band",
+      "smart watch"
+    ],
+    "keywords": [
+      "bluetooth",
+      "fitness",
+      "band",
+      "watch",
+      "tracker"
+    ],
+    "fields": [],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8517",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "fasteners",
+    "label": "Fasteners",
+    "displayNoun": "Fasteners",
+    "shopType": "electronics",
+    "group": "electrical_hardware",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "fastener",
+      "screw",
+      "nut",
+      "bolt",
+      "washer"
+    ],
+    "keywords": [
+      "screw",
+      "nut",
+      "bolt",
+      "mm",
+      "steel",
+      "stainless"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Screw",
+          "Nut",
+          "Bolt"
+        ]
+      },
+      {
+        "key": "size_mm",
+        "label": "Size",
+        "type": "number",
+        "unit": "mm"
+      },
+      {
+        "key": "material",
+        "label": "Material",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "7318",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "hand_tools",
+    "label": "Hand Tools",
+    "displayNoun": "Hand Tools",
+    "shopType": "electronics",
+    "group": "electrical_hardware",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "hand tools",
+      "hammer",
+      "screwdriver",
+      "pliers",
+      "wrench",
+      "spanner"
+    ],
+    "keywords": [
+      "hammer",
+      "screwdriver",
+      "pliers",
+      "wrench",
+      "spanner",
+      "tool kit"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Hammer",
+          "Screwdriver",
+          "Pliers",
+          "Wrench"
+        ]
+      },
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8205",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "power_tools",
+    "label": "Power Tools",
+    "displayNoun": "Power Tools",
+    "shopType": "electronics",
+    "group": "electrical_hardware",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "power tools",
+      "drill",
+      "grinder",
+      "drill machine",
+      "cutting machine"
+    ],
+    "keywords": [
+      "drill",
+      "grinder",
+      "watt",
+      "cordless",
+      "machine"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Drill",
+          "Grinder"
+        ]
+      },
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8467",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "wattage"
+    ]
+  },
+  {
+    "key": "switch_socket_mcb",
+    "label": "Switch / Socket / MCB",
+    "displayNoun": "Switch",
+    "shopType": "electronics",
+    "group": "electrical_hardware",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "switch",
+      "socket",
+      "mcb",
+      "modular switch",
+      "plug"
+    ],
+    "keywords": [
+      "6a",
+      "16a",
+      "modular",
+      "mcb",
+      "board",
+      "electrical"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "6A Switch",
+          "16A Socket",
+          "MCB"
+        ]
+      },
+      {
+        "key": "module",
+        "label": "Module",
+        "type": "text"
+      },
+      {
+        "key": "colour",
+        "label": "Colour",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8536",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "wire_cable",
+    "label": "Wire / Cable",
+    "displayNoun": "Wire",
+    "shopType": "electronics",
+    "group": "electrical_hardware",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "wire",
+      "cable",
+      "wire cable",
+      "house wire"
+    ],
+    "keywords": [
+      "sqmm",
+      "mm2",
+      "copper",
+      "aluminium",
+      "gauge",
+      "metre",
+      "core"
+    ],
+    "fields": [
+      {
+        "key": "length_m",
+        "label": "Length",
+        "type": "number",
+        "unit": "m"
+      },
+      {
+        "key": "gauge_sqmm",
+        "label": "Gauge",
+        "type": "number",
+        "unit": "mm²"
+      },
+      {
+        "key": "colour",
+        "label": "Colour",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8544",
+    "defaultGst": 18,
+    "defaultUnit": "m",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "gauge_sqmm"
+    ]
+  },
+  {
+    "key": "led_bulb",
+    "label": "LED Bulb / Tube / Light",
+    "displayNoun": "LED Bulb",
+    "shopType": "electronics",
+    "group": "electrical_hardware",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "led",
+      "bulb",
+      "tube light",
+      "led light",
+      "light",
+      "battens"
+    ],
+    "keywords": [
+      "warm",
+      "cool",
+      "watt",
+      "holder",
+      "b22",
+      "tube",
+      "panel"
+    ],
+    "fields": [
+      {
+        "key": "wattage",
+        "label": "Wattage",
+        "type": "number",
+        "unit": "W"
+      },
+      {
+        "key": "colour_temp",
+        "label": "Colour temperature",
+        "type": "select",
+        "options": [
+          "Warm",
+          "Cool"
+        ]
+      },
+      {
+        "key": "holder_type",
+        "label": "Holder type",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8539",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "wattage"
+    ]
+  },
+  {
+    "key": "lock_hinge_handle",
+    "label": "Lock / Hinge / Handle",
+    "displayNoun": "Lock",
+    "shopType": "electronics",
+    "group": "electrical_hardware",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "lock",
+      "hinge",
+      "handle",
+      "door lock",
+      "hardware"
+    ],
+    "keywords": [
+      "lock",
+      "hinge",
+      "handle",
+      "steel",
+      "brass",
+      "door"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "text"
+      },
+      {
+        "key": "material",
+        "label": "Material",
+        "type": "text"
+      },
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8302",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "paint_adhesive_tape",
+    "label": "Paint / Adhesive / Tape",
+    "displayNoun": "Paint",
+    "shopType": "electronics",
+    "group": "electrical_hardware",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "paint",
+      "adhesive",
+      "tape",
+      "fevicol",
+      "primer"
+    ],
+    "keywords": [
+      "emulsion",
+      "enamel",
+      "fevicol",
+      "tape",
+      "pack",
+      "litre"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Emulsion",
+          "Enamel",
+          "Fevicol",
+          "Tape"
+        ]
+      },
+      {
+        "key": "pack_size",
+        "label": "Pack size",
+        "type": "text"
+      },
+      {
+        "key": "colour",
+        "label": "Colour",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "3208",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "battery",
+    "label": "Battery",
+    "displayNoun": "Battery",
+    "shopType": "electronics",
+    "group": "electrical_hardware",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "battery",
+      "inverter battery",
+      "ups battery",
+      "solar battery"
+    ],
+    "keywords": [
+      "ah",
+      "tubular",
+      "flat plate",
+      "smf",
+      "lithium",
+      "solar",
+      "vehicle"
+    ],
+    "fields": [
+      {
+        "key": "capacity_ah",
+        "label": "Capacity",
+        "type": "number",
+        "unit": "Ah"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Tubular",
+          "Flat Plate",
+          "SMF",
+          "Lithium"
+        ]
+      },
+      {
+        "key": "application",
+        "label": "Application",
+        "type": "select",
+        "options": [
+          "Inverter",
+          "Vehicle",
+          "Solar"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8507",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "capacity_ah"
+    ]
+  },
+  {
+    "key": "water_pump",
+    "label": "Water Pump",
+    "displayNoun": "Water Pump",
+    "shopType": "electronics",
+    "group": "electrical_hardware",
+    "categorySlug": "power-electrical",
+    "aliases": [
+      "water pump",
+      "pump",
+      "motor",
+      "submersible pump",
+      "monoblock pump"
+    ],
+    "keywords": [
+      "hp",
+      "monoblock",
+      "submersible",
+      "open well",
+      "booster",
+      "single phase",
+      "three phase"
+    ],
+    "fields": [
+      {
+        "key": "power_hp",
+        "label": "Power",
+        "type": "number",
+        "unit": "HP"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Monoblock",
+          "Submersible",
+          "Open Well",
+          "Booster"
+        ]
+      },
+      {
+        "key": "phase",
+        "label": "Phase",
+        "type": "select",
+        "options": [
+          "Single",
+          "Three"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": true,
+    "modelNoRequired": true,
+    "defaultHsn": "8413",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": [
+      "power_hp"
+    ]
+  },
+  {
+    "key": "furniture",
+    "label": "Furniture",
+    "displayNoun": "Furniture",
+    "shopType": "electronics",
+    "group": "general_commercial",
+    "categorySlug": "furniture-other",
+    "aliases": [
+      "furniture",
+      "chair",
+      "table",
+      "almirah",
+      "rack",
+      "bed",
+      "sofa"
+    ],
+    "keywords": [
+      "wood",
+      "steel",
+      "plastic",
+      "office",
+      "home",
+      "rack"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Chair",
+          "Table",
+          "Almirah",
+          "Rack",
+          "Bed",
+          "Sofa",
+          "Other"
+        ]
+      },
+      {
+        "key": "material",
+        "label": "Material",
+        "type": "select",
+        "options": [
+          "Wood",
+          "Steel",
+          "Plastic",
+          "Other"
+        ]
+      },
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "9403",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "commercial_equipment",
+    "label": "Commercial Equipment",
+    "displayNoun": "Commercial Equipment",
+    "shopType": "electronics",
+    "group": "general_commercial",
+    "categorySlug": "commercial-equipment",
+    "aliases": [
+      "commercial equipment",
+      "machine",
+      "rice mill",
+      "chalna machine",
+      "weighing scale"
+    ],
+    "keywords": [
+      "rice mill",
+      "chalna",
+      "packaging",
+      "weighing scale",
+      "industrial",
+      "motor"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Rice Mill",
+          "Chalna Machine",
+          "Packaging",
+          "Weighing Scale",
+          "Other"
+        ]
+      },
+      {
+        "key": "capacity",
+        "label": "Capacity",
+        "type": "text"
+      },
+      {
+        "key": "power_wattage",
+        "label": "Power",
+        "type": "number",
+        "unit": "W"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": true,
+    "modelNoRequired": false,
+    "defaultHsn": "8479",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "service",
+    "label": "Service",
+    "displayNoun": "Service",
+    "shopType": "electronics",
+    "group": "general_commercial",
+    "categorySlug": "services-consumables",
+    "aliases": [
+      "service",
+      "repair",
+      "installation",
+      "amc",
+      "gas filling"
+    ],
+    "keywords": [
+      "installation",
+      "repair",
+      "gas filling",
+      "amc",
+      "charge",
+      "visit"
+    ],
+    "fields": [
+      {
+        "key": "service_type",
+        "label": "Service type",
+        "type": "select",
+        "options": [
+          "Installation",
+          "Repair",
+          "Gas Filling",
+          "AMC",
+          "Other"
+        ]
+      },
+      {
+        "key": "charge_basis",
+        "label": "Charge basis",
+        "type": "select",
+        "options": [
+          "Per Visit",
+          "Per Unit",
+          "Per Hour"
+        ]
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "9987",
+    "defaultGst": 18,
+    "defaultUnit": "Job",
+    "defaultIsStockTracked": false,
+    "keyFields": []
+  },
+  {
+    "key": "rice_atta_dal",
+    "label": "Rice / Atta / Dal",
+    "displayNoun": "Rice",
+    "shopType": "grocery",
+    "group": "grocery",
+    "categorySlug": "grocery-staples",
+    "aliases": [
+      "rice",
+      "atta",
+      "flour",
+      "dal",
+      "pulses",
+      "chawal",
+      "wheat"
+    ],
+    "keywords": [
+      "rice",
+      "atta",
+      "dal",
+      "pulses",
+      "wheat",
+      "loose",
+      "packed",
+      "kilo"
+    ],
+    "fields": [
+      {
+        "key": "variety",
+        "label": "Variety",
+        "type": "text"
+      },
+      {
+        "key": "sale_type",
+        "label": "Sale type",
+        "type": "select",
+        "options": [
+          "Loose",
+          "Packed"
+        ]
+      },
+      {
+        "key": "pack_size",
+        "label": "Pack size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "1006",
+    "defaultGst": 5,
+    "defaultUnit": "Kg",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "edible_oil_ghee",
+    "label": "Edible Oil / Ghee",
+    "displayNoun": "Oil",
+    "shopType": "grocery",
+    "group": "grocery",
+    "categorySlug": "grocery-staples",
+    "aliases": [
+      "oil",
+      "ghee",
+      "mustard oil",
+      "sunflower oil",
+      "groundnut oil",
+      "refined oil"
+    ],
+    "keywords": [
+      "oil",
+      "ghee",
+      "mustard",
+      "sunflower",
+      "groundnut",
+      "litre",
+      "refined"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Mustard",
+          "Sunflower",
+          "Groundnut",
+          "Other"
+        ]
+      },
+      {
+        "key": "pack_size",
+        "label": "Pack size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "1507",
+    "defaultGst": 5,
+    "defaultUnit": "L",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "spices_masala",
+    "label": "Spices / Masala",
+    "displayNoun": "Masala",
+    "shopType": "grocery",
+    "group": "grocery",
+    "categorySlug": "grocery-staples",
+    "aliases": [
+      "masala",
+      "spice",
+      "haldi",
+      "turmeric",
+      "chilli",
+      "garam masala",
+      "dhania"
+    ],
+    "keywords": [
+      "masala",
+      "spice",
+      "haldi",
+      "chilli",
+      "turmeric",
+      "coriander",
+      "gram",
+      "powder"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "text",
+        "placeholder": "e.g. Haldi / Chilli / Garam Masala"
+      },
+      {
+        "key": "pack_size_g",
+        "label": "Pack size",
+        "type": "number",
+        "unit": "g"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "0910",
+    "defaultGst": 5,
+    "defaultUnit": "g",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "sugar_salt_jaggery",
+    "label": "Sugar / Salt / Jaggery",
+    "displayNoun": "Sugar",
+    "shopType": "grocery",
+    "group": "grocery",
+    "categorySlug": "grocery-staples",
+    "aliases": [
+      "sugar",
+      "salt",
+      "jaggery",
+      "gud",
+      "namak",
+      "cheeni"
+    ],
+    "keywords": [
+      "sugar",
+      "salt",
+      "jaggery",
+      "gud",
+      "sweet",
+      "kilo",
+      "packet"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Sugar",
+          "Salt",
+          "Jaggery"
+        ]
+      },
+      {
+        "key": "pack_size",
+        "label": "Pack size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "1701",
+    "defaultGst": 5,
+    "defaultUnit": "Kg",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "packaged_snacks",
+    "label": "Packaged Snacks",
+    "displayNoun": "Snacks",
+    "shopType": "grocery",
+    "group": "grocery",
+    "categorySlug": "grocery-staples",
+    "aliases": [
+      "snacks",
+      "chips",
+      "biscuit",
+      "namkeen",
+      "kurkure",
+      "mixture"
+    ],
+    "keywords": [
+      "snacks",
+      "chips",
+      "biscuit",
+      "namkeen",
+      "packet",
+      "flavour",
+      "brand"
+    ],
+    "fields": [
+      {
+        "key": "pack_size",
+        "label": "Pack size",
+        "type": "text"
+      },
+      {
+        "key": "flavour",
+        "label": "Flavour",
+        "type": "text"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "1905",
+    "defaultGst": 12,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "tea_coffee",
+    "label": "Tea / Coffee",
+    "displayNoun": "Tea",
+    "shopType": "grocery",
+    "group": "grocery",
+    "categorySlug": "grocery-staples",
+    "aliases": [
+      "tea",
+      "coffee",
+      "chai",
+      "patti",
+      "instant coffee"
+    ],
+    "keywords": [
+      "tea",
+      "coffee",
+      "chai",
+      "leaf",
+      "dust",
+      "instant",
+      "gram",
+      "packet"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Leaf",
+          "Dust",
+          "Instant"
+        ]
+      },
+      {
+        "key": "pack_size",
+        "label": "Pack size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "0902",
+    "defaultGst": 5,
+    "defaultUnit": "g",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "dairy_bread_eggs",
+    "label": "Dairy / Bread / Eggs",
+    "displayNoun": "Dairy",
+    "shopType": "grocery",
+    "group": "grocery",
+    "categorySlug": "grocery-staples",
+    "aliases": [
+      "milk",
+      "bread",
+      "egg",
+      "curd",
+      "paneer",
+      "dahi",
+      "butter"
+    ],
+    "keywords": [
+      "milk",
+      "bread",
+      "egg",
+      "curd",
+      "paneer",
+      "dairy",
+      "fridge",
+      "fresh"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Milk",
+          "Bread",
+          "Eggs",
+          "Curd",
+          "Paneer",
+          "Other"
+        ]
+      },
+      {
+        "key": "pack_size",
+        "label": "Pack size",
+        "type": "text"
+      },
+      {
+        "key": "needs_fridge",
+        "label": "Needs fridge",
+        "type": "boolean"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "0401",
+    "defaultGst": 5,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "personal_care",
+    "label": "Personal Care",
+    "displayNoun": "Personal Care",
+    "shopType": "grocery",
+    "group": "grocery",
+    "categorySlug": "grocery-staples",
+    "aliases": [
+      "soap",
+      "shampoo",
+      "toothpaste",
+      "toothbrush",
+      "personal care",
+      "face wash"
+    ],
+    "keywords": [
+      "soap",
+      "shampoo",
+      "toothpaste",
+      "brush",
+      "care",
+      "bath",
+      "hygiene"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Soap",
+          "Shampoo",
+          "Toothpaste",
+          "Other"
+        ]
+      },
+      {
+        "key": "pack_size",
+        "label": "Pack size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "3401",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "household_cleaning",
+    "label": "Household Cleaning",
+    "displayNoun": "Cleaning",
+    "shopType": "grocery",
+    "group": "grocery",
+    "categorySlug": "grocery-staples",
+    "aliases": [
+      "detergent",
+      "floor cleaner",
+      "dishwash",
+      "phenyl",
+      "cleaning",
+      "surf"
+    ],
+    "keywords": [
+      "detergent",
+      "cleaner",
+      "dishwash",
+      "phenyl",
+      "wash",
+      "cleaning",
+      "liquid"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Detergent",
+          "Floor Cleaner",
+          "Dishwash",
+          "Other"
+        ]
+      },
+      {
+        "key": "pack_size",
+        "label": "Pack size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "3402",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "pooja_daily_needs",
+    "label": "Pooja / Daily Needs",
+    "displayNoun": "Pooja Item",
+    "shopType": "grocery",
+    "group": "grocery",
+    "categorySlug": "grocery-staples",
+    "aliases": [
+      "agarbatti",
+      "incense",
+      "kapoor",
+      "camphor",
+      "matchbox",
+      "battery",
+      "pooja"
+    ],
+    "keywords": [
+      "agarbatti",
+      "incense",
+      "kapoor",
+      "camphor",
+      "matchbox",
+      "battery",
+      "pooja",
+      "daily"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Agarbatti",
+          "Kapoor",
+          "Battery",
+          "Matchbox",
+          "Other"
+        ]
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "3406",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "tablet_capsule",
+    "label": "Tablet / Capsule",
+    "displayNoun": "Tablet",
+    "shopType": "pharmacy",
+    "group": "pharmacy",
+    "categorySlug": "pharmacy-wellness",
+    "aliases": [
+      "tablet",
+      "capsule",
+      "medicine",
+      "strip",
+      "dose"
+    ],
+    "keywords": [
+      "tablet",
+      "capsule",
+      "strip",
+      "mg",
+      "composition",
+      "medicine"
+    ],
+    "fields": [
+      {
+        "key": "composition",
+        "label": "Composition",
+        "type": "text"
+      },
+      {
+        "key": "strength_mg",
+        "label": "Strength",
+        "type": "number",
+        "unit": "mg"
+      },
+      {
+        "key": "strip_size",
+        "label": "Strip size",
+        "type": "number"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "3004",
+    "defaultGst": 5,
+    "defaultUnit": "Strip",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "syrup_liquid",
+    "label": "Syrup / Liquid",
+    "displayNoun": "Syrup",
+    "shopType": "pharmacy",
+    "group": "pharmacy",
+    "categorySlug": "pharmacy-wellness",
+    "aliases": [
+      "syrup",
+      "liquid",
+      "suspension",
+      "tonic",
+      "bottle"
+    ],
+    "keywords": [
+      "syrup",
+      "liquid",
+      "suspension",
+      "ml",
+      "bottle",
+      "composition"
+    ],
+    "fields": [
+      {
+        "key": "composition",
+        "label": "Composition",
+        "type": "text"
+      },
+      {
+        "key": "pack_size_ml",
+        "label": "Pack size",
+        "type": "number",
+        "unit": "ml"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "3004",
+    "defaultGst": 5,
+    "defaultUnit": "Bottle",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "ointment_cream_drops",
+    "label": "Ointment / Cream / Drops",
+    "displayNoun": "Ointment",
+    "shopType": "pharmacy",
+    "group": "pharmacy",
+    "categorySlug": "pharmacy-wellness",
+    "aliases": [
+      "ointment",
+      "cream",
+      "drops",
+      "tube",
+      "gel"
+    ],
+    "keywords": [
+      "ointment",
+      "cream",
+      "drops",
+      "tube",
+      "gel",
+      "composition"
+    ],
+    "fields": [
+      {
+        "key": "composition",
+        "label": "Composition",
+        "type": "text"
+      },
+      {
+        "key": "pack_size_g_ml",
+        "label": "Pack size",
+        "type": "text",
+        "placeholder": "g/ml"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "3004",
+    "defaultGst": 5,
+    "defaultUnit": "Tube",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "injection",
+    "label": "Injection",
+    "displayNoun": "Injection",
+    "shopType": "pharmacy",
+    "group": "pharmacy",
+    "categorySlug": "pharmacy-wellness",
+    "aliases": [
+      "injection",
+      "vial",
+      "injectable",
+      "shot"
+    ],
+    "keywords": [
+      "injection",
+      "vial",
+      "strength",
+      "pack",
+      "composition"
+    ],
+    "fields": [
+      {
+        "key": "composition",
+        "label": "Composition",
+        "type": "text"
+      },
+      {
+        "key": "strength",
+        "label": "Strength",
+        "type": "text"
+      },
+      {
+        "key": "pack",
+        "label": "Pack",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "3004",
+    "defaultGst": 5,
+    "defaultUnit": "Vial",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "health_supplement",
+    "label": "Health Supplement / Vitamins",
+    "displayNoun": "Supplement",
+    "shopType": "pharmacy",
+    "group": "pharmacy",
+    "categorySlug": "pharmacy-wellness",
+    "aliases": [
+      "supplement",
+      "vitamin",
+      "protein",
+      "mineral",
+      "health drink"
+    ],
+    "keywords": [
+      "supplement",
+      "vitamin",
+      "protein",
+      "mineral",
+      "bottle",
+      "flavour",
+      "health"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Vitamin",
+          "Protein",
+          "Mineral",
+          "Other"
+        ]
+      },
+      {
+        "key": "pack_size",
+        "label": "Pack size",
+        "type": "text"
+      },
+      {
+        "key": "flavour",
+        "label": "Flavour",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "2106",
+    "defaultGst": 18,
+    "defaultUnit": "Bottle",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "first_aid_surgical",
+    "label": "First Aid / Surgical",
+    "displayNoun": "First Aid",
+    "shopType": "pharmacy",
+    "group": "pharmacy",
+    "categorySlug": "pharmacy-wellness",
+    "aliases": [
+      "first aid",
+      "bandage",
+      "cotton",
+      "gloves",
+      "antiseptic",
+      "surgical"
+    ],
+    "keywords": [
+      "bandage",
+      "cotton",
+      "gloves",
+      "antiseptic",
+      "surgical",
+      "dressing",
+      "first aid"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Bandage",
+          "Cotton",
+          "Gloves",
+          "Antiseptic",
+          "Other"
+        ]
+      },
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "3005",
+    "defaultGst": 12,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "medical_device",
+    "label": "Device / Consumable",
+    "displayNoun": "Device",
+    "shopType": "pharmacy",
+    "group": "pharmacy",
+    "categorySlug": "pharmacy-wellness",
+    "aliases": [
+      "thermometer",
+      "glucometer",
+      "strips",
+      "bp monitor",
+      "medical device"
+    ],
+    "keywords": [
+      "thermometer",
+      "glucometer",
+      "strips",
+      "bp monitor",
+      "device",
+      "brand",
+      "health"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Thermometer",
+          "Glucometer",
+          "Strips",
+          "BP Monitor",
+          "Other"
+        ]
+      }
+    ],
+    "hasBrand": true,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "9018",
+    "defaultGst": 12,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "notebook_register",
+    "label": "Notebook / Register",
+    "displayNoun": "Notebook",
+    "shopType": "stationery",
+    "group": "stationery",
+    "categorySlug": "stationery-office",
+    "aliases": [
+      "notebook",
+      "register",
+      "copy",
+      "diary",
+      "book"
+    ],
+    "keywords": [
+      "notebook",
+      "register",
+      "pages",
+      "ruled",
+      "unruled",
+      "spiral",
+      "hardbound"
+    ],
+    "fields": [
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "select",
+        "options": [
+          "A4",
+          "A5",
+          "Other"
+        ]
+      },
+      {
+        "key": "pages",
+        "label": "Pages",
+        "type": "number"
+      },
+      {
+        "key": "ruling",
+        "label": "Ruling",
+        "type": "select",
+        "options": [
+          "Ruled",
+          "Unruled"
+        ]
+      },
+      {
+        "key": "binding",
+        "label": "Binding",
+        "type": "select",
+        "options": [
+          "Spiral",
+          "Hardbound",
+          "Other"
+        ]
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "4820",
+    "defaultGst": 12,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "pen",
+    "label": "Pen",
+    "displayNoun": "Pen",
+    "shopType": "stationery",
+    "group": "stationery",
+    "categorySlug": "stationery-office",
+    "aliases": [
+      "pen",
+      "ball pen",
+      "gel pen",
+      "fountain pen"
+    ],
+    "keywords": [
+      "pen",
+      "ball",
+      "gel",
+      "fountain",
+      "refill",
+      "colour",
+      "pack"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Ball",
+          "Gel",
+          "Fountain"
+        ]
+      },
+      {
+        "key": "colour",
+        "label": "Colour",
+        "type": "text"
+      },
+      {
+        "key": "pack",
+        "label": "Pack",
+        "type": "number"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "9608",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "pencil_eraser_sharpener",
+    "label": "Pencil / Eraser / Sharpener",
+    "displayNoun": "Pencil",
+    "shopType": "stationery",
+    "group": "stationery",
+    "categorySlug": "stationery-office",
+    "aliases": [
+      "pencil",
+      "eraser",
+      "sharpener",
+      "rubber",
+      "stationery"
+    ],
+    "keywords": [
+      "pencil",
+      "eraser",
+      "sharpener",
+      "hb",
+      "2b",
+      "pack",
+      "school"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "HB",
+          "2B",
+          "Other"
+        ]
+      },
+      {
+        "key": "pack",
+        "label": "Pack",
+        "type": "number"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "9609",
+    "defaultGst": 12,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "file_folder",
+    "label": "File / Folder",
+    "displayNoun": "File",
+    "shopType": "stationery",
+    "group": "stationery",
+    "categorySlug": "stationery-office",
+    "aliases": [
+      "file",
+      "folder",
+      "l folder",
+      "document file"
+    ],
+    "keywords": [
+      "file",
+      "folder",
+      "cardboard",
+      "plastic",
+      "l-folder",
+      "document",
+      "office"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Cardboard",
+          "Plastic",
+          "L-Folder",
+          "Other"
+        ]
+      },
+      {
+        "key": "colour",
+        "label": "Colour",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "4820",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "paper_ream",
+    "label": "Paper / A4 Ream",
+    "displayNoun": "Paper",
+    "shopType": "stationery",
+    "group": "stationery",
+    "categorySlug": "stationery-office",
+    "aliases": [
+      "paper",
+      "a4 paper",
+      "ream",
+      "copier paper",
+      "print paper"
+    ],
+    "keywords": [
+      "paper",
+      "a4",
+      "a3",
+      "ream",
+      "gsm",
+      "sheets",
+      "print",
+      "office"
+    ],
+    "fields": [
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "select",
+        "options": [
+          "A4",
+          "A3",
+          "Other"
+        ]
+      },
+      {
+        "key": "gsm",
+        "label": "GSM",
+        "type": "number"
+      },
+      {
+        "key": "sheets",
+        "label": "Sheets",
+        "type": "number"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "4802",
+    "defaultGst": 12,
+    "defaultUnit": "Ream",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "marker_highlighter",
+    "label": "Marker / Highlighter",
+    "displayNoun": "Marker",
+    "shopType": "stationery",
+    "group": "stationery",
+    "categorySlug": "stationery-office",
+    "aliases": [
+      "marker",
+      "highlighter",
+      "whiteboard marker",
+      "permanent marker"
+    ],
+    "keywords": [
+      "marker",
+      "highlighter",
+      "whiteboard",
+      "permanent",
+      "colour",
+      "board"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Whiteboard",
+          "Permanent",
+          "Highlighter"
+        ]
+      },
+      {
+        "key": "colour",
+        "label": "Colour",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "9608",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "art_supplies",
+    "label": "Art Supplies",
+    "displayNoun": "Art Supplies",
+    "shopType": "stationery",
+    "group": "stationery",
+    "categorySlug": "stationery-office",
+    "aliases": [
+      "art supplies",
+      "crayon",
+      "colour pencil",
+      "paint",
+      "drawing"
+    ],
+    "keywords": [
+      "crayon",
+      "colour pencil",
+      "paint",
+      "drawing",
+      "art",
+      "pack",
+      "school"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Crayon",
+          "Colour Pencil",
+          "Paint",
+          "Other"
+        ]
+      },
+      {
+        "key": "pack",
+        "label": "Pack",
+        "type": "number"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "9609",
+    "defaultGst": 12,
+    "defaultUnit": "Pack",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  },
+  {
+    "key": "office_tools",
+    "label": "Office Tools",
+    "displayNoun": "Office Tools",
+    "shopType": "stationery",
+    "group": "stationery",
+    "categorySlug": "stationery-office",
+    "aliases": [
+      "stapler",
+      "tape",
+      "glue",
+      "calculator",
+      "office tools"
+    ],
+    "keywords": [
+      "stapler",
+      "tape",
+      "glue",
+      "calculator",
+      "office",
+      "stationery",
+      "size"
+    ],
+    "fields": [
+      {
+        "key": "type",
+        "label": "Type",
+        "type": "select",
+        "options": [
+          "Stapler",
+          "Tape",
+          "Glue",
+          "Calculator",
+          "Other"
+        ]
+      },
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "text"
+      }
+    ],
+    "hasBrand": false,
+    "hasModelNo": false,
+    "modelNoRequired": false,
+    "defaultHsn": "8472",
+    "defaultGst": 18,
+    "defaultUnit": "Nos",
+    "defaultIsStockTracked": true,
+    "keyFields": []
+  }
+]
