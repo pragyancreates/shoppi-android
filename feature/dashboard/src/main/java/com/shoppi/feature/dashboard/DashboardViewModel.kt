@@ -301,6 +301,8 @@ class DashboardViewModel internal constructor(
     private var insightSuppliersJob: Job? = null
     private var insightMovementsJob: Job? = null
     private var insightComputationJob: Job? = null
+    private var poCountsJob: Job? = null
+    private var poCountsRequest = 0L
     private var undoExpiryJob: Job? = null
 
     init {
@@ -485,20 +487,28 @@ class DashboardViewModel internal constructor(
 
     private fun loadPoCounts() {
         DashboardPerfTrace.poCountsLoad()
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(poCounts = DashboardSectionState.Loading)
+        val request = ++poCountsRequest
+        poCountsJob?.cancel()
+        poCountsJob = viewModelScope.launch {
+            if (request == poCountsRequest) {
+                _uiState.value = _uiState.value.copy(poCounts = DashboardSectionState.Loading)
+            }
             try {
                 val counts = dashboardRepository.poPanelCounts(
                     companyId = companyId,
                     todayKey = localDateKey(clock.nowMillis()),
                 )
-                _uiState.value = _uiState.value.copy(
-                    poCounts = DashboardSectionState.Ready(counts),
-                )
+                if (request == poCountsRequest) {
+                    _uiState.value = _uiState.value.copy(
+                        poCounts = DashboardSectionState.Ready(counts),
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(poCounts = DashboardSectionState.Error)
+                if (request == poCountsRequest) {
+                    _uiState.value = _uiState.value.copy(poCounts = DashboardSectionState.Error)
+                }
             }
         }
     }
