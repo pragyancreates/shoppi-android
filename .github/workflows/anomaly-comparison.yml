@@ -1,6 +1,11 @@
 name: Anomaly engine comparison
 
 on:
+  push:
+    branches: [perf/anomaly-single-pass]
+    paths:
+      - .github/workflows/anomaly-comparison.yml
+      - scripts/performance/anomaly-comparison/**
   workflow_dispatch:
 
 permissions:
