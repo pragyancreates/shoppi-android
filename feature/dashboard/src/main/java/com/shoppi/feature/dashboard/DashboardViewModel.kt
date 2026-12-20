@@ -383,6 +383,7 @@ class DashboardViewModel internal constructor(
      * sections are live flows; [refresh] already reloads PO counts too.
      */
     fun onResume() {
+        DashboardPerfTrace.resume()
         loadPoCounts()
     }
 
@@ -483,6 +484,7 @@ class DashboardViewModel internal constructor(
     }
 
     private fun loadPoCounts() {
+        DashboardPerfTrace.poCountsLoad()
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(poCounts = DashboardSectionState.Loading)
             try {
@@ -667,6 +669,7 @@ class DashboardViewModel internal constructor(
 
     private fun loadDismissals(unionWithCurrent: Boolean = false) {
         val store = dismissedInsightsRepository ?: return
+        DashboardPerfTrace.dismissalLoad()
         viewModelScope.launch {
             val persistedReorder = try {
                 store.load(userId, companyId, InsightDismissKind.REORDER)
@@ -848,6 +851,7 @@ class DashboardViewModel internal constructor(
      * stay pending-hidden (Loading) regardless of cached data.
      */
     private fun recomputeInsights() {
+        DashboardPerfTrace.insightRecomputeRequest()
         insightComputationJob?.cancel()
         val current = _uiState.value
         if (!current.permissions.canViewAnalytics) {
@@ -872,6 +876,7 @@ class DashboardViewModel internal constructor(
         val reorderFailed = anomaliesFailed || insightSuppliersFailed
 
         insightComputationJob = viewModelScope.launch {
+            DashboardPerfTrace.insightRecomputeStart()
             val (reorderSection, anomalySection) = withContext(insightDispatcher) {
                 val worker = coroutineContext
                 val reorderSection: DashboardSectionState<ReorderSectionData> = when {
@@ -935,6 +940,7 @@ class DashboardViewModel internal constructor(
             ensureActive()
             val latest = _uiState.value
             if (latest.permissions.canViewAnalytics) {
+                DashboardPerfTrace.insightPublish()
                 _uiState.value = latest.copy(
                     reorderSuggestions = reorderSection,
                     anomalies = anomalySection,

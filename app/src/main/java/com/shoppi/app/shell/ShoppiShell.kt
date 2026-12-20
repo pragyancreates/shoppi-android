@@ -1,6 +1,11 @@
 
 package com.shoppi.app.shell
 
+import android.os.Build
+import android.os.Trace
+import com.shoppi.app.BuildConfig
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Transition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,6 +49,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -88,9 +95,11 @@ import com.shoppi.scanner.CameraAccessProvider
 import com.shoppi.scanner.SingleShotScannerSheet
 import kotlinx.coroutines.launch
 import com.shoppi.designsystem.theme.rememberShoppiNavTransitions
+import java.util.concurrent.atomic.AtomicInteger
 
 private val MediumBreakpoint = 600.dp
 private val ExpandedBreakpoint = 840.dp
+private val navigationTraceCookie = AtomicInteger()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -217,10 +226,23 @@ fun ShoppiShell(
     val scope = rememberCoroutineScope()
 
     fun navigateTo(destination: ShellDestination) {
-        navController.navigate(destination) {
-            launchSingleTop = true
-            restoreState = true
-            popUpTo(navController.graph.startDestinationId) { saveState = true }
+        if (BuildConfig.BUILD_TYPE == "benchmark") {
+            Trace.beginSection("Shoppi.navigateTo.dispatch")
+            try {
+                navController.navigate(destination) {
+                    launchSingleTop = true
+                    restoreState = true
+                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                }
+            } finally {
+                Trace.endSection()
+            }
+        } else {
+            navController.navigate(destination) {
+                launchSingleTop = true
+                restoreState = true
+                popUpTo(navController.graph.startDestinationId) { saveState = true }
+            }
         }
     }
 
@@ -1020,6 +1042,59 @@ private fun GroupedDestinationList(
 }
 
 @Composable
+private fun NavigationTransitionTrace(
+    entry: NavBackStackEntry,
+    transition: Transition<EnterExitState>,
+    label: String,
+) {
+    LaunchedEffect(entry, transition) {
+        var cookie: Int? = null
+        try {
+            snapshotFlow {
+                Triple(transition.currentState, transition.targetState, transition.isRunning)
+            }.collect { (current, target, running) ->
+                if (cookie == null && current != EnterExitState.Visible &&
+                    target == EnterExitState.Visible
+                ) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val nextCookie = navigationTraceCookie.incrementAndGet()
+                        cookie = nextCookie
+                        Trace.beginAsyncSection(label, nextCookie)
+                    } else {
+                        navigationTraceMarker("$label.attempt")
+                        cookie = 0
+                    }
+                }
+                val settledVisible = current == EnterExitState.Visible &&
+                    target == EnterExitState.Visible && !running
+                val cancelled = cookie != null && target != EnterExitState.Visible
+                if (cookie != null && (settledVisible || cancelled)) {
+                    val outcomeLabel = if (settledVisible) "$label.settled" else "$label.interrupted"
+                    navigationTraceMarker(outcomeLabel)
+                    val activeCookie = cookie
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && activeCookie != null) {
+                        Trace.endAsyncSection(label, activeCookie)
+                    }
+                    cookie = null
+                }
+            }
+        } finally {
+            cookie?.let { activeCookie ->
+                navigationTraceMarker("$label.interrupted")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Trace.endAsyncSection(label, activeCookie)
+                }
+            }
+        }
+    }
+}
+
+private fun navigationTraceMarker(label: String) {
+    Trace.beginSection(label)
+    Trace.endSection()
+}
+
+@Composable
 private fun ShellNavHost(
     navController: NavHostController,
     visibleDestinations: List<ShellDestination>,
@@ -1078,14 +1153,18 @@ private fun ShellNavHost(
 ) {
     val roleLoaded = currentUserRole != null
     val transitions = rememberShoppiNavTransitions<NavBackStackEntry>()
+    val enterTransition = transitions.enterTransition
+    val exitTransition = transitions.exitTransition
+    val popEnterTransition = transitions.popEnterTransition
+    val popExitTransition = transitions.popExitTransition
     NavHost(
         navController = navController,
         startDestination = ShellDestination.Dashboard,
         modifier = modifier,
-        enterTransition = transitions.enterTransition,
-        exitTransition = transitions.exitTransition,
-        popEnterTransition = transitions.popEnterTransition,
-        popExitTransition = transitions.popExitTransition,
+        enterTransition = { enterTransition(this) },
+        exitTransition = { exitTransition(this) },
+        popEnterTransition = { popEnterTransition(this) },
+        popExitTransition = { popExitTransition(this) },
     ) {
         // Deep links are shoppi://<destination> (manifest scheme on
         // MainActivity). Permission-gated destinations render only
@@ -1094,7 +1173,10 @@ private fun ShellNavHost(
         // placeholder is never composed.
         composable<ShellDestination.Dashboard>(
             deepLinks = listOf(navDeepLink { uriPattern = "shoppi://dashboard" }),
-        ) {
+        ) { entry ->
+            if (BuildConfig.BUILD_TYPE == "benchmark") {
+                NavigationTransitionTrace(entry, transition, "Shoppi.navigation.dashboard")
+            }
             // Real dashboard when the host supplies it (MainActivity,
             // M18 Task 8); the placeholder remains the default for
             // previews/tests that render the shell alone. Dashboard
@@ -1130,7 +1212,10 @@ private fun ShellNavHost(
                 // pattern as the catalog/supplier links).
                 navDeepLink { uriPattern = "shoppi://invoices?invoice={invoiceId}" },
             ),
-        ) {
+        ) { entry ->
+            if (BuildConfig.BUILD_TYPE == "benchmark") {
+                NavigationTransitionTrace(entry, transition, "Shoppi.navigation.invoice")
+            }
             GatedDestination(
                 ShellDestination.CreateInvoice,
                 visibleDestinations,

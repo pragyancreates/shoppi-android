@@ -1391,25 +1391,47 @@ private data class PreparedLine(
  * load (parties-local copy of the catalog shape).
  */
 private class InvoiceCandidatePagingSource(
-    private val loadAll: suspend () -> List<InvoiceListRow>,
+    private val loadAllRows: suspend () -> List<InvoiceListRow>,
 ) : PagingSource<Int, InvoiceListRow>() {
 
     override suspend fun load(
         params: LoadParams<Int>,
     ): LoadResult<Int, InvoiceListRow> {
+        InvoicePagingPerfTrace.loadAttempt()
         return try {
             val all = loadAll()
             val start = (params.key ?: 0).coerceIn(0, all.size)
             val end = minOf(start + params.loadSize, all.size)
+            val data = all.subList(start, end)
+            InvoicePagingPerfTrace.rowsReturned(data.size)
+            InvoicePagingPerfTrace.loadOutcome("success")
             LoadResult.Page(
-                data = all.subList(start, end),
+                data = data,
                 prevKey = if (start == 0) null else maxOf(0, start - params.loadSize),
                 nextKey = if (end >= all.size) null else end,
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
+            InvoicePagingPerfTrace.loadOutcome("cancelled")
             throw e
         } catch (e: Exception) {
+            InvoicePagingPerfTrace.loadOutcome("error")
             LoadResult.Error(e)
+        }
+    }
+
+    private suspend fun loadAll(): List<InvoiceListRow> {
+        InvoicePagingPerfTrace.loadAllAttempt()
+        return try {
+            val rows = loadAllRows()
+            InvoicePagingPerfTrace.rowsFetched(rows.size)
+            InvoicePagingPerfTrace.loadAllOutcome("success")
+            rows
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            InvoicePagingPerfTrace.loadAllOutcome("cancelled")
+            throw e
+        } catch (e: Exception) {
+            InvoicePagingPerfTrace.loadAllOutcome("error")
+            throw e
         }
     }
 

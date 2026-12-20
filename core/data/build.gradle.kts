@@ -14,6 +14,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    buildTypes {
+        create("benchmark") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "INVOICE_PAGING_PERF_PROBES", "true")
+        }
+        debug {
+            buildConfigField("boolean", "INVOICE_PAGING_PERF_PROBES", "false")
+        }
+        release {
+            buildConfigField("boolean", "INVOICE_PAGING_PERF_PROBES", "false")
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

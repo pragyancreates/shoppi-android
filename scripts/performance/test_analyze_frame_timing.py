@@ -1,0 +1,109 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from analyze_frame_timing import load_metric, percentile, summarize
+
+
+def android_x_result(iterations=5):
+    cpu = [[float(i + 1), float(i + 2), float(i + 3)] for i in range(iterations)]
+    overrun = [[-1.0, 0.0, float(i - 1)] for i in range(iterations)]
+    return {
+        "benchmarks": [{
+            "name": "warmDashboardToInvoiceFrames",
+            "metrics": {"frameDurationCpuMs": {"minimum": 1}},
+            "sampledMetrics": {
+                "frameDurationCpuMs": {"runs": cpu},
+                "frameOverrunMs": {"runs": overrun},
+            },
+        }],
+    }
+
+
+class FrameTimingAnalyzerTest(unittest.TestCase):
+    def write_json(self, payload):
+        temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json", delete=False)
+        json.dump(payload, temp)
+        temp.close()
+        self.addCleanup(Path(temp.name).unlink, missing_ok=True)
+        return temp.name
+
+    def test_realistic_nested_five_iteration_shape(self):
+        path = self.write_json(android_x_result())
+        metric = load_metric(path, "warmDashboardToInvoiceFrames")
+        self.assertEqual(len(metric["frameDurationCpuMs"]), 5)
+        self.assertEqual([len(run) for run in metric["frameDurationCpuMs"]], [3] * 5)
+        self.assertEqual(summarize([x for run in metric["frameDurationCpuMs"] for x in run]),
+                         {"p50": 4.0, "p90": 6.0, "p95": 7.0, "p99": 7.0})
+        self.assertEqual(percentile([-1, 0, 3], 50), 0)
+
+    def test_non_five_requires_diagnostic(self):
+        path = self.write_json(android_x_result(iterations=2))
+        with self.assertRaisesRegex(ValueError, "exactly five"):
+            load_metric(path, "warmDashboardToInvoiceFrames")
+        self.assertEqual(len(load_metric(path, "warmDashboardToInvoiceFrames", diagnostic=True)
+                              ["frameOverrunMs"]), 2)
+
+    def test_cpu_only_api29_shape_is_diagnostic_only(self):
+        payload = android_x_result()
+        del payload["benchmarks"][0]["sampledMetrics"]["frameOverrunMs"]
+        path = self.write_json(payload)
+        with self.assertRaisesRegex(ValueError, "frameOverrunMs"):
+            load_metric(path, "warmDashboardToInvoiceFrames")
+        metrics = load_metric(path, "warmDashboardToInvoiceFrames", diagnostic=True)
+        self.assertEqual(len(metrics["frameDurationCpuMs"]), 5)
+        self.assertNotIn("frameOverrunMs", metrics)
+
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("analyze_frame_timing.py")),
+             path, "--benchmark", "warmDashboardToInvoiceFrames", "--direction", "test",
+             "--condition", "api29", "--diagnostic"],
+            check=True, capture_output=True, text=True,
+        )
+        output = json.loads(result.stdout)
+        self.assertEqual(output["run_type"], "diagnostic")
+        self.assertEqual(output["metric_scope"], "cpu_only_diagnostic_no_frame_overrun")
+        self.assertNotIn("pooled_within_cell_frame_overrun_ms", output)
+        self.assertNotIn("frame_overrun_ms", output["iterations"][0])
+        self.assertIn("missed deadlines cannot be inferred", output["interpretation"])
+
+    def test_rejects_missing_empty_or_flat_runs(self):
+        for runs in (None, [], [1.0, 2.0], [[]]):
+            payload = android_x_result()
+            if runs is None:
+                del payload["benchmarks"][0]["sampledMetrics"]["frameOverrunMs"]
+            else:
+                payload["benchmarks"][0]["sampledMetrics"]["frameOverrunMs"]["runs"] = runs
+            with self.subTest(runs=runs), self.assertRaises(ValueError):
+                load_metric(self.write_json(payload), "warmDashboardToInvoiceFrames")
+
+    def test_rejects_non_finite_and_alignment_errors(self):
+        payload = android_x_result()
+        payload["benchmarks"][0]["sampledMetrics"]["frameOverrunMs"]["runs"][1][1] = float("nan")
+        with self.assertRaisesRegex(ValueError, "finite"):
+            load_metric(self.write_json(payload), "warmDashboardToInvoiceFrames")
+        payload = android_x_result()
+        payload["benchmarks"][0]["sampledMetrics"]["frameOverrunMs"]["runs"][1].pop()
+        with self.assertRaisesRegex(ValueError, "sample counts differ"):
+            load_metric(self.write_json(payload), "warmDashboardToInvoiceFrames")
+        payload = android_x_result()
+        payload["benchmarks"][0]["sampledMetrics"]["frameOverrunMs"]["runs"].pop()
+        with self.assertRaisesRegex(ValueError, "iteration counts differ"):
+            load_metric(self.write_json(payload), "warmDashboardToInvoiceFrames")
+
+    def test_rejects_missing_or_ambiguous_benchmark(self):
+        payload = android_x_result()
+        payload["benchmarks"][0]["name"] = "other"
+        with self.assertRaisesRegex(ValueError, "found 0"):
+            load_metric(self.write_json(payload), "direction")
+        payload["benchmarks"][0]["name"] = "warmDashboardToInvoiceFrames"
+        payload["benchmarks"].append(android_x_result()["benchmarks"][0])
+        with self.assertRaisesRegex(ValueError, "found 2"):
+            load_metric(self.write_json(payload), "warmDashboardToInvoiceFrames")
+
+
+if __name__ == "__main__":
+    unittest.main()

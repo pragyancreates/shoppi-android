@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
@@ -12,8 +13,10 @@ import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
+import androidx.test.platform.app.InstrumentationRegistry
 import com.shoppi.benchmark.BenchAppDriver.requireText
 import com.shoppi.benchmark.BenchAppDriver.requireVisible
 import com.shoppi.benchmark.BenchAppDriver.swipeCatalog
@@ -67,22 +70,29 @@ class WorkloadBenchmark {
 
     @Test
     fun catalogBeyondTwentyPages() = measureFrames(setup = { BenchAppDriver.openCatalog(device) }) {
-        val selector = By.text(Pattern.compile("Bench TV [0-9]{4}")).pkg(BenchAppDriver.PACKAGE)
+        // The fixture is sorted by zero-padded ordinal, with 20 items per page.
+        val beyondPageTwenty = By.text(Pattern.compile("Bench TV (?:040[1-9]|04[1-9][0-9]|0[5-9][0-9]{2}|1[0-9]{3}|2000)"))
+            .pkg(BenchAppDriver.PACKAGE)
         recordLatency("catalog-through-ordinal-401") {
             val deadline = SystemClock.uptimeMillis() + 90_000
-            var lastVisible = 0
-            // Page size is 20 and synthetic names sort numerically. A visible ordinal 401+
-            // proves data from beyond the first 20 pages, not just that gestures were injected.
-            while (lastVisible < 401 && SystemClock.uptimeMillis() < deadline) {
-                // Fling through the list instead of dragging a few rows per gesture.
-                val x = device.displayWidth / 2
+            val x = device.displayWidth / 2
+            while (SystemClock.uptimeMillis() < deadline) {
+                try {
+                    if (device.visible(beyondPageTwenty) != null) {
+                        check(SystemClock.uptimeMillis() <= deadline) { "Selector resolved after deadline" }
+                        device.requireText("Product Catalog", (deadline - SystemClock.uptimeMillis()).coerceAtLeast(1))
+                        Log.i("ShoppiBenchmark", "selector=catalog-beyond-page-20 result=visible deadlineMs=90000")
+                        return@recordLatency
+                    }
+                } catch (_: StaleObjectException) {
+                    // Recycled rows cannot prove visibility. Retry within the same deadline.
+                }
+                if (SystemClock.uptimeMillis() >= deadline) {
+                    failWithHierarchy("catalog-beyond-page-20", deadline, "Selector deadline expired")
+                }
                 check(device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 4, 8))
-                SystemClock.sleep(350)
-                lastVisible = maxOf(lastVisible, device.findObjects(selector)
-                    .filter { !it.visibleBounds.isEmpty }
-                    .maxOfOrNull { it.text.takeLast(4).toInt() } ?: 0)
             }
-            check(lastVisible >= 401) { "Catalog stopped at visible item $lastVisible" }
+            failWithHierarchy("catalog-beyond-page-20", deadline, "No visible catalog item beyond ordinal 400")
         }
     }
 
@@ -98,16 +108,94 @@ class WorkloadBenchmark {
     }
 
     @Test
-    fun invoiceLineTyping() = measureFrames(setup = { BenchAppDriver.openInvoiceEditor(device) }) {
-        val description = By.clazz("android.widget.EditText").pkg(BenchAppDriver.PACKAGE)
-        val hint = By.copy(description).hint("Description")
-        val label = By.copy(description).textContains("Description")
-        val field = device.reveal(hint, alternative = label)
-        recordLatency("invoice-description-to-stock-suggestion") {
-            field.text = "Bench TV 0001"
-            device.reveal(BenchAppDriver.text("Bench TV 0001 · BMODEL-0001"), maxSwipes = 3)
+    fun invoiceLineTyping() {
+        lateinit var field: UiObject2
+        measureFrames(setup = {
+            BenchAppDriver.openInvoiceEditor(device)
+            field = firstLineDescription()
+        }) {
+            recordLatency("invoice-description-to-stock-suggestion") {
+                field.text = "Bench TV 0001"
+                device.reveal(BenchAppDriver.text("Bench TV 0001 · BMODEL-0001"), maxSwipes = 3)
+            }
         }
     }
+
+    private fun firstLineDescription(): UiObject2 {
+        // The empty Compose editor on iQOO exposes neither its hint nor its label.
+        val heading = BenchAppDriver.text("Line 1")
+        val editable = By.clazz("android.widget.EditText").pkg(BenchAppDriver.PACKAGE)
+        val deadline = SystemClock.uptimeMillis() + 30_000
+        while (SystemClock.uptimeMillis() < deadline) {
+            try {
+                val bottom = device.visible(heading)?.visibleBounds?.bottom
+                if (bottom != null) {
+                    val field = device.findObjects(editable)
+                        .filter { !it.visibleBounds.isEmpty && it.visibleBounds.top >= bottom }
+                        .minByOrNull { it.visibleBounds.top }
+                    if (field != null) {
+                        Log.i("ShoppiBenchmark", "selector=invoice-line-1-description result=visible deadlineMs=30000")
+                        return field
+                    }
+                }
+            } catch (_: StaleObjectException) {
+                // Retry against the current hierarchy; a recycled node is not proof.
+            }
+            if (SystemClock.uptimeMillis() >= deadline) {
+                failWithHierarchy("invoice-line-1-description", deadline, "Selector deadline expired")
+            }
+            val x = device.displayWidth / 2
+            check(device.swipe(x, device.displayHeight * 2 / 3, x, device.displayHeight / 2, 48))
+        }
+        failWithHierarchy("invoice-line-1-description", deadline, "Missing first invoice description field")
+    }
+
+    private fun failWithHierarchy(selector: String, deadline: Long, reason: String): Nothing {
+        val structure = sanitizedStructure()
+        Log.e(
+            "ShoppiBenchmark",
+            "selector=$selector result=failure deadlineUptimeMs=$deadline nowUptimeMs=${SystemClock.uptimeMillis()} " +
+                "package=${BenchAppDriver.PACKAGE} structure=$structure",
+        )
+        error("$reason (selector=$selector, deadlineUptimeMs=$deadline, package=${BenchAppDriver.PACKAGE})")
+    }
+
+    /**
+     * Returns counts only. Never reads node text, descriptions, values, or exception messages.
+     * Traversal is limited by both time and node count; uncertainty fails closed.
+     */
+    private fun sanitizedStructure(): String = runCatching {
+        val deadline = SystemClock.uptimeMillis() + 300
+        val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+            ?: return@runCatching "unavailable"
+        if (root.packageName?.toString() != BenchAppDriver.PACKAGE) return@runCatching "unavailable"
+
+        val pending = ArrayDeque<Pair<android.view.accessibility.AccessibilityNodeInfo, Int>>()
+        pending.add(root to 0)
+        var nodes = 0
+        var editable = 0
+        var clickable = 0
+        var maxDepth = 0
+        while (pending.isNotEmpty() && nodes < 200 && SystemClock.uptimeMillis() < deadline) {
+            val (node, depth) = pending.removeFirst()
+            if (node.packageName?.toString() != BenchAppDriver.PACKAGE) continue
+            nodes++
+            editable += if (node.isEditable) 1 else 0
+            clickable += if (node.isClickable) 1 else 0
+            maxDepth = maxOf(maxDepth, depth)
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                if (child.packageName?.toString() == BenchAppDriver.PACKAGE) {
+                    pending.add(child to depth + 1)
+                }
+            }
+        }
+        if (pending.isNotEmpty() || nodes == 0 || SystemClock.uptimeMillis() >= deadline) {
+            "unavailable"
+        } else {
+            "nodes=$nodes editable=$editable clickable=$clickable depth=$maxDepth"
+        }
+    }.getOrDefault("unavailable")
 
     @Test
     fun csvValidationPreview() = measureFrames(setup = {
@@ -171,12 +259,10 @@ class WorkloadBenchmark {
     private fun measureFrames(setup: () -> Unit = {}, measure: () -> Unit) =
         benchmarkRule.measureScenario(device, baseline, listOf(FrameTimingMetric()), setup = { setup() }) { measure() }
 
-    private fun UiDevice.reveal(selector: BySelector, maxSwipes: Int = 12, alternative: BySelector? = null): UiObject2 {
+    private fun UiDevice.reveal(selector: BySelector, maxSwipes: Int = 12): UiObject2 {
         repeat(maxSwipes) {
             visible(selector)?.let { return it }
-            alternative?.let { visible(it) }?.let { return it }
             swipeCatalog()
-            SystemClock.sleep(150)
         }
         return requireVisible(selector)
     }

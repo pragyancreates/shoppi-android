@@ -41,10 +41,15 @@ import org.junit.runner.RunWith
  * band and fail loudly otherwise; rail/sidebar labels are never
  * substituted, so a tablet-width run cannot pass as a bottom-tab cell.
  *
- * Warm vs cold: the warm journey primes an untraced Dashboard -> Invoice
+ * Warm vs cold: the warm round trip primes an untraced Dashboard -> Invoice
  * -> Dashboard visit in setup and kills nothing between prime and
- * measure, so each measured tap is a repeat visit in the same process
- * (audit J2/J3 warm return). The cold journey reuses
+ * measure, so each measured tap is a repeat visit in the same process.
+ * Two direction-isolated series each discard that two-transition warmup,
+ * verify endpoints, then trace one direction only. No fixed sleep is in a
+ * measured block; collection ends after positive content readiness and
+ * outgoing-label disappearance, not a guaranteed final animation frame.
+ * These are endpoint-bounded samples, not a claim that every trailing
+ * transition frame is included. The cold journey reuses
  * [measureScenario], which kills the process and logs in afresh in the
  * untraced setup of every iteration, making the measured Invoice tap
  * the first visit of that process; its return leg revisits Dashboard
@@ -175,6 +180,64 @@ class TabNavigationBenchmark {
         }
     }
 
+    @Test
+    fun warmDashboardToInvoiceFrames() = warmSingleDirection(
+        direction = "dashboard-to-invoice",
+        startOnInvoice = false,
+    )
+
+    @Test
+    fun warmInvoiceToDashboardFrames() = warmSingleDirection(
+        direction = "invoice-to-dashboard",
+        startOnInvoice = true,
+    )
+
+    /**
+     * Direction-isolated frame series. Every iteration discards a complete
+     * Dashboard→Invoice→Dashboard warmup round trip (two transitions), verifies
+     * the final Dashboard endpoint, then establishes and verifies the requested
+     * starting endpoint before tracing exactly one direction.
+     */
+    private fun warmSingleDirection(direction: String, startOnInvoice: Boolean) {
+        val device = BenchAppDriver.device()
+        val fixture = requestedFixture()
+        logJourneyStart(fixture, journey = "warm-direction-$direction")
+        BenchAppDriver.prepare(device, fixture)
+        benchmarkRule.measureRepeated(
+            packageName = BenchAppDriver.PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.None(),
+            iterations = iterations(),
+            setupBlock = {
+                pressHome()
+                startActivityAndWait()
+                ensureLoggedInOnDashboard(device, fixture)
+                // Both transitions are discarded and content-verified.
+                primeWarmVisit(device, fixture)
+                check(device.textVisibleOrNull(BenchAppDriver.DASHBOARD) == true) {
+                    "Warmup did not finish on Dashboard"
+                }
+                if (startOnInvoice) {
+                    tapBottomTab(device, INVOICE_TAB_LABEL)
+                    awaitInvoiceListReady(device, fixture)
+                    awaitTextGone(device, BenchAppDriver.DASHBOARD, BenchAppDriver.WAIT_MS)
+                }
+            },
+        ) {
+            if (startOnInvoice) {
+                measureTapToContent(
+                    device, DASHBOARD_TAB_LABEL, "warm-invoice-to-dashboard",
+                    invoiceDefinitiveLabel(fixture),
+                ) { awaitDashboardReady(device, fixture) }
+            } else {
+                measureTapToContent(
+                    device, INVOICE_TAB_LABEL, "warm-dashboard-to-invoice",
+                    BenchAppDriver.DASHBOARD,
+                ) { awaitInvoiceListReady(device, fixture) }
+            }
+        }
+    }
+
     private fun dashboardInvoiceRoundTrip(
         device: UiDevice,
         fixture: BenchAppDriver.Fixture,
@@ -193,9 +256,6 @@ class TabNavigationBenchmark {
             checkpoint = secondCheckpoint,
             outgoingLabel = invoiceDefinitiveLabel(fixture),
         ) { awaitDashboardReady(device, fixture) }
-        // Retain the trailing transition frames in the trace (same
-        // trailing-draw precedent as WorkloadBenchmark previews).
-        SystemClock.sleep(500)
     }
 
     /**

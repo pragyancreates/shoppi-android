@@ -13,8 +13,25 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    buildTypes {
+        // The app benchmark variant selects this build type directly. Keep
+        // probes out of both ordinary debug builds and production release.
+        create("benchmark") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "DASHBOARD_PERF_PROBES", "true")
+        }
+        debug {
+            buildConfigField("boolean", "DASHBOARD_PERF_PROBES", "false")
+        }
+        release {
+            buildConfigField("boolean", "DASHBOARD_PERF_PROBES", "false")
+        }
+    }
+
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
