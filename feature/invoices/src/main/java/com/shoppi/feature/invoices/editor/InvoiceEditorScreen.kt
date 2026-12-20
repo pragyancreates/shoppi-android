@@ -29,9 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shoppi.feature.invoices.BuildConfig
 import com.shoppi.designsystem.components.ShoppiAdaptiveSheet
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
@@ -694,6 +697,13 @@ private fun EditorLineEditor(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = ShoppiSpacing.small)
+            .then(
+                if (BuildConfig.BENCHMARK_TEST_TAG_IDS) {
+                    Modifier.semantics { testTagsAsResourceId = true }
+                } else {
+                    Modifier
+                },
+            )
             .testTag("lineEditor-" + key),
     ) {
         Text(
@@ -711,7 +721,13 @@ private fun EditorLineEditor(
                 .onFocusChanged { focus ->
                     if (!focus.isFocused) viewModel.onLineBlur(key)
                 }
-                .testTag("lineDescription-" + key),
+                .testTag(
+                    if (BuildConfig.BENCHMARK_TEST_TAG_IDS && lineIndex == 0) {
+                        "benchmarkInvoiceFirstLineDescription"
+                    } else {
+                        "lineDescription-" + key
+                    },
+                ),
         )
         val suggestions = state.dropdownSuggestions[key].orEmpty()
         if (suggestions.isNotEmpty() && !line.isService) {

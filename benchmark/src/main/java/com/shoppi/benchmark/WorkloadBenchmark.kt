@@ -122,30 +122,48 @@ class WorkloadBenchmark {
     }
 
     private fun firstLineDescription(): UiObject2 {
-        // The empty Compose editor on iQOO exposes neither its hint nor its label.
-        val heading = BenchAppDriver.text("Line 1")
-        val editable = By.clazz("android.widget.EditText").pkg(BenchAppDriver.PACKAGE)
+        val description = By.res("benchmarkInvoiceFirstLineDescription")
         val deadline = SystemClock.uptimeMillis() + 30_000
         while (SystemClock.uptimeMillis() < deadline) {
             try {
-                val bottom = device.visible(heading)?.visibleBounds?.bottom
-                if (bottom != null) {
-                    val field = device.findObjects(editable)
-                        .filter { !it.visibleBounds.isEmpty && it.visibleBounds.top >= bottom }
-                        .minByOrNull { it.visibleBounds.top }
-                    if (field != null) {
-                        Log.i("ShoppiBenchmark", "selector=invoice-line-1-description result=visible deadlineMs=30000")
-                        return field
-                    }
+                val lookup = device.inspectUniqueVisibleEnabledField(description)
+                if (lookup.rawIdCount > 1) {
+                    Log.e(
+                        "ShoppiBenchmark",
+                        "selector=invoice-line-1-description result=duplicate-raw-id " +
+                            "rawIdCount=${lookup.rawIdCount} enabledCount=${lookup.enabledCount} " +
+                            "visibleEnabledCount=${lookup.visibleEnabledCount} " +
+                            "fullyVisibleCount=${lookup.fullyVisibleCount} " +
+                            "scrollableCount=${lookup.scrollableCount}",
+                    )
+                    error(
+                        "Duplicate first-line description resource ID " +
+                            "(rawIdCount=${lookup.rawIdCount})",
+                    )
+                }
+                lookup.field?.let {
+                    Log.i("ShoppiBenchmark", "selector=invoice-line-1-description result=visible deadlineMs=30000")
+                    return it
                 }
             } catch (_: StaleObjectException) {
-                // Retry against the current hierarchy; a recycled node is not proof.
+                // Retry the exact resource ID; recycled nodes are not proof.
             }
             if (SystemClock.uptimeMillis() >= deadline) {
                 failWithHierarchy("invoice-line-1-description", deadline, "Selector deadline expired")
             }
-            val x = device.displayWidth / 2
-            check(device.swipe(x, device.displayHeight * 2 / 3, x, device.displayHeight / 2, 48))
+            val scrollables = device.findObjects(
+                By.scrollable(true).pkg(BenchAppDriver.PACKAGE),
+            ).filter { !it.visibleBounds.isEmpty }
+            if (scrollables.size != 1) {
+                SystemClock.sleep(100)
+                continue
+            }
+            val scrollable = scrollables.single()
+            val bounds = scrollable.visibleBounds
+            val x = bounds.centerX()
+            val top = bounds.top + bounds.height() * 2 / 5
+            val bottom = bounds.bottom - bounds.height() * 2 / 5
+            check(device.swipe(x, bottom, x, top, 32))
         }
         failWithHierarchy("invoice-line-1-description", deadline, "Missing first invoice description field")
     }

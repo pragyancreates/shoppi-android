@@ -32,6 +32,15 @@ internal object BenchAppDriver {
         POPULATED("2000 items | 50000 movements | 500 orders | 1000 invoices"),
     }
 
+    data class FieldLookup(
+        val field: UiObject2?,
+        val rawIdCount: Int,
+        val enabledCount: Int,
+        val visibleEnabledCount: Int,
+        val fullyVisibleCount: Int,
+        val scrollableCount: Int,
+    )
+
     fun device(): UiDevice {
         Configurator.getInstance().waitForIdleTimeout = 500
         return UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -137,6 +146,31 @@ internal object BenchAppDriver {
 
     fun UiDevice.visible(selector: BySelector): UiObject2? =
         findObjects(selector).firstOrNull { !it.visibleBounds.isEmpty }
+
+    /** Count exact raw-ID matches and resolve only one enabled, fully visible field. */
+    fun UiDevice.inspectUniqueVisibleEnabledField(
+        selector: BySelector,
+        scrollableSelector: BySelector = By.scrollable(true).pkg(PACKAGE),
+    ): FieldLookup {
+        val scrollables = findObjects(scrollableSelector).filter { !it.visibleBounds.isEmpty }
+        val matches = findObjects(selector)
+        val enabled = matches.filter { it.isEnabled }
+        val visibleEnabled = enabled.filter { !it.visibleBounds.isEmpty }
+        val fullyVisible = if (scrollables.size == 1) {
+            val scrollBounds = scrollables.single().visibleBounds
+            visibleEnabled.filter { scrollBounds.contains(it.visibleBounds) }
+        } else {
+            emptyList()
+        }
+        return FieldLookup(
+            field = fullyVisible.singleOrNull().takeIf { matches.size == 1 },
+            rawIdCount = matches.size,
+            enabledCount = enabled.size,
+            visibleEnabledCount = visibleEnabled.size,
+            fullyVisibleCount = fullyVisible.size,
+            scrollableCount = scrollables.size,
+        )
+    }
 
     fun UiDevice.requireVisible(selector: BySelector, timeout: Long = WAIT_MS): UiObject2 {
         val deadline = SystemClock.uptimeMillis() + timeout

@@ -66,9 +66,8 @@ class WorkloadSelectorDiagnostics {
         openInvoiceEditorWithStages(device, "invoice-typing-ready")
 
         val readinessStart = SystemClock.uptimeMillis()
-        // The Compose testTag is not exported as an Android resource ID
-        // (testTagsAsResourceId is not enabled), so select the real enabled
-        // button semantics rather than guessing a By.res mapping.
+        // The catalog button uses enabled text semantics; only the specific
+        // description field gets a benchmark-only resource ID.
         val addFromCatalog = BenchAppDriver.text("Add from catalog").enabled(true)
         val catalogButton = revealWithin(
             device,
@@ -93,9 +92,11 @@ class WorkloadSelectorDiagnostics {
         )
         check(catalogReady) { "Invoice catalog readiness deadline expired" }
         device.pressBack()
-        device.requireText("Line 1", 15_000)
-
-        val field = firstLineDescription(device)
+        val field = firstLineDescription(
+            device,
+            timeout = 30_000,
+            initiallyTowardEarlierContent = true,
+        )
         val expected = "Bench TV 0001"
         field.text = expected
         val retained = field.text == expected
@@ -132,29 +133,69 @@ class WorkloadSelectorDiagnostics {
         return device
     }
 
-    private fun firstLineDescription(device: UiDevice): UiObject2 {
-        val heading = BenchAppDriver.text("Line 1")
-        val editable = By.clazz("android.widget.EditText").pkg(BenchAppDriver.PACKAGE)
-        val deadline = SystemClock.uptimeMillis() + 30_000
+    private fun firstLineDescription(
+        device: UiDevice,
+        timeout: Long = 30_000,
+        initiallyTowardEarlierContent: Boolean = false,
+    ): UiObject2 {
+        val description = By.res("benchmarkInvoiceFirstLineDescription")
+        val deadline = SystemClock.uptimeMillis() + timeout
         while (SystemClock.uptimeMillis() < deadline) {
             try {
-                val bottom = device.visible(heading)?.visibleBounds?.bottom
-                if (bottom != null) {
-                    device.findObjects(editable)
-                        .filter { !it.visibleBounds.isEmpty && it.visibleBounds.top >= bottom }
-                        .minByOrNull { it.visibleBounds.top }?.let {
-                            Log.i(TAG, "journey=invoice-typing selector=description-visible")
-                            return it
-                        }
+                val lookup = device.inspectUniqueVisibleEnabledField(description)
+                if (lookup.rawIdCount > 1) {
+                    Log.e(
+                        TAG,
+                        "journey=invoice-typing selector=description result=duplicate-raw-id " +
+                            "rawIdCount=${lookup.rawIdCount} enabledCount=${lookup.enabledCount} " +
+                            "visibleEnabledCount=${lookup.visibleEnabledCount} " +
+                            "fullyVisibleCount=${lookup.fullyVisibleCount} " +
+                            "scrollableCount=${lookup.scrollableCount}",
+                    )
+                    error("Duplicate first-line description resource ID (rawIdCount=${lookup.rawIdCount})")
+                }
+                lookup.field?.let {
+                    Log.i(TAG, "journey=invoice-typing selector=description-visible")
+                    return it
                 }
             } catch (_: StaleObjectException) {
-                // A recycled node is not evidence; retry within the deadline.
+                // Re-resolve the exact resource ID within the same deadline.
             }
-            check(SystemClock.uptimeMillis() < deadline) { "Invoice description selector deadline expired" }
-            val x = device.displayWidth / 2
-            check(device.swipe(x, device.displayHeight * 2 / 3, x, device.displayHeight / 2, 48))
+            check(SystemClock.uptimeMillis() < deadline) {
+                "Unique fully visible first-line description field deadline expired"
+            }
+            swipeInvoiceScroll(device, deadline, initiallyTowardEarlierContent)
         }
-        error("Invoice description selector deadline expired")
+        error("Unique fully visible first-line description field deadline expired")
+    }
+
+    private fun swipeInvoiceScroll(
+        device: UiDevice,
+        deadline: Long,
+        towardEarlierContent: Boolean = false,
+    ) {
+        val scrollables = device.findObjects(
+            By.scrollable(true).pkg(BenchAppDriver.PACKAGE),
+        ).filter { !it.visibleBounds.isEmpty }
+        if (scrollables.size != 1) {
+            check(SystemClock.uptimeMillis() < deadline) { "No visible invoice scroll container" }
+            SystemClock.sleep(100)
+            return
+        }
+        val scrollable = scrollables.single()
+        val bounds = scrollable.visibleBounds
+        val x = bounds.centerX()
+        // Small increments reject partially clipped IDs and bring the tagged
+        // description field fully inside the scroll viewport.
+        val top = bounds.top + bounds.height() * 2 / 5
+        val bottom = bounds.bottom - bounds.height() * 2 / 5
+        check(
+            if (towardEarlierContent) {
+                device.swipe(x, top, x, bottom, 32)
+            } else {
+                device.swipe(x, bottom, x, top, 32)
+            },
+        )
     }
 
     private fun openInvoiceEditorWithStages(device: UiDevice, journey: String) {
@@ -186,23 +227,7 @@ class WorkloadSelectorDiagnostics {
             } catch (_: StaleObjectException) {
                 // Re-resolve after Compose recycles the semantics node.
             }
-            val scrollable = device.findObjects(
-                By.scrollable(true).pkg(BenchAppDriver.PACKAGE),
-            ).firstOrNull { !it.visibleBounds.isEmpty }
-            if (scrollable == null) {
-                check(SystemClock.uptimeMillis() < deadline) {
-                    "No visible invoice scroll container before deadline"
-                }
-                SystemClock.sleep(100)
-                continue
-            }
-            // Keep the gesture inside the actual compact invoice ScrollView;
-            // the fixed bottom bar and system areas are not part of its content.
-            val bounds = scrollable.visibleBounds
-            val x = bounds.centerX()
-            val top = bounds.top + bounds.height() / 5
-            val bottom = bounds.bottom - bounds.height() / 5
-            check(device.swipe(x, bottom, x, top, 32))
+            swipeInvoiceScroll(device, deadline)
         }
         Log.i(TAG, "journey=invoice-typing-ready stage=$stage result=not-visible")
         error("Invoice editor control was not visible before deadline")
