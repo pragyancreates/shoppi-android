@@ -31,6 +31,7 @@ import com.shoppi.model.dashboard.QuickAddPresetOption
 import com.shoppi.model.dashboard.StockSummary
 import com.shoppi.model.dashboard.StockSummaryRow
 import com.shoppi.model.preset.PresetDefinition
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -83,6 +84,12 @@ class DashboardViewModelTest {
     }
 
     private class FakeDashboardRepository : DashboardRepository {
+        data class PoCountsCompletion(
+            val request: Int,
+            val counts: PoPanelCounts? = null,
+            val failure: Exception? = null,
+        )
+
         val order = mutableListOf<String>()
         var stockCollections = 0
         var needsCollections = 0
@@ -103,6 +110,7 @@ class DashboardViewModelTest {
             poCountsResult
         }
         var poCountsCalls = 0
+        val poCountsCompletions = mutableListOf<PoCountsCompletion>()
         var poTodayKeys = mutableListOf<String>()
         var ensureSeededCalls = 0
 
@@ -115,7 +123,17 @@ class DashboardViewModelTest {
         override suspend fun poPanelCounts(companyId: String, todayKey: String): PoPanelCounts {
             poCountsCalls++
             poTodayKeys += todayKey
-            return poCountsHandler(poCountsCalls)
+            val request = poCountsCalls
+            return try {
+                poCountsHandler(request).also { counts ->
+                    poCountsCompletions += PoCountsCompletion(request = request, counts = counts)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                poCountsCompletions += PoCountsCompletion(request = request, failure = failure)
+                throw failure
+            }
         }
 
         override fun observeRecentMovements(companyId: String): Flow<List<RecentMovement>> =
@@ -511,12 +529,21 @@ class DashboardViewModelTest {
         assertThat(fake.poCountsCalls).isEqualTo(2)
         newRead.complete(PoPanelCounts(pendingCount = 2, overdueCount = 1))
         dispatcher.scheduler.runCurrent()
+        val latestCounts = PoPanelCounts(pendingCount = 2, overdueCount = 1)
+        assertThat(fake.poCountsCompletions).containsExactly(
+            FakeDashboardRepository.PoCountsCompletion(request = 2, counts = latestCounts),
+        ).inOrder()
         assertThat(viewModel.uiState.value.poCounts).isEqualTo(
-            DashboardSectionState.Ready(PoPanelCounts(pendingCount = 2, overdueCount = 1)),
+            DashboardSectionState.Ready(latestCounts),
         )
 
-        oldRead.complete(PoPanelCounts(pendingCount = 1, overdueCount = 0))
+        val staleCounts = PoPanelCounts(pendingCount = 1, overdueCount = 0)
+        oldRead.complete(staleCounts)
         dispatcher.scheduler.runCurrent()
+        assertThat(fake.poCountsCompletions).containsExactly(
+            FakeDashboardRepository.PoCountsCompletion(request = 2, counts = latestCounts),
+            FakeDashboardRepository.PoCountsCompletion(request = 1, counts = staleCounts),
+        ).inOrder()
         assertThat(viewModel.uiState.value.poCounts).isEqualTo(
             DashboardSectionState.Ready(PoPanelCounts(pendingCount = 2, overdueCount = 1)),
         )
@@ -537,10 +564,19 @@ class DashboardViewModelTest {
         viewModel.refresh()
         dispatcher.scheduler.runCurrent()
 
-        val latest = DashboardSectionState.Ready(PoPanelCounts(pendingCount = 3, overdueCount = 2))
+        val latestCounts = PoPanelCounts(pendingCount = 3, overdueCount = 2)
+        assertThat(fake.poCountsCompletions).containsExactly(
+            FakeDashboardRepository.PoCountsCompletion(request = 2, counts = latestCounts),
+        ).inOrder()
+        val latest = DashboardSectionState.Ready(latestCounts)
         assertThat(viewModel.uiState.value.poCounts).isEqualTo(latest)
-        oldRead.completeExceptionally(IllegalStateException("stale read failed"))
+        val staleFailure = IllegalStateException("stale read failed")
+        oldRead.completeExceptionally(staleFailure)
         dispatcher.scheduler.runCurrent()
+        assertThat(fake.poCountsCompletions).containsExactly(
+            FakeDashboardRepository.PoCountsCompletion(request = 2, counts = latestCounts),
+            FakeDashboardRepository.PoCountsCompletion(request = 1, failure = staleFailure),
+        ).inOrder()
         assertThat(viewModel.uiState.value.poCounts).isEqualTo(latest)
     }
 
