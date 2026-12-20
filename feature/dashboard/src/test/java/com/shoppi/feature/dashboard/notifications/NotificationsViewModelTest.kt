@@ -1,0 +1,245 @@
+package com.shoppi.feature.dashboard.notifications
+
+import com.google.common.truth.Truth.assertThat
+import com.shoppi.data.clock.Clock
+import com.shoppi.data.notification.NotificationRepository
+import com.shoppi.model.dashboard.Notification
+import com.shoppi.model.dashboard.NotificationPrefs
+import com.shoppi.model.dashboard.NotificationReferenceType
+import com.shoppi.model.dashboard.NotificationType
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * NotificationsViewModel pins (M18 Task 6): tab filtering incl.
+ * SYSTEM placement (web NotificationCenter.tsx TAB_FILTER), mark-all
+ * / dismiss delegation, tap = markRead + navigate for item/PO/none
+ * references, one best-effort generateAlerts on init, and immediate
+ * prefs persistence with the web toast copy (Dv9).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class NotificationsViewModelTest {
+
+    private val dispatcher = StandardTestDispatcher()
+
+    @Before fun setUp() { kotlinx.coroutines.Dispatchers.setMain(dispatcher) }
+    @After fun tearDown() { kotlinx.coroutines.Dispatchers.resetMain() }
+
+    private class FakeClock(private val millis: Long) : Clock {
+        override fun nowMillis(): Long = millis
+    }
+
+    private class FakeNotificationRepository(
+        initial: List<Notification> = FIXTURE,
+    ) : NotificationRepository {
+        val rows = MutableStateFlow(initial)
+        var markReadIds = mutableListOf<String>()
+        var markAllCompanyIds = mutableListOf<String>()
+        var dismissIds = mutableListOf<String>()
+        var savedPrefs = mutableListOf<NotificationPrefs>()
+        var storedPrefs: NotificationPrefs = NotificationPrefs.FACTORY
+        data class GenerateCall(val companyId: String, val userId: String, val todayKey: String, val nowMillis: Long)
+        val generateCalls = mutableListOf<GenerateCall>()
+        var generateFails = false
+        var observeAttempts = 0
+        var failObserveAttempts = 0
+
+        override fun observeNotifications(companyId: String): Flow<List<Notification>> = flow {
+            observeAttempts++
+            if (observeAttempts <= failObserveAttempts) throw IllegalStateException("observe boom")
+            emitAll(rows)
+        }
+        override fun observeUnreadCount(companyId: String): Flow<Int> = flowOf(0)
+        override suspend fun markRead(id: String) {
+            markReadIds += id
+            rows.value = rows.value.map { if (it.id == id) it.copy(isRead = true) else it }
+        }
+        override suspend fun markAllRead(companyId: String) {
+            markAllCompanyIds += companyId
+            rows.value = rows.value.map { it.copy(isRead = true) }
+        }
+        override suspend fun dismiss(id: String) {
+            dismissIds += id
+            rows.value = rows.value.filterNot { it.id == id }
+        }
+        override suspend fun loadPrefs(): NotificationPrefs = storedPrefs
+        override suspend fun savePrefs(prefs: NotificationPrefs) {
+            savedPrefs += prefs
+            storedPrefs = prefs
+        }
+        override suspend fun generateAlerts(companyId: String, userId: String, todayKey: String, nowMillis: Long): Int {
+            generateCalls += GenerateCall(companyId, userId, todayKey, nowMillis)
+            if (generateFails) throw IllegalStateException("generator boom")
+            return 0
+        }
+    }
+
+    private data class Nav(val type: NotificationReferenceType, val id: String?)
+
+    private fun newViewModel(
+        fake: FakeNotificationRepository = FakeNotificationRepository(),
+        navigations: MutableList<Nav> = mutableListOf(),
+        nowMillis: Long = NOW,
+    ): NotificationsViewModel = NotificationsViewModel(
+        notificationRepository = fake,
+        clock = FakeClock(nowMillis),
+        companyId = "company-1",
+        userId = "user-1",
+        todayKeyProvider = { "2026-01-15" },
+        onNavigate = { type, id -> navigations += Nav(type, id) },
+    )
+
+    @Test fun tabsFilterWithSystemOnlyInAllAndUnread() {
+        val viewModel = newViewModel()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.tab).isEqualTo(NotificationTab.ALL)
+        assertThat(viewModel.uiState.value.notifications.map { it.id })
+            .containsExactly("n-low", "n-zero", "n-po-rem", "n-po-over", "n-system").inOrder()
+        assertThat(viewModel.uiState.value.unreadCount).isEqualTo(4)
+
+        viewModel.onTabSelected(NotificationTab.UNREAD)
+        assertThat(viewModel.uiState.value.notifications.map { it.id })
+            .containsExactly("n-low", "n-po-rem", "n-po-over", "n-system").inOrder()
+
+        viewModel.onTabSelected(NotificationTab.STOCK)
+        assertThat(viewModel.uiState.value.notifications.map { it.id })
+            .containsExactly("n-low", "n-zero").inOrder()
+
+        viewModel.onTabSelected(NotificationTab.PO)
+        assertThat(viewModel.uiState.value.notifications.map { it.id })
+            .containsExactly("n-po-rem", "n-po-over").inOrder()
+
+        // Tab labels are the exact shipped web labels.
+        assertThat(NotificationTab.entries.map { it.label })
+            .containsExactly("All", "Unread", "Stock", "PO").inOrder()
+    }
+
+    @Test fun markAllAndDismissDelegateToRepository() {
+        val fake = FakeNotificationRepository()
+        val viewModel = newViewModel(fake = fake)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.onMarkAllRead()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.markAllCompanyIds).containsExactly("company-1")
+        assertThat(viewModel.uiState.value.unreadCount).isEqualTo(0)
+
+        viewModel.onDismiss("n-low")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.dismissIds).containsExactly("n-low")
+        assertThat(viewModel.uiState.value.notifications.map { it.id }).doesNotContain("n-low")
+    }
+
+    @Test fun tapMarksReadAndNavigatesForItemPoAndNone() {
+        val fake = FakeNotificationRepository()
+        val navigations = mutableListOf<Nav>()
+        val viewModel = newViewModel(fake = fake, navigations = navigations)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        fun byId(id: String) = FIXTURE.single { it.id == id }
+
+        viewModel.onNotificationTap(byId("n-low"))
+        viewModel.onNotificationTap(byId("n-po-over"))
+        viewModel.onNotificationTap(byId("n-system"))
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(fake.markReadIds).containsExactly("n-low", "n-po-over", "n-system").inOrder()
+        assertThat(navigations).containsExactly(
+            Nav(NotificationReferenceType.ITEM, "item-1"),
+            Nav(NotificationReferenceType.PURCHASE_ORDER, "po-9"),
+            Nav(NotificationReferenceType.NONE, null),
+        ).inOrder()
+    }
+
+    @Test fun initGeneratesAlertsOnceBestEffort() {
+        val fake = FakeNotificationRepository()
+        newViewModel(fake = fake)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.generateCalls).hasSize(1)
+        val call = fake.generateCalls.single()
+        assertThat(call.companyId).isEqualTo("company-1")
+        assertThat(call.userId).isEqualTo("user-1")
+        assertThat(call.todayKey).isEqualTo("2026-01-15")
+        assertThat(call.nowMillis).isEqualTo(NOW)
+
+        val failing = FakeNotificationRepository().apply { generateFails = true }
+        val viewModel = newViewModel(fake = failing)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(failing.generateCalls).hasSize(1)
+        assertThat(viewModel.uiState.value.notifications).hasSize(5)
+    }
+
+    @Test fun prefTogglePersistsImmediatelyWithWebCopy() {
+        val fake = FakeNotificationRepository()
+        val viewModel = newViewModel(fake = fake)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.prefs).isEqualTo(NotificationPrefs.FACTORY)
+
+        viewModel.onPrefToggled(NotificationType.LOW_STOCK, enabled = false)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val expected = NotificationPrefs.FACTORY.copy(lowStock = false)
+        assertThat(fake.savedPrefs).containsExactly(expected)
+        assertThat(viewModel.uiState.value.prefs).isEqualTo(expected)
+        assertThat(viewModel.uiState.value.prefsSavedMessage)
+            .isEqualTo("Notification preferences saved.")
+
+        viewModel.onSnackbarShown()
+        assertThat(viewModel.uiState.value.prefsSavedMessage).isNull()
+
+        // SYSTEM has no shipped web toggle: never persisted.
+        viewModel.onPrefToggled(NotificationType.SYSTEM, enabled = false)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.savedPrefs).hasSize(1)
+        assertThat(viewModel.uiState.value.prefsSavedMessage).isNull()
+    }
+
+    @Test fun initialStateIsLoadingUntilFirstEmission() {
+        val viewModel = newViewModel()
+        assertThat(viewModel.uiState.value.isLoading).isTrue()
+        assertThat(viewModel.uiState.value.loadError).isFalse()
+        assertThat(viewModel.uiState.value.notifications).isEmpty()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isLoading).isFalse()
+        assertThat(viewModel.uiState.value.notifications).isNotEmpty()
+    }
+
+    @Test fun observeFailureSurfacesLoadErrorAndRetryRecovers() {
+        val fake = FakeNotificationRepository()
+        fake.failObserveAttempts = 1
+        val viewModel = newViewModel(fake = fake)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isLoading).isFalse()
+        assertThat(viewModel.uiState.value.loadError).isTrue()
+        viewModel.onRetry()
+        assertThat(viewModel.uiState.value.isLoading).isTrue()
+        assertThat(viewModel.uiState.value.loadError).isFalse()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isLoading).isFalse()
+        assertThat(viewModel.uiState.value.loadError).isFalse()
+        assertThat(viewModel.uiState.value.notifications.map { it.id })
+            .containsExactly("n-low", "n-zero", "n-po-rem", "n-po-over", "n-system").inOrder()
+    }
+
+    private companion object {
+        const val NOW = 1_767_000_000_000L
+        val FIXTURE = listOf(
+            Notification(id = "n-low", type = NotificationType.LOW_STOCK, title = "Low Stock: Widget", message = "low", isRead = false, referenceType = NotificationReferenceType.ITEM, referenceId = "item-1", createdAtMillis = NOW),
+            Notification(id = "n-zero", type = NotificationType.ZERO_STOCK, title = "Out of Stock: Gadget", message = "zero", isRead = true, referenceType = NotificationReferenceType.ITEM, referenceId = "item-2", createdAtMillis = NOW),
+            Notification(id = "n-po-rem", type = NotificationType.PO_REMINDER, title = "PO Arriving Soon: PO/2", message = "rem", isRead = false, referenceType = NotificationReferenceType.PURCHASE_ORDER, referenceId = "po-2", createdAtMillis = NOW),
+            Notification(id = "n-po-over", type = NotificationType.PO_OVERDUE, title = "PO Overdue: PO/9", message = "over", isRead = false, referenceType = NotificationReferenceType.PURCHASE_ORDER, referenceId = "po-9", createdAtMillis = NOW),
+            Notification(id = "n-system", type = NotificationType.SYSTEM, title = "System notice", message = "sys", isRead = false, referenceType = NotificationReferenceType.NONE, referenceId = null, createdAtMillis = NOW),
+        )
+    }
+}

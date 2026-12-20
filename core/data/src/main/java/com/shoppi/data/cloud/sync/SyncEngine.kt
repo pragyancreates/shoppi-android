@@ -1,0 +1,309 @@
+package com.shoppi.data.cloud.sync
+
+import com.shoppi.data.clock.Clock
+import com.shoppi.data.cloud.CloudDownloader
+import com.shoppi.data.cloud.CloudGateway
+import com.shoppi.data.cloud.CloudSessionStore
+import com.shoppi.data.sync.SyncStateKeys
+import com.shoppi.database.dao.SyncOutboxDao
+import com.shoppi.database.dao.SyncStateDao
+import com.shoppi.database.entity.CategoryEntity
+import com.shoppi.database.entity.CompanyCustomPresetEntity
+import com.shoppi.database.entity.CompanyEntity
+import com.shoppi.database.entity.CompanyPresetEntity
+import com.shoppi.database.entity.LocalUserEntity
+import com.shoppi.database.entity.PartyEntity
+import com.shoppi.database.entity.StockItemEntity
+import com.shoppi.database.entity.SyncOutboxEntity
+import com.shoppi.database.entity.SyncStateEntity
+import kotlinx.coroutines.CancellationException
+
+/** Trigger origin; the engine does not throttle (Task 8's scheduler does). */
+enum class SyncTrigger { MANUAL, PERIODIC, CONNECTIVITY, FOREGROUND }
+
+/** Outcome of one push-only pass. Counts are per outbox op, not per gateway call. */
+data class PushReport(
+    val acked: Int,
+    val failed: Int,
+    val conflicts: Int,
+    /** Financial ops (Task 6) and wrong/unknown-link stamped ops, left inert. */
+    val deferred: Int,
+    /** Local-only identities (company/user without cloud id): skipped, never acked. */
+    val skippedLocalOnly: Int,
+    val pausedSuspended: Boolean,
+    /** T8: the coverage probe failed; a pass must not pull after a local probe fault. */
+    val coverageFailed: Boolean = false,
+)
+
+/** A full pass: push then pull (Task 7). */
+data class SyncPassResult(
+    val push: PushReport,
+    val pullApplied: Int = 0,
+    val pulledDeferred: Int = 0,
+    val cursorSeq: Long,
+    /** Task 7: true when the pass performed a complete snapshot repair. */
+    val repairPerformed: Boolean = false,
+)
+
+/**
+ * Reads CURRENT local master state for coalesced push (C1). Production implementation
+ * over the real DAOs is Task 8 wiring; the JVM/Room tests supply their own.
+ * A null result means the entity is absent locally (soft-deleted tombstone):
+ * the group becomes a server delete unit.
+ */
+interface MasterEntityReader {
+    suspend fun company(id: String): CompanyEntity?
+    suspend fun category(id: String): CategoryEntity?
+    suspend fun party(id: String): PartyEntity?
+    suspend fun stockItem(id: String): StockItemEntity?
+    suspend fun companyPreset(companyId: String, presetKey: String): CompanyPresetEntity?
+    suspend fun customPreset(id: String): CompanyCustomPresetEntity?
+    suspend fun user(id: String): LocalUserEntity?
+}
+
+/**
+ * M23 Task 5/7 sync engine. Configured/session gates are caller-owned (Task 8);
+ * this class adds the imported-link company-id check and suspended status so
+ * stale ops can never be pushed under a different company (RF4). Push is paused
+ * while suspended but PULL STILL RUNS (C8/Dv8).
+ */
+class SyncEngine(
+    private val outboxDao: SyncOutboxDao,
+    private val syncStateDao: SyncStateDao,
+    private val gateway: CloudGateway,
+    private val entityReader: MasterEntityReader,
+    /** Caller-owned session predicate (Task 8 wires the session store). */
+    private val hasSession: suspend () -> Boolean,
+    private val clock: Clock,
+    /**
+     * M23 T8 fail-loud seams: financial reader/writer and the pull [MergeWriter]
+     * (which owns the write transaction) are REQUIRED. A missing writer must be
+     * a compile-time error, never a silent pull skip. Tests supply explicit
+     * fakes/impls; production :app supplies the real Room-backed ones.
+     */
+    private val financialReader: FinancialEntityReader,
+    private val financialWriter: FinancialEntityWriter,
+    private val mergeWriter: MergeWriter,
+    /** FIX R2: REQUIRED — omitting it would silently disable the legacy guard. */
+    private val hasLocalBusinessRows: suspend () -> Boolean,
+    /** Gate fix SECONDARY: production wires a Room-backed version resync writer. */
+    private val versionWriter: MasterVersionWriter = NoOpMasterVersionWriter,
+) {
+
+    suspend fun runSyncPass(trigger: SyncTrigger): SyncPassResult {
+        // Wave #5: explicit bootstrapped marker replaces the cursor==0 legacy
+        // heuristic. The guard fires only when the marker is absent AND local
+        // business rows exist; bootstrap/import stamps `sync_bootstrapped=1`
+        // even when cursor is legitimately 0 (empty change log).
+        if (!isBootstrapped() && hasLocalBusinessRows()) bootstrapCursor()
+        val beforeCursor = getCursor()
+        val push = runPushOnly()
+        // A contained coverage probe failure means the push phase could not
+        // establish what is covered: do not pull and do not touch the gateway.
+        if (push.coverageFailed) return SyncPassResult(push, 0, 0, beforeCursor)
+        // Ineligible (no session/link) = whole pass empty.
+        val link = currentLinkCompanyId()
+            ?: return SyncPassResult(push, 0, 0, beforeCursor)
+        val now = clock.nowMillis()
+        return try {
+            val verifiedAt = syncStateDao.getByKey(SyncStateKeys.SYNC_SNAPSHOT_VERIFIED_AT)
+                ?.value?.toLongOrNull()
+            val minSeq = gateway.minChangeSeq(link)
+            if (ChangeLogPull.needsRepair(beforeCursor, minSeq, verifiedAt, now, trigger)) {
+                val repair = SnapshotMerge(
+                    CloudDownloader(gateway), gateway, mergeWriter, outboxDao, syncStateDao, link, now,
+                ).repair()
+                // F5: only an incomplete repair is a failure; success stamps the
+                // normal result and an incomplete pass keeps the STORED cursor.
+                stamp(if (repair.incomplete) "REPAIR_INCOMPLETE" else "OK")
+                SyncPassResult(
+                    push, repair.upserted, repair.deferred,
+                    if (repair.incomplete) beforeCursor else repair.cursorSeq,
+                    !repair.incomplete,
+                )
+            } else {
+                val delta = ChangeLogPull.pullDelta(
+                    gateway, outboxDao, mergeWriter, syncStateDao, link, beforeCursor, now,
+                )
+                // F5: a contained pull-apply failure must not be reported as OK.
+                stamp(if (delta.failed) "PULL_FAILED" else "OK")
+                SyncPassResult(push, delta.applied, delta.deferred, delta.cursorSeq)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Pull failure: push report intact, no gateway writes, cursor untouched
+            // beyond already-committed per-entity prefix batches.
+            syncStateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_ERROR, "pull", now))
+            stamp("PULL_ERROR")
+            SyncPassResult(push, 0, 0, getCursor())
+        }
+    }
+
+    suspend fun runPushOnly(): PushReport {
+        val linkCompanyId = currentLinkCompanyId() ?: return EMPTY_REPORT
+        if (isSuspended()) return EMPTY_REPORT.copy(pausedSuspended = true)
+        var totalAcked = 0
+        var totalFailed = 0
+        var totalConflicts = 0
+        var lastDeferred = 0
+        var lastSkipped = 0
+        var iterations = 0
+        while (true) {
+            val now = clock.nowMillis()
+            val due = outboxDao.due(now, DUE_LIMIT)
+            if (due.isEmpty()) break
+            val financial = FinancialPush(
+                outboxDao, gateway, entityReader, financialReader, financialWriter, linkCompanyId, now,
+                versionWriter,
+            )
+            // N2: coverage runs before any gateway call; contain its failure.
+            val coverage = try {
+                financial.coverage(due)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                syncStateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_ERROR, "coverage", now))
+                syncStateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_RESULT, "COVERAGE_ERROR", now))
+                return PushReport(
+                    totalAcked, totalFailed, totalConflicts, lastDeferred, lastSkipped,
+                    pausedSuspended = false, coverageFailed = true,
+                )
+            }
+            // INV-A/INV-B: covered stock_item groups leave the master phase and are
+            // pushed (stock adjusted back) by the financial phase instead.
+            val masterDue = due.filter { op ->
+                op.entityType in MasterPush.TABLE.keys &&
+                    !(op.entityType == "stock_item" && op.entityId in coverage.coveredItems)
+            }
+            val masterReport = MasterPush(outboxDao, gateway, entityReader, versionWriter)
+                .push(masterDue, linkCompanyId, now)
+            val financialReport = financial.push(due, coverage)
+            val batchAcked = masterReport.acked + financialReport.acked
+            val batchFailed = masterReport.failed + financialReport.failed
+            val batchConflicts = masterReport.conflicts + financialReport.conflicts
+            totalAcked += batchAcked
+            totalFailed += batchFailed
+            totalConflicts += batchConflicts
+            lastDeferred = masterReport.deferred + financialReport.deferred
+            lastSkipped = masterReport.skippedLocalOnly + financialReport.skippedLocalOnly
+            iterations++
+            // Wave #5 drain loop: the 500-row due cap must not orphan side-effects.
+            // Continue while this batch made progress; a batch with zero
+            // ack/fail/conflict movement means only deferred/inert/skipped rows
+            // remain, so stop (bounded for safety).
+            if (batchAcked + batchFailed + batchConflicts == 0 || iterations >= MAX_PUSH_ITERATIONS) break
+        }
+        // Wave #5: stamp SYNC_LAST_PUSH_AT on every successful linked push pass
+        // (SyncStatus last-sync uses max(pull, push)).
+        val pushNow = clock.nowMillis()
+        syncStateDao.put(
+            SyncStateEntity(SyncStateKeys.SYNC_LAST_PUSH_AT, pushNow.toString(), pushNow),
+        )
+        return PushReport(
+            acked = totalAcked,
+            failed = totalFailed,
+            conflicts = totalConflicts,
+            deferred = lastDeferred,
+            skippedLocalOnly = lastSkipped,
+            pausedSuspended = false,
+        )
+    }
+
+    /** CONFLICT -> PENDING due now (retry action); other states are not retryable here. */
+    suspend fun retryOp(opId: String): Boolean {
+        val conflict = outboxDao.conflicts().firstOrNull { it.opId == opId } ?: return false
+        outboxDao.updateStatus(conflict.opId, STATUS_PENDING, null)
+        return true
+    }
+
+    /**
+     * Discard all non-terminal ops for one entity AND its aggregate side-effect
+     * set (Wave #5): voucher op, movement ops, covered stock_item ops, PO child
+     * ops — computed through FinancialPush's shared coverage helpers.
+     */
+    suspend fun discardUpload(entityType: String, entityId: String): Int {
+        val link = currentLinkCompanyId() ?: ""
+        val financial = FinancialPush(
+            outboxDao, gateway, entityReader, financialReader, financialWriter, link,
+            clock.nowMillis(), versionWriter,
+        )
+        val ids = financial.discardSideEffectOpIds(entityType, entityId)
+        if (ids.isNotEmpty()) outboxDao.ack(ids.toList())
+        return ids.size
+    }
+
+    suspend fun pendingCount(): Int = outboxDao.countPending()
+
+    /**
+     * Version conflicts have no field merge in v1: accepting the cloud copy means
+     * dropping this entity's uploads first, then pulling the server state in a
+     * MANUAL pass. [resolveVersionConflictOps] pins that order (Task 9 test seam).
+     */
+    suspend fun resolveVersionConflict(opId: String): Boolean = resolveVersionConflictOps(
+        opId = opId,
+        conflicts = { outboxDao.conflicts() },
+        discard = { type, id -> discardUpload(type, id) },
+        runPass = { trigger -> runSyncPass(trigger) },
+    )
+
+    /**
+     * Explicit post-import bootstrap (T8 wiring): set cursor to the log head, no
+     * apply. Wave #5: prefers the pre-download head captured by the downloader;
+     * falls back to a gateway maxChangeSeq probe only when none was captured.
+     */
+    suspend fun bootstrapCursor(capturedHeadSeq: Long? = null): Long =
+        currentLinkCompanyId()?.let {
+            ChangeLogPull.bootstrapCursor(gateway, syncStateDao, it, getCursor(), capturedHeadSeq)
+        } ?: 0L
+
+    private suspend fun getCursor(): Long =
+        syncStateDao.getByKey(SyncStateKeys.SYNC_CURSOR_SEQ)?.value?.toLongOrNull() ?: 0L
+
+    private suspend fun isBootstrapped(): Boolean =
+        syncStateDao.getByKey(SyncStateKeys.SYNC_BOOTSTRAPPED)?.value == "1"
+
+    private suspend fun stamp(result: String) {
+        syncStateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_RESULT, result, clock.nowMillis()))
+    }
+
+    /**
+     * Imported-link half of CloudAuthRepository.isImportedLink(): linkedCloudCompanyId()
+     * requires a non-blank cloud_company_id. The session half is supplied by [hasSession].
+     */
+    private suspend fun currentLinkCompanyId(): String? {
+        if (!hasSession()) return null
+        return syncStateDao.getByKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID)?.value
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    /** C8/Dv8: suspended + archived pause push; pull stays allowed. */
+    private suspend fun isSuspended(): Boolean {
+        val status = syncStateDao.getByKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS)
+            ?.value?.trim()?.lowercase()
+        return status == "suspended" || status == "archived"
+    }
+
+    companion object {
+        internal const val DUE_LIMIT = 500
+        private const val MAX_PUSH_ITERATIONS = 20
+        private const val STATUS_PENDING = "PENDING"
+        val EMPTY_REPORT = PushReport(0, 0, 0, 0, 0, false)
+    }
+}
+
+/**
+ * Task 9 ordering seam: discard the local upload BEFORE the manual pass pulls
+ * the server copy back. Unknown ids are a no-op returning false.
+ */
+internal suspend fun resolveVersionConflictOps(
+    opId: String,
+    conflicts: suspend () -> List<SyncOutboxEntity>,
+    discard: suspend (String, String) -> Int,
+    runPass: suspend (SyncTrigger) -> SyncPassResult,
+): Boolean {
+    val op = conflicts().firstOrNull { it.opId == opId } ?: return false
+    discard(op.entityType, op.entityId)
+    runPass(SyncTrigger.MANUAL)
+    return true
+}

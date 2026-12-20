@@ -1,0 +1,274 @@
+package com.shoppi.data.catalog
+
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
+import com.shoppi.database.dao.CategoryDao
+import com.shoppi.database.dao.CompanyCustomPresetDao
+import com.shoppi.database.dao.StockItemDao
+import com.shoppi.database.entity.StockItemEntity
+import com.shoppi.model.catalog.CatalogFilters
+import com.shoppi.model.catalog.CatalogItemRef
+import com.shoppi.model.catalog.CatalogSort
+import com.shoppi.model.catalog.CatalogSortKey
+import com.shoppi.model.catalog.CategoryRef
+import com.shoppi.model.catalog.ParsedCatalogQuery
+import com.shoppi.model.catalog.parseCatalogQuery
+import com.shoppi.model.catalog.scoreCatalogItem
+import com.shoppi.model.preset.CategoryDefinitions
+import com.shoppi.model.preset.PresetAttributeCodec
+import com.shoppi.model.preset.needsDetails
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import java.util.Locale
+
+/** Header counts (web app.catalog.tsx:419-420): visible N, needs M. */
+data class CatalogCounts(
+    val visibleCount: Int,
+    val needsDetailsCount: Int,
+)
+
+/**
+ * Catalog read pipeline: candidate set -> search parse/score ->
+ * dropdown filters -> relevance or explicit sort, over the encrypted
+ * Room database. No writes (hence no transactions/outbox here).
+ *
+ * Step-0 spike outcome (Plan 07 Task 6, recorded before implementing):
+ * raw FTS4/FTS5 virtual tables DO work under the production SQLCipher
+ * open helper on device (throwaway instrumented probe, 2/2 tests:
+ * CREATE VIRTUAL TABLE ... USING fts5/fts4 + MATCH via
+ * ShoppiDatabaseFactory's SupportOpenHelperFactory). Candidate-set
+ * scoring was still chosen, deliberately:
+ *  - a Room @Fts4/@Fts5 entity would need a schema v4 beyond this
+ *    task's file list and the Plan-07 schema-v3 pin;
+ *  - FTS MATCH cannot reproduce web scoring exactly: whole-token
+ *    rules, decimal tokens kept intact ("1.5"), and +1 infix-substring
+ *    matches ("wire" in "wireless", "less" queries) have no FTS
+ *    equivalent, so a MATCH pre-filter could silently drop items the
+ *    web (and the pinned tests) match;
+ *  - the web itself loads all items and scores/sorts in memory
+ *    (filterCatalogItems, inventory-selectors.ts:26-50), so O(n) per
+ *    page over the candidate set is parity, not a compromise.
+ * Semantics are therefore pinned by the same tests either way.
+ *
+ * Pipeline order mirrors web: archived always excluded at the DAO
+ * candidate query (app.catalog.tsx:285; discontinued stays visible);
+ * stock-status filter (:286-288); category/brand dropdown filters
+ * (inventory-selectors.ts:32-39, brand case-insensitive exact);
+ * search parse+score (catalog-search/catalog-match ports in
+ * :core:model); needs-details toggle (:297-298, predicate from
+ * :core:model needsDetails over the resolved preset incl. archived
+ * customs). Ordering: explicit sort wins over relevance
+ * (CatalogTable.tsx:120-128 comparator, nulls as ""); relevance
+ * (score desc, stable) while searching without an explicit sort
+ * (app.catalog.tsx tableSort); otherwise candidate name order.
+ * String sort keys compare lowercased, approximating web
+ * localeCompare; ties keep candidate order (stable sorts).
+ */
+class CatalogRepository(
+    private val itemDao: StockItemDao,
+    private val categoryDao: CategoryDao,
+    private val customPresetDao: CompanyCustomPresetDao,
+    private val presetResolver: PresetResolver,
+) {
+
+    /** Distinct non-blank live brands, sorted (web brands list). */
+    fun observeBrands(companyId: String): Flow<List<String>> =
+        itemDao.observeCatalogBrands(companyId)
+
+    /**
+     * Parse [rawSearch] against the live category list and the
+     * archived-included brand universe (web parse always sees the
+     * full item list) without filtering (the "Matching:" chips
+     * source for the UI).
+     */
+    suspend fun parsedQuery(companyId: String, rawSearch: String): ParsedCatalogQuery {
+        val categories = categoryDao.getLiveByCompany(companyId).map { it.toCategoryRef() }
+        val brands = itemDao.getCatalogBrandsIncludingArchived(companyId)
+        return parseCatalogQuery(rawSearch, categories, brands)
+    }
+
+    /**
+     * Offset-key paging over the fully computed filtered list: each
+     * [PagingSource.load] recomputes the pipeline (O(n) per page,
+     * candidate-set per the spike decision above) and slices
+     * [LoadParams.key][androidx.paging.PagingSource.LoadParams.key] ..
+     * key+loadSize. Append loads partition the set without gaps or
+     * overlap while the underlying rows are unchanged (pinned by
+     * CatalogRepositoryTest via paging-testing snapshots); rows
+     * changing mid-paging can shift later pages, exactly as a fresh
+     * query would. Callers create a new source (new Pager) whenever
+     * search/filters/sort change.
+     */
+    fun catalogPagingSource(
+        companyId: String,
+        rawSearch: String,
+        filters: CatalogFilters,
+        sort: CatalogSort,
+    ): PagingSource<Int, StockItemEntity> = CandidatePagingSource {
+        visibleItems(companyId, rawSearch, filters, sort)
+    }
+
+    /** Unpaged filtered+ordered snapshot (CSV export consumes this). */
+    suspend fun visibleItems(
+        companyId: String,
+        rawSearch: String,
+        filters: CatalogFilters,
+        sort: CatalogSort,
+    ): List<StockItemEntity> =
+        computePipeline(companyId, rawSearch, filters, sort).map { it.entity }
+
+    /**
+     * Header counts in one pipeline pass. Web pin
+     * (app.catalog.tsx:292-298,419-420): needsCount is computed over
+     * the search/status-filtered set BEFORE the needsOnly toggle, so
+     * toggling "Needs details" shrinks [CatalogCounts.visibleCount]
+     * but leaves [CatalogCounts.needsDetailsCount] unchanged (the
+     * header also hides the needs suffix while toggled; UI concern).
+     */
+    suspend fun catalogCounts(
+        companyId: String,
+        rawSearch: String,
+        filters: CatalogFilters,
+        sort: CatalogSort,
+    ): CatalogCounts {
+        val base = computePipeline(
+            companyId, rawSearch, filters.copy(needsDetailsOnly = false), sort,
+        )
+        val needs = base.count { it.needs }
+        val visible = if (filters.needsDetailsOnly) needs else base.size
+        return CatalogCounts(visibleCount = visible, needsDetailsCount = needs)
+    }
+
+    /**
+     * Needs-details count over the search/filtered set (see
+     * [catalogCounts] for the web pin); [CatalogFilters.needsDetailsOnly]
+     * is ignored here. Defaults allow the bare
+     * needsDetailsCount(companyId) whole-catalog form.
+     */
+    suspend fun needsDetailsCount(
+        companyId: String,
+        rawSearch: String = "",
+        filters: CatalogFilters = CatalogFilters(),
+    ): Int = catalogCounts(companyId, rawSearch, filters, CatalogSort(null, true)).needsDetailsCount
+
+    private data class ScoredItem(
+        val entity: StockItemEntity,
+        val score: Int,
+        val needs: Boolean,
+    )
+
+    private suspend fun computePipeline(
+        companyId: String,
+        rawSearch: String,
+        filters: CatalogFilters,
+        sort: CatalogSort,
+    ): List<ScoredItem> {
+        val candidates = itemDao.getCatalogCandidates(companyId)
+        val categories = categoryDao.getLiveByCompany(companyId)
+        val categoryRefs = categories.map { it.toCategoryRef() }
+        val categoryNameById = categories.associate { it.id to it.name }
+        val brands = itemDao.getCatalogBrandsIncludingArchived(companyId)
+        val parsed = parseCatalogQuery(rawSearch, categoryRefs, brands)
+        // Live customs incl. archived (deleted_at NULL only): labels
+        // and needs resolve for items on archived customs (web
+        // presetFor, CatalogTable "archived included" note).
+        val customs = customPresetDao.observeLiveByCompany(companyId).first()
+
+        val scored = candidates.mapNotNull { entity ->
+            if (filters.categoryId != null && entity.categoryId != filters.categoryId) {
+                return@mapNotNull null
+            }
+            // Web inventory-selectors.ts: supplierId is an exact match.
+            if (filters.supplierId != null && entity.supplierId != filters.supplierId) {
+                return@mapNotNull null
+            }
+            if (filters.brand != null &&
+                !(entity.brand?.equals(filters.brand, ignoreCase = true) ?: false)
+            ) {
+                return@mapNotNull null
+            }
+            if (!filters.stockStatus.matches(
+                entity.currentStockMilli, entity.reorderPointMilli, entity.isStockTracked,
+            )) {
+                return@mapNotNull null
+            }
+            val attrs = PresetAttributeCodec.decodeTolerant(entity.attributesJson)
+            val preset = entity.presetKey?.let { presetResolver.presetFor(it, customs) }
+            val ref = CatalogItemRef(
+                name = entity.name,
+                brand = entity.brand,
+                modelNo = entity.modelNo,
+                sku = entity.sku,
+                barcode = entity.barcode,
+                categoryId = entity.categoryId,
+                categoryName = categoryNameById[entity.categoryId],
+                attributes = attrs,
+                presetKey = entity.presetKey,
+            )
+            val score = scoreCatalogItem(parsed, ref, preset) ?: return@mapNotNull null
+            val needs = needsDetails(
+                preset, attrs, entity.modelNo, entity.modelNoNotApplicable, entity.needsReview,
+            )
+            if (filters.needsDetailsOnly && !needs) return@mapNotNull null
+            ScoredItem(entity, score, needs)
+        }
+
+        val sortKey = sort.key
+        return if (sortKey != null) {
+            val comparator = entityComparator(sortKey)
+            if (sort.ascending) scored.sortedWith(comparator) else scored.sortedWith(comparator.reversed())
+        } else if (rawSearch.isNotBlank()) {
+            // Relevance only while searching (app.catalog.tsx
+            // tableSort). Stable: equal scores keep candidate order.
+            scored.sortedByDescending { it.score }
+        } else {
+            scored
+        }
+    }
+
+    private fun entityComparator(key: CatalogSortKey): Comparator<ScoredItem> = when (key) {
+        CatalogSortKey.NAME -> compareBy { it.entity.name.lowercase(Locale.ROOT) }
+        CatalogSortKey.MODEL_NO -> compareBy { (it.entity.modelNo ?: "").lowercase(Locale.ROOT) }
+        CatalogSortKey.BRAND -> compareBy { (it.entity.brand ?: "").lowercase(Locale.ROOT) }
+        CatalogSortKey.CURRENT_STOCK -> compareBy { it.entity.currentStockMilli }
+        CatalogSortKey.SELLING_PRICE -> compareBy { it.entity.sellingPricePaise }
+        CatalogSortKey.HSN_SAC -> compareBy { (it.entity.hsnSac ?: "").lowercase(Locale.ROOT) }
+    }
+
+    private fun com.shoppi.database.entity.CategoryEntity.toCategoryRef(): CategoryRef = CategoryRef(
+        id = id,
+        name = name,
+        slug = slug,
+        aliases = CategoryDefinitions.definitionForSlug(slug ?: "")?.aliases ?: emptyList(),
+    )
+}
+
+/**
+ * Candidate-set paging source: offset keys, full recompute per load.
+ * See [CatalogRepository.catalogPagingSource] for the contract.
+ */
+private class CandidatePagingSource(
+    private val loadAll: suspend () -> List<StockItemEntity>,
+) : PagingSource<Int, StockItemEntity>() {
+
+    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, StockItemEntity> {
+        return try {
+            val all = loadAll()
+            val start = (params.key ?: 0).coerceIn(0, all.size)
+            val end = minOf(start + params.loadSize, all.size)
+            LoadResult.Page(
+                data = all.subList(start, end),
+                prevKey = if (start == 0) null else maxOf(0, start - params.loadSize),
+                nextKey = if (end >= all.size) null else end,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LoadResult.Error(e)
+        }
+    }
+
+    override fun getRefreshKey(state: PagingState<Int, StockItemEntity>): Int? =
+        state.anchorPosition
+}

@@ -1,0 +1,204 @@
+package com.shoppi.model.analytics
+
+import com.shoppi.model.stock.AnalyticsMovementKind
+import com.shoppi.model.stock.formatQuantityMilli
+import java.math.BigInteger
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.abs
+
+/**
+ * Port of web `src/lib/anomaly-engine.ts` (read-only source of truth):
+ * quantity-spike, frequent-adjustment and unusual-timing detectors over
+ * stock movements. Quantities are milli-units end to end; spike thresholds
+ * compare by exact integer cross-multiplication against the prior-history
+ * mean instead of floating point (spec Dv4).
+ */
+
+enum class AnomalyType(val wire: String) {
+    QUANTITY_SPIKE("quantity_spike"),
+    FREQUENT_ADJUSTMENTS("frequent_adjustments"),
+    UNUSUAL_TIMING("unusual_timing"),
+}
+
+enum class AnomalySeverity { WARNING, CRITICAL }
+
+/** Web `AnomalyAlert` with `detectedAt` as epoch millis. */
+data class AnomalyAlert(
+    val movementId: String,
+    val itemId: String,
+    val type: AnomalyType,
+    val severity: AnomalySeverity,
+    val title: String,
+    val description: String,
+    val detectedAtMillis: Long,
+)
+
+/** Web dismissal key `"{type}-{movementId}"` (spec \u00A75.7). */
+fun anomalyDismissKey(alert: AnomalyAlert): String =
+    "${alert.type.wire}-${alert.movementId}"
+
+private const val MIN_HISTORY = 5
+private const val FREQUENT_WINDOW_DAYS = 7
+private const val ONE_UNIT_MILLI = 1_000L
+
+/**
+ * Web `detectQuantitySpike`: flags when |qty| exceeds 3x the mean |qty| of
+ * the prior movements (critical above 5x). The description ratio renders to
+ * 1 decimal and the average as Math.round(avg) whole units (half-up);
+ * quantities render via [formatQuantityMilli].
+ */
+private fun detectQuantitySpike(
+    movement: ReorderMovementInput,
+    prior: List<ReorderMovementInput>,
+): AnomalyAlert? {
+    if (prior.size < MIN_HISTORY) return null
+
+    val sumAbs = prior.fold(BigInteger.ZERO) { acc, m ->
+        acc + BigInteger.valueOf(abs(m.quantityMilli))
+    }
+    if (sumAbs.signum() == 0) return null
+
+    val qtyAbs = abs(movement.quantityMilli)
+    val n = BigInteger.valueOf(prior.size.toLong())
+    // qty > 3 * (sum / n)  <=>  qty * n > 3 * sum (milli-exact, no float drift).
+    val qtyTimesN = BigInteger.valueOf(qtyAbs) * n
+    if (qtyTimesN <= sumAbs * BigInteger.valueOf(3)) return null
+    val isCritical = qtyTimesN > sumAbs * BigInteger.valueOf(5)
+
+    // (qty / avg).toFixed(1): round-half-up of qty*n/sum to tenths, exactly.
+    val tenths = (qtyTimesN * BigInteger.valueOf(20) + sumAbs) /
+        (sumAbs * BigInteger.valueOf(2))
+    val ratio = "${tenths / BigInteger.TEN}.${tenths % BigInteger.TEN}"
+    // Math.round(avgUnits) half-up: floor(sum / (1000*n) + 1/2).
+    val avgRoundedUnits = (sumAbs + BigInteger.valueOf(500) * n) /
+        (BigInteger.valueOf(ONE_UNIT_MILLI) * n)
+
+    val qtyText = formatQuantityMilli(qtyAbs)
+    return AnomalyAlert(
+        movementId = movement.id,
+        itemId = movement.itemId,
+        type = AnomalyType.QUANTITY_SPIKE,
+        severity = if (isCritical) AnomalySeverity.CRITICAL else AnomalySeverity.WARNING,
+        title = "Quantity spike: $qtyText units",
+        description = "This movement of $qtyText units is $ratio\u00D7 the average of " +
+            "$avgRoundedUnits units for this item.",
+        detectedAtMillis = movement.createdAtMillis,
+    )
+}
+
+/**
+ * Web `detectFrequentAdjustments`: flags when the item has more than 3
+ * ADJUSTED movements within [FREQUENT_WINDOW_DAYS] calendar days of
+ * [nowMillis] (critical above 5). The MIN_HISTORY gate counts ALL of the
+ * item's movements, not just the adjustments.
+ */
+private fun detectFrequentAdjustments(
+    itemMovements: List<ReorderMovementInput>,
+    nowMillis: Long,
+): AnomalyAlert? {
+    if (itemMovements.size < MIN_HISTORY) return null
+
+    val zone = ZoneId.systemDefault()
+    val adjustments = itemMovements.filter { movement ->
+        movement.kind == AnalyticsMovementKind.ADJUSTED &&
+            fullDaysBetween(movement.createdAtMillis, nowMillis, zone) <=
+            FREQUENT_WINDOW_DAYS
+    }
+    if (adjustments.size <= 3) return null
+
+    // Web sorts adjustments newest-first and takes [0]; maxByOrNull keeps the
+    // first maximal element on ties, matching that stable order.
+    val latest = adjustments.maxByOrNull { it.createdAtMillis } ?: return null
+
+    return AnomalyAlert(
+        movementId = latest.id,
+        itemId = latest.itemId,
+        type = AnomalyType.FREQUENT_ADJUSTMENTS,
+        severity = if (adjustments.size > 5) {
+            AnomalySeverity.CRITICAL
+        } else {
+            AnomalySeverity.WARNING
+        },
+        title = "${adjustments.size} adjustments in $FREQUENT_WINDOW_DAYS days",
+        description = "This item has been adjusted ${adjustments.size} times in the last " +
+            "$FREQUENT_WINDOW_DAYS days, which may indicate counting issues or process problems.",
+        detectedAtMillis = latest.createdAtMillis,
+    )
+}
+
+/** Local weekend check (web `Date.getDay()` at the system zone). */
+private fun isWeekend(epochMillis: Long): Boolean {
+    val day = Instant.ofEpochMilli(epochMillis)
+        .atZone(ZoneId.systemDefault())
+        .dayOfWeek
+    return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY
+}
+
+/**
+ * Web `detectUnusualTiming`: flags a weekend movement when strictly less
+ * than 10% of the prior history falls on weekends. Warning only.
+ */
+private fun detectUnusualTiming(
+    movement: ReorderMovementInput,
+    prior: List<ReorderMovementInput>,
+): AnomalyAlert? {
+    if (prior.size < MIN_HISTORY) return null
+    if (!isWeekend(movement.createdAtMillis)) return null
+
+    val weekendHistory = prior.count { isWeekend(it.createdAtMillis) }
+    // weekendHistory / prior.size < 0.1  <=>  weekendHistory * 10 < prior.size.
+    if (weekendHistory * 10 >= prior.size) return null
+
+    return AnomalyAlert(
+        movementId = movement.id,
+        itemId = movement.itemId,
+        type = AnomalyType.UNUSUAL_TIMING,
+        severity = AnomalySeverity.WARNING,
+        title = "Unusual weekend activity",
+        description = "This movement occurred on a weekend, while only $weekendHistory of " +
+            "${prior.size} prior movements were on weekends.",
+        detectedAtMillis = movement.createdAtMillis,
+    )
+}
+
+/**
+ * Web `analyzeMovements`: per item (ascending by creation time) each
+ * movement is judged for spike/timing against its priors only; one
+ * frequent-adjustments alert per item at most. Result sorted critical-first,
+ * then detectedAt descending (stable for ties).
+ */
+fun analyzeMovements(
+    movements: List<ReorderMovementInput>,
+    nowMillis: Long,
+): List<AnomalyAlert> {
+    val alerts = mutableListOf<AnomalyAlert>()
+    val seen = mutableSetOf<String>()
+
+    for ((itemId, itemMoves) in movements.groupBy { it.itemId }) {
+        val sorted = itemMoves.sortedBy { it.createdAtMillis }
+
+        for (i in sorted.indices) {
+            val movement = sorted[i]
+            val prior = sorted.subList(0, i)
+
+            detectQuantitySpike(movement, prior)?.let { spike ->
+                if (seen.add("spike-${movement.id}")) alerts.add(spike)
+            }
+            detectUnusualTiming(movement, prior)?.let { timing ->
+                if (seen.add("timing-${movement.id}")) alerts.add(timing)
+            }
+        }
+
+        detectFrequentAdjustments(sorted, nowMillis)?.let { freq ->
+            if (seen.add("freq-$itemId")) alerts.add(freq)
+        }
+    }
+
+    return alerts.sortedWith(
+        compareBy<AnomalyAlert> {
+            if (it.severity == AnomalySeverity.CRITICAL) 0 else 1
+        }.thenByDescending { it.detectedAtMillis },
+    )
+}

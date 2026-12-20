@@ -1,0 +1,22 @@
+package com.shoppi.model.auth
+
+enum class Permission {
+    MANAGE_SETTINGS,
+    MANAGE_USERS,
+    EDIT_OPENING_DEBT,
+    REVERSE_RECEIPT,
+    DELETE_INVOICE,
+    MANAGE_PRESETS,
+    BACKUP_RESTORE,
+    BILLING,
+    CUSTOMERS,
+    DAYBOOK,
+    LEDGERS,
+    CATALOG,
+    SUPPLIERS,
+    PURCHASE_ORDERS,
+    CREATE_ITEM,
+    EDIT_ITEM,
+    DELETE_SUPPLIER,
+    VIEW_ANALYTICS,
+}

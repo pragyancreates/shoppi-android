@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Task 9: DocumentActionsTest.FileProvider resolves the
+         installed :app provider (com.shoppi.app.fileprovider);
+         Android 11+ package visibility needs this declaration
+         for the test package to see com.shoppi.app. -->
+    <queries>
+        <package android:name="com.shoppi.app" />
+    </queries>
+</manifest>
