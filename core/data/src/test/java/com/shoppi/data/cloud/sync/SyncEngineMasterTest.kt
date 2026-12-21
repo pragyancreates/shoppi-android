@@ -3,6 +3,7 @@ package com.shoppi.data.cloud.sync
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.cloud.CloudCompanySnapshot
+import com.shoppi.data.cloud.CloudDownloader
 import com.shoppi.data.cloud.CloudGateway
 import com.shoppi.data.cloud.CloudProfile
 import com.shoppi.data.cloud.GatewayAuthResult
@@ -342,7 +343,7 @@ class SyncEngineMasterTest {
     private fun pullRace(snapshot: Boolean) = runBlocking {
         val outbox = FakeOutboxDao()
         val state = FakeStateDao()
-        val cursor = com.shoppi.data.sync.SyncStateKeys.SYNC_CURSOR_SEQ
+        val cursor = SyncStateKeys.SYNC_CURSOR_SEQ
         state.put(SyncStateEntity(cursor, "7", 1L))
         val remote = obj("""{"id":"cat1","company_id":"$linkId","name":"Remote","slug":"remote","row_version":2}""")
         val gateway = object : ChangeLogPullTest.StubGateway() {
@@ -361,16 +362,18 @@ class SyncEngineMasterTest {
         val edits = listOf(op("category", "cat1"), op("category", "cat2"), op("invoice", "new"))
         val local = mutableMapOf("cat1" to category(), "cat2" to category("cat2"))
         var parent: String? = "old"
+        val preflight = CompletableDeferred<Unit>()
+        val commit = async {
+            preflight.await()
+            local.replaceAll { _, row -> row.copy(name = "Local") }
+            parent = "new"
+            edits.forEach { outbox.insert(it) }
+        }
         val writer = object : MergeWriter by NoopMergeWriter {
-            var first = true
             override suspend fun <T> inTransaction(block: suspend () -> T): T {
                 // Commit after preflight, immediately before acquiring the write transaction.
-                if (first) {
-                    first = false
-                    local.replaceAll { _, row -> row.copy(name = "Local") }
-                    parent = "new"
-                    edits.forEach { outbox.insert(it) }
-                }
+                preflight.complete(Unit)
+                commit.await()
                 return block()
             }
             override suspend fun current(table: String, entityId: String) = local[entityId]
@@ -392,10 +395,10 @@ class SyncEngineMasterTest {
             if (!dirty) outbox.ack(edits.map { it.opId })
             val deferred = if (snapshot) {
                 val result = SnapshotMerge(
-                    com.shoppi.data.cloud.CloudDownloader(gateway), gateway, writer, outbox, state, linkId, 100L,
+                    CloudDownloader(gateway), gateway, writer, outbox, state, linkId, 100L,
                 ).repair()
                 assertThat(result.incomplete).isEqualTo(dirty)
-                assertThat(state.getByKey(com.shoppi.data.sync.SyncStateKeys.SYNC_SNAPSHOT_VERIFIED_AT) == null)
+                assertThat(state.getByKey(SyncStateKeys.SYNC_SNAPSHOT_VERIFIED_AT) == null)
                     .isEqualTo(dirty)
                 result.deferred
             } else {
