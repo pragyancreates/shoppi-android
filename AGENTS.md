@@ -49,4 +49,6 @@ Follow `docs/verification/test-workflow.md` for applicable evidence and reportin
 
 ## Native UI direction (owner rule, 2026-12-11)
 
+Support Android 8.0 (API 26) and newer across manufacturers, screen sizes and hardware capabilities. Keep phone layouts usable alongside tablet layouts. Guard newer APIs and provide compatible fallbacks. Treat Samsung measurements as device-specific evidence; keep model-specific assumptions out of product behavior.
+
 Android UI is native Material 3 / Compose, tablet-first, — light+dark both designed, one consistent icon family, purposeful subtle motion, reusable design-system components (no per-screen variants). Follow `docs/Plans/Design Integration/README.md` for Material 3 Expressive, static green/white and black/green palettes, and reduced motion. This changes presentation only — business-logic parity above still applies in full.
