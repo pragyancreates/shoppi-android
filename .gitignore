@@ -13,6 +13,7 @@ captures/
 docs/verification/*.png
 .superpowers/
 /.private-audit-archive/
+/.scratch/
 gf-evidence/
 .worktrees/
 
@@ -29,3 +30,8 @@ google-services.json
 **/*service-account*.json
 *serviceAccount*.json
 **/*serviceAccount*.json
+/.agents/
+/.opencode/
+/.superpowers/
+/.skills/
+/skills/
