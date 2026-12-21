@@ -247,6 +247,23 @@ class VoucherBackfillTest {
     }
 
     @Test
+    fun largeLegacyStoreRepairsOnce(): Unit = runBlocking {
+        db.companyDao().insert(seedCompany())
+        db.partyDao().insert(customer(state = "West Bengal"))
+        repeat(1000) { index ->
+            db.invoiceDao().insert(directInvoice().copy(
+                id = "legacy-$index", invoiceNo = "INV/$index", idempotencyKey = "legacy-$index",
+            ))
+        }
+        repeat(2) {
+            backfill().ensureBackfilled()
+            assertThat(db.invoiceDao().listMissingVoucher()).isEmpty()
+            assertThat(countRows("vouchers")).isEqualTo(1000)
+            assertThat(countRows("sync_outbox")).isEqualTo(2000)
+        }
+    }
+
+    @Test
     fun secondRunWritesNothing(): Unit = runBlocking {
         db.companyDao().insert(seedCompany())
         db.partyDao().insert(customer(state = "West Bengal"))

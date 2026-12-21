@@ -255,3 +255,46 @@ tests used synthetic configuration. APK SHA-256:
     data-debug-androidTest 43b7c8150ee6f51ae8c866cab56f31ffca60c0c7e3993eba1f016923a70a6bb0
     app-debug-androidTest  95d7ba82c7c9cccdc5639d9fe455cb6cfe7c247cf055578c9f362cec2f735c0f
     app-debug              5e3958eff37b4f75190a703b701f3a201dd9208130ea26bdb54287288093a584
+
+## DA05 · Retry startup (ticket 11)
+
+Android base `1be7bfe`; web `d722949cc40852b50b463e843f49600ef3fd2cfd`
+(`src/routes/onboarding.tsx`, `src/routes/login.tsx`, read-only). Android
+must validate its encrypted local store before routing or publishing sync
+providers. One live-company read supplies both routing flags. The Activity
+keeps its loading surface, restore dialog, session checks and motion; retry
+resumes the same coroutine so a stale tap cannot start a second collector.
+The graph owns readiness after validation; cancelling an Activity then
+does not revoke the store from headless workers.
+
+At `4160b63`, [JVM compilation](https://github.com/pragyancreates/shoppi-android/actions/runs/50801933880)
+failed on suspending periodic scheduling; [recovery](https://github.com/pragyancreates/shoppi-android/actions/runs/50801933669)
+was cancelled. Scheduling now follows publication outside failure cleanup.
+At `f542418005dcf4d94f71d7e034f576cbedaab2c4`, the [hosted JVM suite](https://github.com/pragyancreates/shoppi-android/actions/runs/50803701683)
+passed, including injected build, repair and read failures, repeated taps,
+queued retry cancellation and cancellation before publication.
+
+The [API 35 x86_64 debug emulator](https://github.com/pragyancreates/shoppi-android/actions/runs/50803701820)
+also passed at `f542418`: fresh Activity and recreation, failed bootstrap
+with providers withheld, successful retry, restore and worker checks, and
+1,000 legacy invoices repaired twice with exactly 1,000 vouchers and 2,000
+outbox rows after each pass. Synthetic configuration; emulator proxy only.
+APK SHA-256:
+
+    data-debug-androidTest 1b0b415ac57d26e567450ab5612c46d038508a322e6274b60d2964d20e951e8d
+    app-debug-androidTest  3da15862917e74f0fc866cbb170065b9de6698e34215fba0f0df17c8478e5ec1
+    app-debug              94dd728035385e1490f5729b064bd4d6cd83d1d85b072b8c125cb0239ba223b2
+
+The [expanded emulator run](https://github.com/pragyancreates/shoppi-android/actions/runs/50805590151)
+passed at `272051482eaa53fd295452bd64981f9d3863e41e`. A worker with
+no provider or fallback context did no work after failure. A fresh graph
+over the reopened encrypted database recovered completed onboarding without
+unlocking. This simulates process recreation without killing the OS process.
+APK SHA-256:
+
+    data-debug-androidTest b81c32a22751990b7fa1858067c9cde2f97c69bd17be4153cd070f33ee30b744
+    app-debug-androidTest  c6c771e8697729f8e0cf5428bba6a2965a80fcdb956b3da6011f9589156d6a3a
+    app-debug              b6217c31809c9e56f0e00c554a02081e7ddd896376a87ec95ec9ac628f06a12a
+
+Limits: no performance, screenshot or motion measurements. No batching change.
+Physical checks **deferred — pending device availability**.

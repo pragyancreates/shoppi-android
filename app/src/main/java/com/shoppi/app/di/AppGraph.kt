@@ -1,5 +1,8 @@
 package com.shoppi.app.di
 
+import com.shoppi.app.StartupCompany
+import com.shoppi.app.validateStartup
+
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -398,14 +401,36 @@ class AppGraph(
             publishSyncProvidersIfNeeded()
             return this
         }
-        return initMutex.withLock {
+        start(allowFirstInstall)
+        return this
+    }
+
+    private suspend fun readStartupCompany(): StartupCompany {
+        val company = companyDao.getFirstLiveCompany()
+        return StartupCompany(company?.onboardingCompletedAt != null, company != null)
+    }
+
+    internal suspend fun start(
+        allowFirstInstall: Boolean,
+        beforeRepair: suspend () -> Unit = {},
+    ): StartupCompany =
+        initMutex.withLock {
             if (initialized) {
                 check(databaseProvider.availableForSync())
+                val company = readStartupCompany()
                 publishSyncProvidersIfNeeded()
-                return@withLock this
+                return@withLock company
             }
-            try {
-                buildGraph(allowFirstInstall)
+            val company = try {
+                validateStartup(
+                    build = { buildGraph(allowFirstInstall) },
+                    repair = {
+                        beforeRepair()
+                        voucherBackfillRepository.ensureBackfilled()
+                    },
+                    readCompany = ::readStartupCompany,
+                    publish = ::publishReadyGraph,
+                )
             } catch (failure: Throwable) {
                 if (::databaseProvider.isInitialized) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
@@ -414,9 +439,19 @@ class AppGraph(
                 }
                 throw failure
             }
-            this
+            // Scheduling may suspend. Cancellation here must never close a
+            // validated store already handed to workers.
+            if (cloudConfig.isConfigured) {
+                try {
+                    SyncScheduling.enqueuePeriodic(appContext)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Connectivity/foreground triggers can retry.
+                }
+            }
+            company
         }
-    }
 
     /**
      * Wave #5: idempotently (re)publish the process-wide sync providers when
@@ -697,7 +732,6 @@ class AppGraph(
         // flows consume one graph-scoped repository; the notice
         // store reuses the shared per-file DataStore registry.
         sessionManager = SessionManager(ElapsedRealtimeClock)
-        syncUiScope.launch { sessionManager.monitorAccount(localUserDao::observeActiveRole) }
         backupRepository = BackupRepository(
             captureAdminCheck = { sessionManager.adminCheck(::activeRole) },
             context = appContext,
@@ -783,19 +817,13 @@ class AppGraph(
                 // Gate fix SECONDARY: live ack resync of master row_version.
                 versionWriter = ProductionMasterVersionWriter(database),
             )
-            publishSyncProvidersIfNeeded()
-            // FIX R1: Application.onCreate's seed runs before init() has
-            // published schedulingDeps, so it is a no-op. Seed HERE as well:
-            // upgraded pre-M23 linked stores never re-import, so the post-import
-            // hook alone is not enough. KEEP makes this idempotent with that hook.
-            try {
-                SyncScheduling.enqueuePeriodic(appContext)
-            } catch (_: Exception) {
-                // Best-effort; connectivity/foreground triggers can retry.
-            }
         }
+    }
 
+    private fun publishReadyGraph() {
         initialized = true
+        publishSyncProvidersIfNeeded()
+        syncUiScope.launch { sessionManager.monitorAccount(localUserDao::observeActiveRole) }
     }
 
     private fun sharedDataStore(file: File): DataStore<Preferences> =

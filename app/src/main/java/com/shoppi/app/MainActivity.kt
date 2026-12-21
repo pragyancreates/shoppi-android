@@ -133,7 +133,7 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
 
     private val startState = mutableStateOf<AppStartState>(AppStartState.Loading)
-    private val recoveryFailed = mutableStateOf(false)
+    private val startupRetry = mutableStateOf<(() -> Unit)?>(null)
     private val onboardingCompleted = MutableStateFlow<Boolean?>(null)
     // Null until bootstrap reads the graph, so routing stays in Loading.
     private val hasLiveCompany = MutableStateFlow<Boolean?>(null)
@@ -233,17 +233,20 @@ class MainActivity : FragmentActivity() {
         setContent {
             ShoppiTheme {
                 val state by startState
-                if (recoveryFailed.value) {
+                startupRetry.value?.let { retry ->
                     com.shoppi.designsystem.components.ShoppiConfirmDialog(
                         title = "Can’t open the local database",
                         message = "Check available storage and try again. Keep the app installed and don’t clear its data.",
                         confirmText = "Try again",
                         dismissText = "Close",
+                        // ConfirmDialog also calls onDismiss synchronously.
                         onConfirm = {
-                            recoveryFailed.value = false
-                            recreate()
+                            if (startupRetry.value === retry) {
+                                startupRetry.value = null
+                                retry()
+                            }
                         },
-                        onDismiss = { if (recoveryFailed.value) finish() },
+                        onDismiss = { if (startupRetry.value === retry) finish() },
                     )
                 }
                 Surface(
@@ -266,35 +269,19 @@ class MainActivity : FragmentActivity() {
         }
 
         lifecycleScope.launch {
-            val ready = bootstrapAppStart(
-                init = {
-                    try {
-                        graph.init(allowFirstInstall = true)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        recoveryFailed.value = true
-                        throw failure
-                    }
+            val company = awaitStartup(
+                attempt = { graph.start(allowFirstInstall = true) },
+                showRetry = {
+                    if (it != null) Log.e(APP_START_TAG, "Failed to initialise app start")
+                    startupRetry.value = it
                 },
-                onboardingCompleted = onboardingCompleted,
-                hasLiveCompany = hasLiveCompany,
-                onSessionManagerReady = { manager ->
-                    sessionManager = manager
-                    // The session manager arrives asynchronously. A recreated
-                    // instance that is already started must enforce the
-                    // background timeout now; one still stopped (recreated
-                    // while backgrounded) must record the background timestamp
-                    // so its first onStart cannot skip the timeout check.
-                    if (isStarted) {
-                        syncSessionForeground(manager, isStarted)
-                    } else {
-                        manager.onBackgrounded()
-                    }
-                },
-                backfill = { it.voucherBackfillRepository.ensureBackfilled() },
             )
-            if (!ready) return@launch
+            onboardingCompleted.value = company.completed
+            hasLiveCompany.value = company.exists
+            val manager = graph.sessionManager
+            sessionManager = manager
+            // Recreation can finish while stopped; preserve the timeout baseline.
+            if (isStarted) syncSessionForeground(manager, isStarted) else manager.onBackgrounded()
             combine(
                 graph.sessionManager.state,
                 onboardingCompleted,
@@ -850,36 +837,6 @@ private fun HomeShell(
 }
 
 private const val APP_START_TAG = "ShoppiAppStart"
-
-/**
- * Runs app-start init, then [backfill] (the M15 one-time voucher
- * backfill; default no-op), then the first onboarding-completion read.
- *
- * On any failure other than cancellation this logs a fixed message
- * (no identifiers or PII) and returns false, leaving
- * [onboardingCompleted] unchanged so routing stays in its retryable
- * Loading state instead of crashing.
- */
-internal suspend fun bootstrapAppStart(
-    init: suspend () -> AppGraph,
-    onboardingCompleted: MutableStateFlow<Boolean?>,
-    onSessionManagerReady: (SessionManager) -> Unit,
-    backfill: suspend (AppGraph) -> Unit = {},
-    /** Optional M22 router input; omitted by the legacy bootstrap tests. */
-    hasLiveCompany: MutableStateFlow<Boolean?>? = null,
-): Boolean = try {
-    val graph = init()
-    backfill(graph)
-    onSessionManagerReady(graph.sessionManager)
-    onboardingCompleted.value = graph.onboardingRepository.hasCompletedOnboarding()
-    if (hasLiveCompany != null) hasLiveCompany.value = graph.hasLiveCompany()
-    true
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    Log.e(APP_START_TAG, "Failed to initialise app start")
-    false
-}
 
 /**
  * Refreshes the onboarding-completion value; on failure (other than

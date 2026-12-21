@@ -32,9 +32,9 @@ See [recovery and session tickets](../../../.scratch/master-plan/map.md#04-11-re
 
 ## DA05 · Make startup retryable
 
-- [ ] Inspect MainActivity bootstrap, AppStartBootstrapTest and VoucherBackfillRepository.
-- [ ] Replace indefinite loading on failure with a recoverable state and a single retry path. Keep business routes closed until safe. Profile repeated backfill and batch only if proven useful.
-- [ ] Verify graph failure, failed backfill, retry, process recreation, onboarding replay and one route collector. Check large legacy and already-repaired stores.
+- [x] Inspect MainActivity bootstrap, AppStartBootstrapTest and VoucherBackfillRepository.
+- [ ] Replace indefinite loading on failure with a recoverable state and a single retry path. Keep business routes closed until safe. Profile repeated backfill and batch only if proven useful. [Recovery implemented; timing profile outstanding.](../../verification/audit-data.md#da05--retry-startup-ticket-11)
+- [x] Verify graph failure, failed backfill, retry, process recreation (fresh graph simulation), onboarding replay and one route collector (static inspection). Check large legacy and already-repaired stores.
 
 ## DA06 · Preserve concurrent stock changes
 
