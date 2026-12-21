@@ -85,9 +85,20 @@ class AppGraphSyncWiringTest {
         }
         check(result.exceptionOrNull() === failure)
         check(SyncGraph.engineProvider == null && SyncGraph.schedulingDeps == null)
+        val worker = androidx.work.testing.TestListenableWorkerBuilder.from(context, SyncWorker::class.java).build()
+        assertThat(worker.doWork()).isEqualTo(androidx.work.ListenableWorker.Result.success())
+        check(SyncGraph.engineProvider == null && SyncGraph.schedulingDeps == null)
         val company = graph.start(allowFirstInstall = false)
         check(!company.completed && !company.exists)
         check(SyncGraph.engineProvider?.current() != null && SyncGraph.schedulingDeps != null)
+
+        com.shoppi.app.seedCompletedCompany(graph)
+        graph.databaseProvider.closeForRestore()
+        SyncGraph.clearForTests()
+        graph = AppGraph(context, databaseName, keyStoreFileName)
+        val replay = graph.start(allowFirstInstall = false)
+        check(replay.exists && replay.completed)
+        check(graph.sessionManager.state.value !is com.shoppi.data.auth.SessionState.Unlocked)
     }
 
     @Test fun unresolvedRecoveryBlocksGraphWorkerAndScheduling() = runBlocking {

@@ -995,7 +995,7 @@ private fun deepLinkRule(
  * tests sharing the on-device database: an already-completed first
  * live company is reused as-is.
  */
-private suspend fun seedCompletedCompany(graph: AppGraph): String {
+internal suspend fun seedCompletedCompany(graph: AppGraph): String {
     val now = System.currentTimeMillis()
     val existing = graph.companyDao.getFirstLiveCompany()
     if (existing != null && existing.onboardingCompletedAt != null) return existing.id
