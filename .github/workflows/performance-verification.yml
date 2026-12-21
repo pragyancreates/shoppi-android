@@ -2,13 +2,14 @@ name: Performance verification
 
 on:
   push:
-    branches: [codex/expressive-integration, ticket/01-benchmark-harness]
+    branches: [codex/expressive-integration, ticket/01-benchmark-harness, ticket/02-navigation]
     paths:
       - .github/workflows/performance-verification.yml
       - scripts/performance/**
       - scripts/run-benchmark-diagnostic.ps1
       - scripts/install-benchmark-pair.ps1
       - scripts/tests/**
+      - docs/verification/ticket-02-navigation-baseline.md
       - app/**
       - benchmark/**
       - core/**
@@ -29,7 +30,7 @@ concurrency:
 
 jobs:
   analyzer:
-    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -42,7 +43,7 @@ jobs:
         run: python3 -m unittest -v test_analyze_frame_timing.py
 
   powershell-guards:
-    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -70,7 +71,7 @@ jobs:
         run: pwsh -NoProfile -File ./scripts/tests/run-benchmark-diagnostic-integration.ps1
 
   benchmark-apks:
-    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
