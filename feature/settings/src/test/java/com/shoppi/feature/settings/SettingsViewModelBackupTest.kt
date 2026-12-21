@@ -50,10 +50,12 @@ class SettingsViewModelBackupTest {
         Dispatchers.resetMain()
     }
 
+    private var liveRole: Role? = Role.ADMIN
+
     private fun newViewModel(role: Role? = Role.ADMIN): SettingsViewModel = SettingsViewModel(
         sessionManager = sessionManager,
         loadCompanyId = { "company-1" },
-        loadRole = { role },
+        loadRole = { if (role == Role.ADMIN) liveRole else role },
         observeCompany = { MutableStateFlow(sampleCompany()) },
         saveShopOwner = { id, _ -> SettingsResult.Success(id) },
         savedStateHandle = SavedStateHandle(),
@@ -316,6 +318,23 @@ class SettingsViewModelBackupTest {
         val state = vm.uiState.value.backupState
         assertThat(state).isInstanceOf(BackupUiState.RestoreConfirm::class.java)
         assertThat((state as BackupUiState.RestoreConfirm).replaceWarning).isFalse()
+    }
+
+    @Test
+    fun `demotion after inspection prevents install`() = runTest(dispatcher) {
+        fake.inspectResult = verifiedBackup()
+        unlockAdmin()
+        val vm = newViewModel()
+        advanceUntilIdle()
+        val pick = File.createTempFile("pick-", ".zip")
+        reachRestoreConfirm(vm, pick)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.backupState).isInstanceOf(BackupUiState.RestoreConfirm::class.java)
+        liveRole = Role.INVENTOR
+        vm.onEvent(SettingsEvent.BackupInstallConfirmed)
+        advanceUntilIdle()
+        assertThat(fake.installCalls).isEqualTo(0)
+        assertThat(pick.exists()).isFalse()
     }
 
     @Test
