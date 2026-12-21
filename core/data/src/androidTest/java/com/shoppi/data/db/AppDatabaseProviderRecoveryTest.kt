@@ -76,6 +76,11 @@ class AppDatabaseProviderRecoveryTest {
 
     @Test
     fun transientKeyReadPreservesSoleCopyAndTwoReopensRecoverFinancialRows() = runBlocking {
+        val (invoice, entry) = seedFinancialRows()
+        checkTransientRead(invoice, entry)
+    }
+
+    private suspend fun seedFinancialRows(): Pair<InvoiceEntity, SyncOutboxEntity> {
         seedCompany("original", "First")
         val db = provider.database()
         val invoice = InvoiceEntity(
@@ -96,6 +101,94 @@ class AppDatabaseProviderRecoveryTest {
         db.invoiceDao().insert(invoice)
         db.syncOutboxDao().insert(entry)
         provider.closeForRestore()
+        return invoice to entry
+    }
+
+    @Test
+    fun publicationAndCleanupInterruptionsRetainFinancialRows() = runBlocking {
+        val (invoice, entry) = seedFinancialRows()
+        val live = provider.databaseFile()
+        val candidate = File(live.path + ".fixture")
+        // Different encrypted bytes, same business rows. Assert the exact chosen file as well.
+        live.copyTo(candidate)
+        val other = ShoppiDatabaseFactory.create(context, keyManager.existingKey(), candidate.path)
+        other.companyDao().insert(company("second", "Second"))
+        RecoveryValidator.checkpoint(other)
+        other.close()
+        val digest = RecoveryValidator.closedDigest(candidate)
+        try {
+            for (point in Boundary.entries) {
+                val original = live.readBytes()
+                var hit = false
+                provider.interrupt = {
+                    if (it == point) {
+                        hit = true
+                        throw java.io.IOException("simulated storage failure: $point")
+                    }
+                }
+                if (point.rollback) {
+                    provider.interrupt = {
+                        if (it == Boundary.ORIGINAL_MOVED) throw CancellationException()
+                    }
+                    check(runCatching { provider.installCandidate(candidate, digest) {} }.isFailure)
+                    provider.interrupt = {
+                        if (it == point) {
+                            hit = true
+                            throw java.io.IOException("rollback interrupted")
+                        }
+                    }
+                }
+                val result = runCatching {
+                    if (!point.rollback) provider.installCandidate(candidate, digest) {}
+                    provider.database()
+                }
+                check(hit && result.isFailure) { "Missed $point" }
+                provider.interrupt = null
+                assertThat(provider.availableForSync()).isFalse()
+                repeat(2) {
+                    val db = provider.database()
+                    assertThat(db.invoiceDao().getById("original", "inv1")).isEqualTo(invoice)
+                    assertThat(db.syncOutboxDao().pending(2)).containsExactly(entry)
+                    assertThat(db.companyDao().getById("second") != null).isEqualTo(point.committed)
+                    provider.closeForRestore()
+                }
+                check(!markerFile().exists() && !provider.rollbackFile().exists())
+                live.writeBytes(original)
+            }
+        } finally {
+            candidate.delete()
+        }
+    }
+
+    @Test
+    fun secondProcessExcludedUntilClose() = runBlocking {
+        fun available(): Boolean {
+            val uri = android.net.Uri.parse("content://${context.packageName}.recoveryprobe")
+            val reply = checkNotNull(context.contentResolver.call(uri, "try", databaseName, null))
+            check(reply.getInt("pid") != android.os.Process.myPid())
+            return reply.getBoolean("available")
+        }
+        seedCompany("original", "First")
+        val duplicate = AppDatabaseProvider(context, keyManager, databaseName)
+        check(runCatching { duplicate.database() }.isFailure)
+        check(!available())
+        provider.closeForRestore()
+        check(available())
+    }
+
+    @Test
+    fun workerLeaseExcludesPublicationAndUnresolvedRollbackBlocksCachedAccess() = runBlocking {
+        seedCompany("original", "First")
+        provider.withSyncAccess {
+            check(runCatching { provider.closeForRestore() }.isFailure)
+        }
+        provider.rollbackFile().createNewFile()
+        check(runCatching { provider.database() }.isFailure)
+        provider.withSyncAccess { error("worker bypass") }
+        Unit
+    }
+
+    private suspend fun checkTransientRead(invoice: InvoiceEntity, entry: SyncOutboxEntity) {
         val closed = provider.databaseFile().readBytes()
         writeMarker()
         val flaky = object : DataStore<Preferences> by keyStore {
