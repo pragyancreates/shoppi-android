@@ -19,7 +19,7 @@ if ($argsText -match 'pm list packages.*com\.shoppi\.benchmark') {
     exit 0
 }
 if ($argsText -match 'pm path.*com\.shoppi\.app\.benchmark') {
-    if ($scenario -eq 'path-error-installed') { [Console]::Error.WriteLine('fake pm path failure'); exit 2 }
+    if ($scenario -in @('path-error-installed','path-error-list-fail')) { [Console]::Error.WriteLine('fake pm path failure'); exit 2 }
     if ($scenario -eq 'split') { "package:/data/app/target/base.apk`npackage:/data/app/target/split_config.arm64_v8a.apk" }
     elseif (Test-Path (Join-Path $state 'target.apk')) { 'package:/data/app/target/base.apk' }
     else { [Console]::Error.WriteLine('fake package absent'); exit 1 }

@@ -57,9 +57,11 @@ jobs:
         shell: powershell
         run: ./scripts/tests/process-exit-code-tests.ps1
       - name: Check PowerShell Core process results
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: ./scripts/tests/process-exit-code-tests.ps1
       - name: Exercise APK pair installer
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: pwsh -NoProfile -File ./scripts/tests/benchmark-pair-offline.ps1
       - name: Exercise diagnostic runner
