@@ -2,7 +2,7 @@ name: Performance verification
 
 on:
   push:
-    branches: [codex/expressive-integration, ticket/01-benchmark-harness, ticket/02-navigation]
+    branches: [codex/expressive-integration, ticket/01-benchmark-harness, ticket/02-navigation, ticket/02-successor]
     paths:
       - .github/workflows/performance-verification.yml
       - scripts/performance/**
@@ -10,6 +10,7 @@ on:
       - scripts/install-benchmark-pair.ps1
       - scripts/tests/**
       - docs/verification/ticket-02-navigation-baseline.md
+      - scripts/performance/**
       - app/**
       - benchmark/**
       - core/**
@@ -30,7 +31,7 @@ concurrency:
 
 jobs:
   analyzer:
-    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation' || github.ref == 'refs/heads/ticket/02-successor'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -43,7 +44,7 @@ jobs:
         run: python3 -m unittest -v test_analyze_frame_timing.py
 
   powershell-guards:
-    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation' || github.ref == 'refs/heads/ticket/02-successor'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -71,7 +72,7 @@ jobs:
         run: pwsh -NoProfile -File ./scripts/tests/run-benchmark-diagnostic-integration.ps1
 
   benchmark-apks:
-    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation' || github.ref == 'refs/heads/ticket/02-successor'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

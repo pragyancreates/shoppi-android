@@ -7,8 +7,9 @@
 #>
 param(
 [ValidateSet('diagnostic','navigationFrames')][string]$Mode = 'diagnostic',
-[ValidateSet('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors','warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames')][string]$Method,
+[ValidateSet('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors','warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames','coldDashboardReadyFrames','dashboardInvoicePingPongFrames')][string]$Method,
     [Parameter(Mandatory)][ValidatePattern('^\d{4}-\d{2}-\d{2}$')][string]$Anchor,
+    [ValidateSet('SMOKE','BASELINE','ITEMS_ISOLATION','MOVEMENTS_ISOLATION','POPULATED')][string]$Fixture = 'BASELINE',
     [ValidatePattern('^[A-Za-z0-9_.:-]+$')][string]$Serial = '',
     [ValidateRange(1,86400)][int]$TimeoutSeconds = 180,
     [string]$TestApk = (Join-Path (Split-Path $PSScriptRoot -Parent) 'benchmark\build\outputs\apk\benchmark\benchmark-benchmark.apk'),
@@ -19,8 +20,8 @@ $ErrorActionPreference = 'Stop'
 if ($Mode -ceq 'diagnostic' -and $Method -notin @('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors')) {
     throw 'Diagnostic mode accepts only the four selector diagnostics.'
 }
-if ($Mode -ceq 'navigationFrames' -and $Method -notin @('warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames')) {
-    throw 'Navigation frame mode accepts only the two warm directional TabNavigationBenchmark methods.'
+if ($Mode -ceq 'navigationFrames' -and $Method -notin @('warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames','coldDashboardReadyFrames','dashboardInvoicePingPongFrames')) {
+    throw 'Navigation frame mode accepts only the four J1-J4 TabNavigationBenchmark methods.'
 }
 $repo = Split-Path $PSScriptRoot -Parent
 $logDir = Join-Path $repo 'benchmark\build\device-test-logs'
@@ -76,7 +77,7 @@ try {
     $pendingWritten = $true
     $class = if ($Mode -ceq 'navigationFrames') { "com.shoppi.benchmark.TabNavigationBenchmark#$Method" } else { "com.shoppi.benchmark.WorkloadSelectorDiagnostics#$Method" }
     $argsList = $deviceArgs + @('shell','am','instrument','-w','-r','-e','class',$class,'-e','benchmarkAnchor',$Anchor)
-    if ($Mode -ceq 'navigationFrames') { $argsList += @('-e','benchmarkFixture','BASELINE','-e','benchmarkIterations','5') }
+    if ($Mode -ceq 'navigationFrames') { $argsList += @('-e','benchmarkFixture',$Fixture,'-e','benchmarkIterations','5') }
     $argsList += @('com.shoppi.benchmark/androidx.test.runner.AndroidJUnitRunner')
     $onStarted = {
         param($processId,$startedTicks)

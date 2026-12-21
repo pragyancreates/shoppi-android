@@ -118,24 +118,36 @@ import org.junit.runner.RunWith
 class TabNavigationBenchmark {
     @get:Rule val benchmarkRule = MacrobenchmarkRule()
 
+    // API 29 resets ART profiles by reinstalling the target before setupBlock.
+    private var seeded = false
+
+    private fun androidx.benchmark.macro.MacrobenchmarkScope.seedOnce(
+        device: UiDevice, fixture: BenchAppDriver.Fixture,
+    ) {
+        if (seeded) return
+        BenchAppDriver.prepare(device, fixture)
+        killProcess()
+        seeded = true
+    }
+
     @Test
     fun warmDashboardInvoiceRoundTrip() {
         val device = BenchAppDriver.device()
         val fixture = requestedFixture()
         logJourneyStart(fixture, journey = "warm")
-        BenchAppDriver.prepare(device, fixture)
         benchmarkRule.measureRepeated(
             packageName = BenchAppDriver.PACKAGE,
             metrics = listOf(FrameTimingMetric()),
             compilationMode = CompilationMode.None(),
             iterations = iterations(),
             setupBlock = {
+                seedOnce(device, fixture)
                 pressHome()
                 startActivityAndWait()
                 ensureLoggedInOnDashboard(device, fixture)
                 // Untraced prime: visit both tabs once so the measured
                 // round trip below is a warm return, not a first visit.
-                primeWarmVisit(device, fixture)
+                repeat(2) { primeWarmVisit(device, fixture) }
             },
         ) {
             dashboardInvoiceRoundTrip(
@@ -184,15 +196,86 @@ class TabNavigationBenchmark {
 
     @Test
     fun warmDashboardToInvoiceFrames() = warmSingleDirection(
-        direction = "dashboard-to-invoice",
+        direction = "J3-warm-return-to-invoices",
         startOnInvoice = false,
     )
 
     @Test
     fun warmInvoiceToDashboardFrames() = warmSingleDirection(
-        direction = "invoice-to-dashboard",
+        direction = "J2-warm-return-to-dashboard",
         startOnInvoice = true,
     )
+
+    @Test
+    fun coldDashboardReadyFrames() {
+        val device = BenchAppDriver.device()
+        val fixture = requestedFixture()
+        logJourneyStart(fixture, journey = "J1-cold-dashboard-ready", warmups = 2)
+        benchmarkRule.measureRepeated(
+            packageName = BenchAppDriver.PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.None(),
+            iterations = iterations(),
+            setupBlock = {
+                seedOnce(device, fixture)
+                pressHome()
+                repeat(2) {
+                    killProcess()
+                    startActivityAndWait()
+                    ensureLoggedInOnDashboard(device, fixture)
+                }
+                killProcess()
+            },
+        ) {
+            val launch = SystemClock.elapsedRealtime()
+            startActivityAndWait()
+            ensureLoggedInOnDashboard(device, fixture)
+            Log.i("ShoppiBenchmark", "checkpoint=J1-endpoint automationInclusiveMs=${SystemClock.elapsedRealtime() - launch} marker=metrics+trend+greeting+label")
+        }
+    }
+
+    @Test
+    fun dashboardInvoicePingPongFrames() {
+        val device = BenchAppDriver.device()
+        val fixture = requestedFixture()
+        logJourneyStart(fixture, journey = "J4-ping-pong-x10", warmups = 2)
+        benchmarkRule.measureRepeated(
+            packageName = BenchAppDriver.PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.None(),
+            iterations = iterations(),
+            setupBlock = {
+                seedOnce(device, fixture)
+                pressHome()
+                startActivityAndWait()
+                ensureLoggedInOnDashboard(device, fixture)
+                repeat(2) { primeWarmVisit(device, fixture) }
+            },
+        ) {
+            repeat(10) { cycle ->
+                val label = "J4-cycle-${cycle + 1}"
+                android.os.Trace.beginSection(label)
+                try {
+                    dashboardInvoiceRoundTrip(device, fixture, "$label-invoice", "$label-dashboard")
+                } finally {
+                    android.os.Trace.endSection()
+                }
+                sampleHeapAfterFixedSettle(device, cycle + 1)
+            }
+            awaitDashboardReady(device, fixture)
+            Log.i("ShoppiBenchmark", "checkpoint=J4-complete cycles=10 finalIdleMs=$J4_HEAP_SETTLE_MS")
+        }
+    }
+
+    private fun sampleHeapAfterFixedSettle(device: UiDevice, cycle: Int) {
+        SystemClock.sleep(J4_HEAP_SETTLE_MS)
+        val output = device.executeShellCommand("dumpsys -t 5 meminfo ${BenchAppDriver.PACKAGE}")
+        val pss = TOTAL_PSS.find(output)?.groupValues?.get(1)
+            ?: error("Missing TOTAL PSS in meminfo output at J4 cycle $cycle")
+        val javaHeap = JAVA_HEAP.find(output)?.groupValues?.get(1)
+            ?: error("Missing Java Heap in meminfo output at J4 cycle $cycle")
+        Log.i("ShoppiBenchmark", "checkpoint=J4-heap cycle=$cycle settleMs=$J4_HEAP_SETTLE_MS pssKiB=$pss javaHeapKiB=$javaHeap")
+    }
 
     /**
      * Direction-isolated frame series. Every iteration discards a complete
@@ -204,18 +287,18 @@ class TabNavigationBenchmark {
         val device = BenchAppDriver.device()
         val fixture = requestedFixture()
         logJourneyStart(fixture, journey = "warm-direction-$direction")
-        BenchAppDriver.prepare(device, fixture)
         benchmarkRule.measureRepeated(
             packageName = BenchAppDriver.PACKAGE,
             metrics = listOf(FrameTimingMetric()),
             compilationMode = CompilationMode.None(),
             iterations = iterations(),
             setupBlock = {
+                seedOnce(device, fixture)
                 pressHome()
                 startActivityAndWait()
                 ensureLoggedInOnDashboard(device, fixture)
                 // Both transitions are discarded and content-verified.
-                primeWarmVisit(device, fixture)
+                repeat(2) { primeWarmVisit(device, fixture) }
                 check(device.textVisibleOrNull(BenchAppDriver.DASHBOARD) == true) {
                     "Warmup did not finish on Dashboard"
                 }
@@ -358,6 +441,11 @@ class TabNavigationBenchmark {
                 break
             }
             if (device.textVisibleOrNull(BenchAppDriver.DASHBOARD) == true) break
+            if (device.textVisibleOrNull(invoiceDefinitiveLabel(fixture)) == true) {
+                tapBottomTab(device, DASHBOARD_TAB_LABEL)
+                awaitTextGone(device, invoiceDefinitiveLabel(fixture), BenchAppDriver.WAIT_MS)
+                break
+            }
             SystemClock.sleep(POLL_INTERVAL_MS.toLong())
         } while (SystemClock.uptimeMillis() < deadline)
         awaitDashboardReady(device, fixture)
@@ -505,13 +593,14 @@ class TabNavigationBenchmark {
         fixture: BenchAppDriver.Fixture,
         journey: String,
         loginTimeoutMs: Long = BenchAppDriver.WAIT_MS,
+        warmups: Int = 2,
     ) {
         Log.i(
             "ShoppiBenchmark",
             "checkpoint=tab-navigation-start journey=$journey fixture=${fixture.name} " +
                 "counts=\"${fixture.counts}\" expectedSkus=${expectedSkuCount(fixture)} " +
                 "invoiceReadiness=\"${invoiceDefinitiveLabel(fixture)}\" " +
-                "loginTimeoutMs=$loginTimeoutMs " +
+                "loginTimeoutMs=$loginTimeoutMs warmups=$warmups samples=${iterations()} " +
                 "pollIntervalMs=$POLL_INTERVAL_MS visibleBoundsWaitUpToMs=$BOUNDS_WAIT_UP_TO_MS",
         )
     }
@@ -540,5 +629,8 @@ class TabNavigationBenchmark {
         // BenchAppDriver.device() sets UiAutomator waitForIdleTimeout=500;
         // visibleBounds access can block up to this long per poll.
         const val BOUNDS_WAIT_UP_TO_MS = 500
+        const val J4_HEAP_SETTLE_MS = 5_000L
+        val TOTAL_PSS = Regex("""(?m)^\s*TOTAL(?: PSS)?:\s*(\d+)""")
+        val JAVA_HEAP = Regex("Java Heap:\\s*(\\d+)")
     }
 }
