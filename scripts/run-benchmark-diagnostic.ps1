@@ -7,9 +7,9 @@
 #>
 param(
 [ValidateSet('diagnostic','navigationFrames')][string]$Mode = 'diagnostic',
-[ValidateSet('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors','warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames','coldDashboardReadyFrames','dashboardInvoicePingPongFrames')][string]$Method,
+[ValidateSet('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors','warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames','coldDashboardReadyFrames','dashboardInvoicePingPongFrames','invoiceSearchFrames','invoiceKeyboardFrames','invoiceFlingFrames','supplierReferenceFrames')][string]$Method,
     [Parameter(Mandatory)][ValidatePattern('^\d{4}-\d{2}-\d{2}$')][string]$Anchor,
-    [ValidateSet('SMOKE','BASELINE','ITEMS_ISOLATION','MOVEMENTS_ISOLATION','POPULATED')][string]$Fixture = 'BASELINE',
+    [ValidateSet('SMOKE','BASELINE','ITEMS_ISOLATION','MOVEMENTS_ISOLATION','POPULATED','ANALYTICS_OFF')][string]$Fixture = 'BASELINE',
     [ValidatePattern('^[A-Za-z0-9_.:-]+$')][string]$Serial = '',
     [ValidateRange(1,86400)][int]$TimeoutSeconds = 180,
     [string]$TestApk = (Join-Path (Split-Path $PSScriptRoot -Parent) 'benchmark\build\outputs\apk\benchmark\benchmark-benchmark.apk'),
@@ -20,8 +20,15 @@ $ErrorActionPreference = 'Stop'
 if ($Mode -ceq 'diagnostic' -and $Method -notin @('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors')) {
     throw 'Diagnostic mode accepts only the four selector diagnostics.'
 }
-if ($Mode -ceq 'navigationFrames' -and $Method -notin @('warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames','coldDashboardReadyFrames','dashboardInvoicePingPongFrames')) {
-    throw 'Navigation frame mode accepts only the four J1-J4 TabNavigationBenchmark methods.'
+$invoiceMethods = @('invoiceSearchFrames','invoiceKeyboardFrames','invoiceFlingFrames')
+if ($Mode -ceq 'navigationFrames' -and $Method -notin ($invoiceMethods + @('warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames','coldDashboardReadyFrames','dashboardInvoicePingPongFrames','supplierReferenceFrames'))) {
+    throw 'Navigation frame mode accepts only approved frame methods.'
+}
+if ($Method -in $invoiceMethods -and $Fixture -ne 'POPULATED') {
+    throw 'Invoice journey requires POPULATED.'
+}
+if ($Fixture -eq 'ANALYTICS_OFF' -and $Method -notin @('warmInvoiceToDashboardFrames','dashboardInvoicePingPongFrames')) {
+    throw 'Analytics control requires J2 or J4.'
 }
 $repo = Split-Path $PSScriptRoot -Parent
 $logDir = Join-Path $repo 'benchmark\build\device-test-logs'

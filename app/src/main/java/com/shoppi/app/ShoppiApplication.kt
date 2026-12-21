@@ -17,6 +17,12 @@ class ShoppiApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.BUILD_TYPE == "benchmark") {
+            System.setProperty(
+                "shoppi.benchmark.denyAnalytics",
+                getSharedPreferences("benchmark", MODE_PRIVATE).getBoolean("denyAnalytics", false).toString(),
+            )
+        }
         // Wave #5 headless WorkManager: expose the process context and start
         // process-wide AppGraph init here (not only MainActivity) so
         // SyncGraph.engineProvider/schedulingDeps are installed even when a

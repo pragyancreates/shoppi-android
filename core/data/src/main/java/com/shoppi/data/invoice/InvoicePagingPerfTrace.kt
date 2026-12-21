@@ -23,6 +23,7 @@ internal object InvoicePagingPerfTrace {
         val suffix = if (count == null) "" else ".count=$count"
         Trace.beginSection("invoice.paging.$name#$sequence$suffix")
         Trace.endSection()
+        android.util.Log.i("ShoppiProbe", "invoice.paging.$name#$sequence$suffix")
     }
 
     fun loadAttempt() {

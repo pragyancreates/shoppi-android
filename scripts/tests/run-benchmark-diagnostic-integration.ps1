@@ -93,7 +93,7 @@ Case 'a skip inside AndroidX progress remains a rejection' {
 $fixture = New-Fixture 'reject-selector-in-frame-mode' @{ Status='idle' }
 Case 'navigation mode rejects non-navigation methods' {
     $r=Invoke-Guard $fixture 5 'navigationFrames' 'catalogPagingSelector'
-    Assert-True ($r.Code -ne 0 -and $r.Output -match 'only the four J1-J4') "unsafe method accepted: $($r.Output)"
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'only approved frame methods') "unsafe method accepted: $($r.Output)"
 }
 
 $fixture = New-Fixture 'busy' @{ Status='busy' }

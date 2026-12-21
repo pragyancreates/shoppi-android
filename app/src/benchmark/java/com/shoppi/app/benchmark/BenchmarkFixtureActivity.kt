@@ -31,7 +31,11 @@ class BenchmarkFixtureActivity : ComponentActivity() {
                         val anchor = LocalDate.parse(requireNotNull(intent.getStringExtra("anchor")))
                         val graph = initializeProcessAppGraph(applicationContext)
                         check(!graph.isCloudConfigured())
-                        fixture.prepare(graph, anchor)
+                        fixture.prepare(graph, anchor).also {
+                            check(getSharedPreferences("benchmark", MODE_PRIVATE).edit()
+                                .putBoolean("denyAnalytics", fixture == BenchmarkFixture.ANALYTICS_OFF)
+                                .commit())
+                        }
                     }
                 }
                 status.text = "Benchmark fixture ready: $summary"

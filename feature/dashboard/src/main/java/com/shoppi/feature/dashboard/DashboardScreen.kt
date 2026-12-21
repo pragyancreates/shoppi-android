@@ -84,7 +84,8 @@ fun DashboardScreen(
     ) {
         Modifier.semantics {
             testTagsAsResourceId = true
-            testTag = "benchmarkDashboardReady"
+            testTag = if (state.permissions.canViewAnalytics) "benchmarkDashboardReady"
+                else "benchmarkDashboardDenied"
         }
     } else Modifier
     BoxWithConstraints(modifier = modifier.fillMaxSize().then(readiness)) {

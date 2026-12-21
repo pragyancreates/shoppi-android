@@ -48,6 +48,7 @@ internal enum class BenchmarkFixture(
     // One opening movement per item consumes this fixture's movement budget.
     ITEMS_ISOLATION(2_000, 2_000, 0, 500, 0),
     MOVEMENTS_ISOLATION(200, 50_000, 4_000, 500, 0),
+    ANALYTICS_OFF(2_000, 50_000, 4_000, 500, 0),
     POPULATED(2_000, 50_000, 4_000, 500, 1_000);
 
     suspend fun prepare(graph: AppGraph, anchor: LocalDate): String {
@@ -88,6 +89,22 @@ internal enum class BenchmarkFixture(
             }
         } else {
             validate(graph, db, companyId, anchor)
+        }
+        if (this == POPULATED) {
+            val pattern = "%v-0042%"
+            check(db.invoiceDao().listForListQuery(companyId, pattern, null).single().invoiceNo == invoiceNo(42))
+            val query = com.shoppi.database.dao.InvoiceDao.LIST_SQL
+                .replace(":companyId", "?1").replace(":status", "?2").replace(":pattern", "?3")
+            for (filter in listOf(null, pattern)) {
+                db.openHelper.readableDatabase.query(
+                    androidx.sqlite.db.SimpleSQLiteQuery("EXPLAIN QUERY PLAN $query", arrayOf(companyId, null, filter)),
+                ).use { cursor ->
+                    check(cursor.count > 0)
+                    while (cursor.moveToNext()) {
+                        android.util.Log.i("ShoppiPlan", "filtered=${filter != null} ${cursor.getString(3)}")
+                    }
+                }
+            }
         }
         val busySku = db.stockMovementDao().observeByItem(companyId, "bench-item-0001").first()
         check(busySku.count { it.movementType == "sale" } == busySales) { "Busy SKU history drifted" }
