@@ -480,7 +480,7 @@ private fun ShoppiStart(
                             sessionManager = graph.sessionManager,
                             biometricAuthenticator = graph.biometricAuthenticator,
                             clock = WallClock,
-                            storedUserIdProvider = graph::lastUserId,
+                            storedUserIdProvider = graph::quickUnlockId,
                             onPasswordLoginSuccess = graph::rememberUserId,
                         )
                     }

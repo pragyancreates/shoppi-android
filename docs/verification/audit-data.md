@@ -217,3 +217,41 @@ Android retains its native five-minute elapsed-realtime policy so changes to
 wall time cannot extend a session. No unlock layout or motion edits. Lifecycle
 tests simulate callbacks; full rotation, system prompt and visual checks on
 hardware are **deferred — pending device availability**. No APK or timing claims.
+
+# DA04 · Restored device identity (ticket 10)
+
+2026-12-21. Android base `06df489556f624a9e54d4e640f4171ecffce5684`.
+Web `d722949cc40852b50b463e843f49600ef3fd2cfd` (`src/hooks/useRoleSession.ts`,
+password sign-in, read-only). Android handles encrypted local backup installation
+and biometric prompts locally. The owner approved clearing `last_user_id` on
+every incoming backup, including a same-device restore. The backup passphrase
+does not authenticate an account. Require account and password on the destination.
+Opt-in means explicitly choosing the existing biometric action and successfully
+authenticating after that login. No separate enrollment preference is stored.
+
+Candidate preparation clears the ID before checkpoint and digest calculation.
+The live store and rollback retain their own settings. A prompt requires the same
+eligible account at both ends. Shell role resolution uses the same active-account
+rule. Cloud import authenticates a signer on the destination and retains its
+existing flow; it does not install a backup's remembered account. No layout,
+motion, reset, relink or conflict-recovery edits. Availability still reflects the
+device: tapping biometrics without an eligible account skips the prompt.
+
+The [test-first build](https://github.com/pragyancreates/shoppi-android/actions/runs/50796891990)
+at `27dd47fb5b7feb9d3df6c0417747aa05485c67d0` failed compilation on the missing
+`DeviceIdentity` reference. Physical sensor and visual checks are **deferred —
+pending device availability**. No performance measurements.
+
+At `6f61bd5a4971db392e1c8dc2cd895a32dd9043fc`, hosted
+[JVM/Robolectric](https://github.com/pragyancreates/shoppi-android/actions/runs/50797980595)
+passed (inactive, deleted, missing and malformed accounts, password before
+biometrics, same-device unlock and account changes during a prompt).
+[Encrypted recovery](https://github.com/pragyancreates/shoppi-android/actions/runs/50797980441)
+passed on a hosted API 35 x86_64 debug emulator (proxy, non-gate).
+`secondInstallOpensWithNewDeviceKeyAndPassphraseFails` checked the restored
+store had no remembered ID while the source retained it. Graph and worker
+tests used synthetic configuration. APK SHA-256:
+
+    data-debug-androidTest 43b7c8150ee6f51ae8c866cab56f31ffca60c0c7e3993eba1f016923a70a6bb0
+    app-debug-androidTest  95d7ba82c7c9cccdc5639d9fe455cb6cfe7c247cf055578c9f362cec2f735c0f
+    app-debug              5e3958eff37b4f75190a703b701f3a201dd9208130ea26bdb54287288093a584

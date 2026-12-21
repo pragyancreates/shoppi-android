@@ -282,7 +282,7 @@ class LoginViewModelTest {
         }
 
     @Test
-    fun `biometric success without a known user is a no-op`() = runTest(dispatcher) {
+    fun `without a known user biometric never prompts`() = runTest(dispatcher) {
         biometric.available = true
         biometric.nextAuthenticationResult = true
         viewModel.onEvent(LoginEvent.IdentifierChanged("alice"))
@@ -291,12 +291,12 @@ class LoginViewModelTest {
         viewModel.onEvent(LoginEvent.Biometric)
         advanceUntilIdle()
 
-        assertThat(biometric.authenticateCallCount).isEqualTo(1)
+        assertThat(biometric.authenticateCallCount).isEqualTo(0)
         assertThat(sessionManager.state.value).isEqualTo(SessionState.Locked)
     }
 
     @Test
-    fun `biometric success after password login re-unlocks the known user`() =
+    fun `after restore password must precede a fresh biometric request`() =
         runTest(dispatcher) {
             var rememberedUserId: String? = null
             val vm = LoginViewModel(
@@ -309,6 +309,10 @@ class LoginViewModelTest {
             )
             biometric.available = true
             biometric.nextAuthenticationResult = true
+            vm.onEvent(LoginEvent.Biometric)
+            advanceUntilIdle()
+            assertThat(biometric.authenticateCallCount).isEqualTo(0)
+            assertThat(sessionManager.state.value).isEqualTo(SessionState.Locked)
             login.result = LoginResult.Success("user-1")
             vm.onEvent(LoginEvent.IdentifierChanged("alice"))
             vm.onEvent(LoginEvent.PasswordChanged("correct"))
@@ -352,7 +356,7 @@ class LoginViewModelTest {
         vm.onEvent(LoginEvent.Biometric)
         advanceUntilIdle()
 
-        assertThat(biometric.authenticateCallCount).isEqualTo(1)
+        assertThat(biometric.authenticateCallCount).isEqualTo(0)
         assertThat(sessionManager.state.value).isEqualTo(SessionState.Locked)
     }
 
@@ -370,18 +374,14 @@ class LoginViewModelTest {
     }
 
     @Test
-    fun `biometric success unlocks stored user when no password login happened`() =
+    fun `same device biometric unlock works across login screen recreation`() =
         runTest(dispatcher) {
-            var providerCalls = 0
             val vm = LoginViewModel(
                 login = login::login,
                 sessionManager = sessionManager,
                 biometricAuthenticator = biometric,
                 clock = clock,
-                storedUserIdProvider = {
-                    providerCalls += 1
-                    "stored-user-1"
-                },
+                storedUserIdProvider = { "stored-user-1" },
             )
             biometric.available = true
             biometric.nextAuthenticationResult = true
@@ -390,10 +390,30 @@ class LoginViewModelTest {
             advanceUntilIdle()
 
             assertThat(biometric.authenticateCallCount).isEqualTo(1)
-            assertThat(providerCalls).isEqualTo(1)
             assertThat(sessionManager.state.value)
                 .isEqualTo(SessionState.Unlocked("stored-user-1"))
         }
+
+    @Test
+    fun `a prompt cannot authorize a different or revoked account`() = runTest(dispatcher) {
+        for (replacement in listOf("bob", null)) {
+            var eligible: String? = "alice"
+            val prompt = GatedBiometricAuthenticator()
+            val vm = LoginViewModel(
+                login = login::login,
+                sessionManager = sessionManager,
+                biometricAuthenticator = prompt,
+                clock = clock,
+                storedUserIdProvider = { eligible },
+            )
+            vm.onEvent(LoginEvent.Biometric)
+            runCurrent()
+            eligible = replacement
+            prompt.release(true)
+            advanceUntilIdle()
+            assertThat(sessionManager.state.value).isEqualTo(SessionState.Locked)
+        }
+    }
 
     @Test
     fun `duplicate biometric events while authenticate in flight are ignored`() =

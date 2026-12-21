@@ -26,9 +26,9 @@ See [recovery and session tickets](../../../.scratch/master-plan/map.md#04-11-re
 
 ## DA04 · Separate restored identity from device unlock
 
-- [ ] Inspect restored app settings, AppGraph, LocalUserDao and biometric flow.
-- [ ] Confirm transfer policy. Proposed default clears remembered identity on the destination until password login. Validate active status on quick unlock and shell resolution. Keep ordinary same-device sign-in working.
-- [ ] Verify inactive, deleted, unknown and restored user cases, first password login and subsequent biometric opt-in. Document the ruling.
+- [x] Inspect restored app settings, AppGraph, LocalUserDao and biometric flow.
+- [x] Owner ruling (2026-12-21): clear remembered identity on every backup install. Require account and password on the destination before a new biometric request. Validate active status on quick unlock and shell resolution. Keep ordinary same-device sign-in working.
+- [x] Verify inactive, deleted, unknown and restored user cases, first password login and subsequent biometric opt-in. [Ruling and evidence](../../verification/audit-data.md#da04--restored-device-identity-ticket-10).
 
 ## DA05 · Make startup retryable
 

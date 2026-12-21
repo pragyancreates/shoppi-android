@@ -1,6 +1,7 @@
 package com.shoppi.data.db
 
 import android.content.Context
+import com.shoppi.data.auth.DeviceIdentity
 import com.shoppi.database.ShoppiDatabase
 import com.shoppi.database.ShoppiDatabaseFactory
 import kotlinx.coroutines.currentCoroutineContext
@@ -46,6 +47,8 @@ internal object RecoveryValidator {
         val db = ShoppiDatabaseFactory.create(context, key, file.absolutePath)
         try {
             check(db.companyDao().getById(companyId)?.onboardingCompletedAt != null)
+            // Only the incoming copy loses quick unlock. Include the deletion in the sealed digest.
+            DeviceIdentity.clearForRestore(db.appSettingDao())
             checkpoint(db)
         } finally {
             db.close()

@@ -12,6 +12,7 @@ import com.shoppi.data.cloud.sync.ProductionRoomMergeWriter
 import com.shoppi.data.db.AppDatabaseProvider
 import com.shoppi.data.user.PermissionDeniedException
 import com.shoppi.database.ShoppiDatabase
+import com.shoppi.database.entity.AppSettingEntity
 import com.shoppi.database.entity.CategoryEntity
 import com.shoppi.database.entity.CompanyEntity
 import com.shoppi.database.entity.LocalUserEntity
@@ -239,6 +240,8 @@ class BackupRestoreTest {
     @Test
     fun secondInstallOpensWithNewDeviceKeyAndPassphraseFails() = runBlocking {
         seedBasic()
+        val source = provider.database().appSettingDao()
+        source.put(AppSettingEntity("last_user_id", "source-user", FIXED_NOW))
         val zipFile = tempZip("second_src_")
         repository.exportBackup(Role.ADMIN, PASSPHRASE, zipFile)
         val oldKey = keyManager.getOrCreateKey()
@@ -250,6 +253,8 @@ class BackupRestoreTest {
         val newKey = keyManager2.getOrCreateKey()
         assertThat(newKey.contentEquals(oldKey)).isFalse()
         val db2 = provider2.database()
+        assertThat(db2.appSettingDao().getByKey("last_user_id")).isNull()
+        assertThat(source.getByKey("last_user_id")?.value).isEqualTo("source-user")
         assertThat(db2.companyDao().getFirstLiveCompany()?.name).isEqualTo("Acme Traders")
         assertThat(db2.stockItemDao().getById("item-before")?.name).isEqualTo("Before Item")
         assertThrows(SQLiteException::class.java) {
