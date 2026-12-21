@@ -142,6 +142,25 @@ in discard. The phone hierarchy placed Suppliers below the viewport; a
 manual swipe inside the drawer exposed its clickable parent. Neither failed
 attempt supplies timing samples. The older attempts below remain separate.
 
+### Detail return fix · `b5d0228`
+
+[Hosted checks and APKs](https://github.com/pragyancreates/shoppi-android/actions/runs/50821478253)
+and [JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/50821501319)
+passed. Fresh verified target `9f0c0df76600b141a3ee5398235df6c08df47de1b015f8907a9d0b4d4a922eb9`,
+runner `54d99c353d32f8400664fdd5a3aea2411fec52fa1502fc30d2ea5391d266be26`.
+Same Samsung and anchor, POPULATED, None. The first refresh after opening
+detail now requests the loaded range to avoid clamping the saved position
+to page one. New filters resume normal paging. This native restoration
+retains the mandatory fresh snapshot and changes no financial rules.
+
+[J6](phone-b5d0228/J6.json) completed two discards and five measured runs.
+All seven [anchor displacements](phone-b5d0228/J6.log) were zero pixels.
+CPU ms p50/90/95/99: 8.940/16.337/22.350/56.209. Automation-inclusive
+five flings plus detail and Back: 10512,9908,9920,10153,10625 ms.
+No successful before timing exists. [Suppliers](phone-b5d0228/Suppliers.log)
+reached content in discard one but failed drawer selection in discard two;
+exclude both from the reference.
+
 - [J6](search-853404f/J6.txt), guard `85f89284`: first discard failed
   on Back acknowledgement. Two additional 1000-row fetches followed
   `detail-return`. Anchor restoration was never established. `920daea`
