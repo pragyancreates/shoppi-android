@@ -1,5 +1,33 @@
 package com.shoppi.data.cloud.sync
 
+import com.shoppi.database.dao.SyncOutboxDao
+
+/** Preflight is advisory. Repeat inside the write transaction, reading the live parent
+ * as well as the incoming one: moving a child can affect both aggregates. */
+internal suspend fun MergeWriter.pullBlocked(
+    outbox: SyncOutboxDao,
+    table: String,
+    id: String,
+    incomingParent: String? = null,
+    deleting: Boolean = false,
+): Boolean {
+    val key = SyncEntityMapping.keyForTable(table) ?: return false
+    suspend fun dirty(type: String, entityId: String) =
+        outbox.pendingForEntity(type, entityId).isNotEmpty() ||
+            outbox.conflicts().any { it.entityType == type && it.entityId == entityId }
+
+    if (table == "vouchers" || table == "receipts") {
+        return dirty("receipt", id) || dirty("voucher", id)
+    }
+    if (key.localParentColumn == null) {
+        return dirty(key.entityType, id) ||
+            (deleting && table == "invoices" && allocatedReceipts(id).any { dirty("receipt", it) })
+    }
+    val localParent = parentIdOf(table, id)
+    return (incomingParent != null && dirty(key.entityType, incomingParent)) ||
+        (localParent != null && localParent != incomingParent && dirty(key.entityType, localParent))
+}
+
 /**
  * M23 gate-fix wave #3: single source of truth for the outbox `entity_type`
  * used by pending/conflict deferral guards in [SnapshotMerge] and

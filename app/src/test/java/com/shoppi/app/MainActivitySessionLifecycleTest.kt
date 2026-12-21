@@ -1,5 +1,7 @@
 package com.shoppi.app
 
+import com.shoppi.app.di.AppStartState
+
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.auth.SessionManager
 import com.shoppi.data.auth.SessionState
@@ -27,6 +29,21 @@ class MainActivitySessionLifecycleTest {
         fun advance(deltaMillis: Long) {
             now += deltaMillis
         }
+    }
+
+    @Test
+    fun recreatedActivityRejectsCachedHomeAtOriginalDeadline() {
+        val clock = FakeClock()
+        val manager = SessionManager(clock)
+        manager.unlock("user")
+        val cached = AppStartState.Home("user")
+        manager.onBackgrounded()
+        clock.advance(299_999L)
+        manager.onBackgrounded()
+        syncSessionForeground(manager, isStarted = false)
+        clock.advance(1L)
+        syncSessionForeground(manager, isStarted = true)
+        assertThat(cached.checkedSession(manager)).isEqualTo(AppStartState.Login)
     }
 
     @Test

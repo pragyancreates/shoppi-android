@@ -421,7 +421,7 @@ class AppGraph(
         }
         SyncGraph.engineProvider = object : SyncEngineProvider {
             override suspend fun current(): SyncEngine? =
-                if (initialized && cloudConfig.isConfigured) syncEngine else null
+                if (initialized && cloudConfig.isConfigured && databaseProvider.availableForSync()) syncEngine else null
         }
         SyncGraph.schedulingDeps = object : SyncSchedulingDeps {
             override fun isConfigured(): Boolean = cloudConfig.isConfigured
@@ -759,7 +759,7 @@ class AppGraph(
             )
             SyncGraph.engineProvider = object : SyncEngineProvider {
                 override suspend fun current(): SyncEngine? =
-                    if (initialized && cloudConfig.isConfigured) syncEngine else null
+                    if (initialized && cloudConfig.isConfigured && databaseProvider.availableForSync()) syncEngine else null
             }
             SyncGraph.schedulingDeps = object : SyncSchedulingDeps {
                 override fun isConfigured(): Boolean = cloudConfig.isConfigured
@@ -910,10 +910,7 @@ class AppGraph(
             }.let { }
         },
         retryOp = { opId -> syncEngine.retryOp(opId).let { } },
-        discardUpload = { opId ->
-            val row = syncStatusProvider.conflicts().firstOrNull { it.opId == opId }
-            if (row != null) syncEngine.discardUpload(row.entityType, row.entityId).let { }
-        },
+        discardUpload = { opId -> syncEngine.discardConflict(opId).let { } },
         resolveVersionConflict = { opId -> syncEngine.resolveVersionConflict(opId).let { } },
         openInvoiceRenumber = { invoiceId -> syncRenumberHandler?.invoke(invoiceId).let { } },    )
 

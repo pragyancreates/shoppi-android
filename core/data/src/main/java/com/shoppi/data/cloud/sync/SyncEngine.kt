@@ -90,20 +90,28 @@ class SyncEngine(
     private val versionWriter: MasterVersionWriter = NoOpMasterVersionWriter,
 ) {
 
-    suspend fun runSyncPass(trigger: SyncTrigger): SyncPassResult {
+    private val database = StoreSync.databaseGeneration
+
+    private fun linkedGateway(company: String) = LinkedGateway(gateway) { currentLinkCompanyId() == company }
+
+    suspend fun runSyncPass(trigger: SyncTrigger): SyncPassResult =
+        StoreSync.run(database) { pass(trigger) }
+
+    private suspend fun pass(trigger: SyncTrigger): SyncPassResult {
         // Wave #5: explicit bootstrapped marker replaces the cursor==0 legacy
         // heuristic. The guard fires only when the marker is absent AND local
         // business rows exist; bootstrap/import stamps `sync_bootstrapped=1`
         // even when cursor is legitimately 0 (empty change log).
-        if (!isBootstrapped() && hasLocalBusinessRows()) bootstrapCursor()
+        if (!isBootstrapped() && hasLocalBusinessRows()) bootstrap(null)
         val beforeCursor = getCursor()
-        val push = runPushOnly()
+        val push = pushDue()
         // A contained coverage probe failure means the push phase could not
         // establish what is covered: do not pull and do not touch the gateway.
         if (push.coverageFailed) return SyncPassResult(push, 0, 0, beforeCursor)
         // Ineligible (no session/link) = whole pass empty.
         val link = currentLinkCompanyId()
             ?: return SyncPassResult(push, 0, 0, beforeCursor)
+        val gateway = linkedGateway(link)
         val now = clock.nowMillis()
         return try {
             val verifiedAt = syncStateDao.getByKey(SyncStateKeys.SYNC_SNAPSHOT_VERIFIED_AT)
@@ -140,8 +148,11 @@ class SyncEngine(
         }
     }
 
-    suspend fun runPushOnly(): PushReport {
+    suspend fun runPushOnly(): PushReport = StoreSync.run(database) { pushDue() }
+
+    private suspend fun pushDue(): PushReport {
         val linkCompanyId = currentLinkCompanyId() ?: return EMPTY_REPORT
+        val gateway = linkedGateway(linkCompanyId)
         if (isSuspended()) return EMPTY_REPORT.copy(pausedSuspended = true)
         var totalAcked = 0
         var totalFailed = 0
@@ -211,10 +222,10 @@ class SyncEngine(
     }
 
     /** CONFLICT -> PENDING due now (retry action); other states are not retryable here. */
-    suspend fun retryOp(opId: String): Boolean {
-        val conflict = outboxDao.conflicts().firstOrNull { it.opId == opId } ?: return false
+    suspend fun retryOp(opId: String): Boolean = StoreSync.run(database) {
+        val conflict = outboxDao.conflicts().firstOrNull { it.opId == opId } ?: return@run false
         outboxDao.updateStatus(conflict.opId, STATUS_PENDING, null)
-        return true
+        true
     }
 
     /**
@@ -222,7 +233,15 @@ class SyncEngine(
      * set (Wave #5): voucher op, movement ops, covered stock_item ops, PO child
      * ops — computed through FinancialPush's shared coverage helpers.
      */
-    suspend fun discardUpload(entityType: String, entityId: String): Int {
+    suspend fun discardConflict(opId: String): Int = StoreSync.run(database) {
+        val row = outboxDao.conflicts().firstOrNull { it.opId == opId } ?: return@run 0
+        discard(row.entityType, row.entityId)
+    }
+
+    suspend fun discardUpload(entityType: String, entityId: String): Int =
+        StoreSync.run(database) { discard(entityType, entityId) }
+
+    private suspend fun discard(entityType: String, entityId: String): Int {
         val link = currentLinkCompanyId() ?: ""
         val financial = FinancialPush(
             outboxDao, gateway, entityReader, financialReader, financialWriter, link,
@@ -240,12 +259,9 @@ class SyncEngine(
      * dropping this entity's uploads first, then pulling the server state in a
      * MANUAL pass. [resolveVersionConflictOps] pins that order (Task 9 test seam).
      */
-    suspend fun resolveVersionConflict(opId: String): Boolean = resolveVersionConflictOps(
-        opId = opId,
-        conflicts = { outboxDao.conflicts() },
-        discard = { type, id -> discardUpload(type, id) },
-        runPass = { trigger -> runSyncPass(trigger) },
-    )
+    suspend fun resolveVersionConflict(opId: String): Boolean = StoreSync.run(database) {
+        resolveVersionConflictOps(opId, { outboxDao.conflicts() }, ::discard, ::pass)
+    }
 
     /**
      * Explicit post-import bootstrap (T8 wiring): set cursor to the log head, no
@@ -253,8 +269,11 @@ class SyncEngine(
      * falls back to a gateway maxChangeSeq probe only when none was captured.
      */
     suspend fun bootstrapCursor(capturedHeadSeq: Long? = null): Long =
+        StoreSync.run(database) { bootstrap(capturedHeadSeq) }
+
+    private suspend fun bootstrap(capturedHeadSeq: Long?): Long =
         currentLinkCompanyId()?.let {
-            ChangeLogPull.bootstrapCursor(gateway, syncStateDao, it, getCursor(), capturedHeadSeq)
+            ChangeLogPull.bootstrapCursor(linkedGateway(it), syncStateDao, it, getCursor(), capturedHeadSeq)
         } ?: 0L
 
     private suspend fun getCursor(): Long =

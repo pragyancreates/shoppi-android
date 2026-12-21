@@ -8,12 +8,17 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.TestDataStores
 import com.shoppi.database.ShoppiDatabase
+import com.shoppi.database.ShoppiDatabaseFactory
 import com.shoppi.database.entity.CompanyEntity
+import com.shoppi.database.entity.InvoiceEntity
+import com.shoppi.database.entity.SyncOutboxEntity
 import com.shoppi.database.security.DatabaseKeyManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.runBlocking
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.junit.After
 import org.junit.Assert.fail
 import org.junit.Before
@@ -32,6 +37,7 @@ class AppDatabaseProviderRecoveryTest {
     private lateinit var testDataStores: TestDataStores
     private lateinit var provider: AppDatabaseProvider
     private lateinit var keyManager: DatabaseKeyManager
+    private lateinit var keyStore: DataStore<Preferences>
     private lateinit var databaseName: String
     private val providersToClose = mutableListOf<AppDatabaseProvider>()
     private val databaseNamesToClean = mutableListOf<String>()
@@ -44,9 +50,8 @@ class AppDatabaseProviderRecoveryTest {
         databaseName = "shoppi_recovery_test_" + suffix + ".db"
         databaseNamesToClean += databaseName
         testDataStores = TestDataStores()
-        keyManager = DatabaseKeyManager(
-            testDataStores.create(File(context.cacheDir, "shoppi_recovery_keys_" + suffix + ".preferences_pb")),
-        )
+        keyStore = testDataStores.create(File(context.cacheDir, "shoppi_recovery_keys_" + suffix + ".preferences_pb"))
+        keyManager = DatabaseKeyManager(keyStore)
         provider = AppDatabaseProvider(context, keyManager, databaseName)
         providersToClose += provider
     }
@@ -67,6 +72,132 @@ class AppDatabaseProviderRecoveryTest {
             File(dir, name + ".restore-marker").delete()
             context.deleteDatabase(name)
         }
+    }
+
+    @Test
+    fun transientKeyReadPreservesSoleCopyAndTwoReopensRecoverFinancialRows() = runBlocking {
+        seedCompany("original", "First")
+        val db = provider.database()
+        val invoice = InvoiceEntity(
+            id = "inv1", companyId = "original", invoiceNo = "A/1", invoiceDate = "2026-01-15",
+            buyerName = "Acme", buyerNameKey = "acme", buyerContact = null, buyerAddress = null,
+            buyerGstin = null, buyerState = null, buyerStateCode = null, placeOfSupply = null,
+            placeOfSupplyCode = null, paymentTerms = "Cash / UPI", taxableSubtotalPaise = 30_000L,
+            cgstTotalPaise = 0L, sgstTotalPaise = 0L, igstTotalPaise = 0L, grandTotalPaise = 30_000L,
+            roundOffPaise = 0L, amountPaidPaise = 0L, partyId = null, sellerName = "First",
+            sellerGstin = null, sellerAddressLine1 = null, sellerAddressLine2 = null, sellerCity = null,
+            sellerState = null, sellerStateCode = null, sellerPincode = null, sellerPhone = null,
+            sellerEmail = null, sellerBankName = null, sellerBankAccountHolder = null,
+            sellerBankAccountNumber = null, sellerBankBranch = null, sellerBankIfsc = null,
+            voucherId = null, idempotencyKey = "idem-inv1", payloadFingerprint = "fp",
+            source = "app", createdAt = 1L, updatedAt = 1L, rowVersion = 1L, deletedAt = null,
+        )
+        val entry = SyncOutboxEntity("op1", "invoice", "inv1", "insert", "{}", null, 1L, "PENDING", null)
+        db.invoiceDao().insert(invoice)
+        db.syncOutboxDao().insert(entry)
+        provider.closeForRestore()
+        val closed = provider.databaseFile().readBytes()
+        writeMarker()
+        val flaky = object : DataStore<Preferences> by keyStore {
+            var first = true
+            override val data = flow {
+                if (first) {
+                    first = false
+                    throw java.io.IOException("temporary key read")
+                }
+                emitAll(keyStore.data)
+            }
+        }
+        val retry = AppDatabaseProvider(context, DatabaseKeyManager(flaky), databaseName)
+        providersToClose += retry
+        assertThat(runCatching { retry.database() }.exceptionOrNull()).isInstanceOf(java.io.IOException::class.java)
+        assertThat(markerFile().exists()).isTrue()
+        assertThat(provider.databaseFile().readBytes()).isEqualTo(closed)
+        repeat(2) {
+            val reopened = retry.database()
+            assertThat(reopened.companyDao().getFirstLiveCompany()?.id).isEqualTo("original")
+            assertThat(reopened.invoiceDao().getById("original", "inv1")).isEqualTo(invoice)
+            assertThat(reopened.syncOutboxDao().pending(2)).containsExactly(entry)
+            retry.closeForRestore()
+        }
+    }
+
+    @Test
+    fun restoreCloseRequiresReleasedReaderAndPersistsLaterCommit() = runBlocking {
+        seedCompany("first", "First")
+        val db = provider.database()
+        val file = provider.databaseFile()
+        val before = file.readBytes()
+        SQLiteDatabase.openDatabase(
+            file.path, keyManager.existingKey(), null, SQLiteDatabase.OPEN_READONLY, null,
+        ).use { reader ->
+            // SAVEPOINT starts a deferred transaction; a consumed cursor alone
+            // releases its snapshot. Assert the old snapshot after another commit.
+            reader.execSQL("SAVEPOINT pinned")
+            fun count() = reader.rawQuery("SELECT count(*) FROM companies", null).use {
+                check(it.moveToFirst())
+                it.getInt(0)
+            }
+            assertThat(count()).isEqualTo(1)
+            db.companyDao().insert(company("second", "Second"))
+            assertThat(count()).isEqualTo(1)
+            assertThat(file.readBytes()).isEqualTo(before)
+            assertThat(File(file.path + "-wal").length()).isGreaterThan(0L)
+            val failure = runCatching { provider.closeForRestore() }.exceptionOrNull()
+            assertThat(failure).hasMessageThat().contains("busy=1")
+            assertThat(db.isOpen).isTrue()
+            reader.execSQL("RELEASE pinned")
+        }
+        provider.closeForRestore()
+        assertThat(file.readBytes()).isNotEqualTo(before)
+        assertThat(File(file.path + "-wal").length()).isEqualTo(0L)
+        writeMarker()
+        repeat(2) {
+            assertThat(provider.database().companyDao().getById("second")?.name).isEqualTo("Second")
+            provider.closeForRestore()
+        }
+    }
+
+    @Test
+    fun missingMainAfterSetupIsNotAFirstInstall() = runBlocking {
+        seedCompany("existing", "Original")
+        provider.closeForRestore()
+        check(provider.databaseFile().delete())
+        assertThat(runCatching { provider.database() }.isFailure).isTrue()
+        assertThat(provider.databaseFile().exists()).isFalse()
+        Unit
+    }
+
+    @Test
+    fun missingAndEmptyRecoveryStoresAreNeverInitialized() = runBlocking {
+        keyManager.getOrCreateKey()
+        writeMarker()
+        assertThat(runCatching { provider.database() }.isFailure).isTrue()
+        assertThat(provider.databaseFile().exists()).isFalse()
+        provider.databaseFile().createNewFile()
+        assertThat(runCatching { provider.database() }.isFailure).isTrue()
+        assertThat(provider.databaseFile().length()).isEqualTo(0L)
+        assertThat(markerFile().exists()).isTrue()
+    }
+
+    @Test
+    fun wrongKeyLeavesClosedLiveAndRollbackUntouched() = runBlocking {
+        seedCompany("first", "First")
+        provider.closeForRestore()
+        val main = provider.databaseFile()
+        val bytes = main.readBytes()
+        main.copyTo(rollbackFile(""))
+        writeMarker()
+        val wrong = DatabaseKeyManager(testDataStores.create(File(context.cacheDir, "$databaseName.wrong.preferences_pb")))
+        wrong.getOrCreateKey()
+        val other = AppDatabaseProvider(context, wrong, databaseName)
+        providersToClose += other
+        assertThat(runCatching { other.database() }.isFailure).isTrue()
+        assertThat(main.readBytes()).isEqualTo(bytes)
+        assertThat(rollbackFile("").readBytes()).isEqualTo(bytes)
+        assertThat(markerFile().exists()).isTrue()
+        assertThat(provider.database().companyDao().getById("first")?.name).isEqualTo("First")
+        Unit
     }
 
     @Test
@@ -105,11 +236,13 @@ class AppDatabaseProviderRecoveryTest {
         // Restored live = a different valid DB seeded under another name with same key.
         val restoredName = "shoppi_recovery_restored_" + System.nanoTime() + ".db"
         databaseNamesToClean += restoredName
-        val restoredProvider = AppDatabaseProvider(context, keyManager, restoredName)
-        providersToClose += restoredProvider
-        seedCompanyInto(restoredProvider, "company-restored", "Restored Traders")
-        runBlocking { restoredProvider.closeForRestore() }
-        val restoredFile = restoredProvider.databaseFile()
+        val restored = ShoppiDatabaseFactory.create(context, keyManager.existingKey(), restoredName)
+        try {
+            restored.companyDao().insert(company("company-restored", "Restored Traders"))
+        } finally {
+            restored.close()
+        }
+        val restoredFile = context.getDatabasePath(restoredName)
         Files.copy(restoredFile.toPath(), provider.databaseFile().toPath(), StandardCopyOption.REPLACE_EXISTING)
         deleteSidecars(restoredFile)
         writeMarker()
@@ -121,7 +254,8 @@ class AppDatabaseProviderRecoveryTest {
     }
 
     @Test
-    fun markerCorruptLiveNoRollbackDeletesCorruptAndOpensFresh() = runBlocking {
+    fun markerCorruptLiveNoRollbackPreservesOnlyCopyAcrossRetries() = runBlocking {
+        keyManager.getOrCreateKey()
         runBlocking { provider.closeForRestore() }
         provider.databaseFile().parentFile?.mkdirs()
         provider.databaseFile().writeBytes(ByteArray(256) { 0x5A.toByte() })
@@ -129,17 +263,15 @@ class AppDatabaseProviderRecoveryTest {
         writeMarker()
         assertThat(rollbackFile("").exists()).isFalse()
 
-        val db = provider.database()
-        assertThat(db.companyDao().getFirstLiveCompany()).isNull()
-        assertThat(markerFile().exists()).isFalse()
-
-        db.companyDao().insert(company("company-fresh", "Fresh Traders"))
-        runBlocking { provider.closeForRestore() }
-        val relaunched = AppDatabaseProvider(context, keyManager, databaseName)
-        providersToClose += relaunched
-        val db2 = relaunched.database()
-        assertThat(db2.companyDao().getFirstLiveCompany()?.name).isEqualTo("Fresh Traders")
-        assertThat(markerFile().exists()).isFalse()
+        val main = provider.databaseFile().readBytes()
+        val wal = File(provider.databaseFile().path + "-wal")
+        val frames = wal.readBytes()
+        repeat(2) {
+            assertThat(runCatching { provider.database() }.isFailure).isTrue()
+            assertThat(markerFile().exists()).isTrue()
+            assertThat(provider.databaseFile().readBytes()).isEqualTo(main)
+            assertThat(wal.readBytes()).isEqualTo(frames)
+        }
         Unit
     }
 
@@ -158,6 +290,7 @@ class AppDatabaseProviderRecoveryTest {
 
     @Test
     fun markerAndLiveMissing_corruptRollbackKeepsMarkerAndThrows() = runBlocking {
+        keyManager.getOrCreateKey()
         provider.databaseFile().parentFile?.mkdirs()
         rollbackFile("").writeBytes(ByteArray(256) { 0x5A.toByte() })
         writeMarker()
@@ -177,6 +310,7 @@ class AppDatabaseProviderRecoveryTest {
 
     @Test
     fun markerAndCorruptLiveAndCorruptRollback_retryFailureKeepsMarkerAndRollback() = runBlocking {
+        keyManager.getOrCreateKey()
         provider.databaseFile().parentFile?.mkdirs()
         provider.databaseFile().writeBytes(ByteArray(256) { 0x5A.toByte() })
         rollbackFile("").writeBytes(ByteArray(256) { 0x5A.toByte() })
@@ -254,11 +388,6 @@ class AppDatabaseProviderRecoveryTest {
 
     private fun seedCompany(id: String, name: String) {
         val db = runBlocking { provider.database() }
-        runBlocking { db.companyDao().insert(company(id, name)) }
-    }
-
-    private fun seedCompanyInto(p: AppDatabaseProvider, id: String, name: String) {
-        val db = runBlocking { p.database() }
         runBlocking { db.companyDao().insert(company(id, name)) }
     }
 

@@ -96,6 +96,68 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun `password finishes while stopped and cancelled prompt cannot reset expiry`() =
+        runTest(dispatcher) {
+            val password = CompletableDeferred<LoginResult>()
+            val prompt = GatedBiometricAuthenticator()
+            val vm = LoginViewModel(
+                login = { _, _ -> password.await() },
+                sessionManager = sessionManager,
+                biometricAuthenticator = prompt,
+                clock = clock,
+                storedUserIdProvider = { "alice" },
+            )
+            vm.onEvent(LoginEvent.Biometric)
+            vm.onEvent(LoginEvent.IdentifierChanged("alice"))
+            vm.onEvent(LoginEvent.PasswordChanged("correct"))
+            vm.onEvent(LoginEvent.Submit)
+            advanceUntilIdle()
+            sessionManager.onBackgrounded()
+            clock.now += 240_000L
+            prompt.release(false)
+            password.complete(LoginResult.Success("alice"))
+            advanceUntilIdle()
+            assertThat(vm.uiState.value.loading).isFalse()
+            assertThat(sessionManager.isLocked).isTrue()
+            clock.now += 60_000L
+            sessionManager.onForegrounded()
+            assertThat(sessionManager.isLocked).isTrue()
+        }
+
+    @Test
+    fun `expired return rejects queued password and biometric results but permits fresh login`() =
+        runTest(dispatcher) {
+            biometric.available = true
+            biometric.nextAuthenticationResult = true
+            val vm = LoginViewModel(
+                login = login::login,
+                sessionManager = sessionManager,
+                biometricAuthenticator = biometric,
+                clock = clock,
+                storedUserIdProvider = { "alice" },
+            )
+            login.result = LoginResult.Success("alice")
+            vm.onEvent(LoginEvent.IdentifierChanged("alice"))
+            vm.onEvent(LoginEvent.PasswordChanged("correct"))
+            vm.onEvent(LoginEvent.Submit)
+            vm.onEvent(LoginEvent.Biometric)
+            sessionManager.onBackgrounded()
+            clock.now += 300_000L
+            sessionManager.onForegrounded()
+            advanceUntilIdle()
+            assertThat(sessionManager.isLocked).isTrue()
+            assertThat(vm.uiState.value.loading).isFalse()
+            biometric.nextAuthenticationResult = false
+            vm.onEvent(LoginEvent.Biometric)
+            advanceUntilIdle()
+            assertThat(sessionManager.isLocked).isTrue()
+            vm.onEvent(LoginEvent.PasswordChanged("correct"))
+            vm.onEvent(LoginEvent.Submit)
+            advanceUntilIdle()
+            assertThat(sessionManager.state.value).isEqualTo(SessionState.Unlocked("alice"))
+        }
+
+    @Test
     fun `successful submit calls login unlocks session and clears password`() =
         runTest(dispatcher) {
             login.result = LoginResult.Success("user-1")
