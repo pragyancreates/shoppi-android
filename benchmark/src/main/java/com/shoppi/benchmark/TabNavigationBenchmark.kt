@@ -276,6 +276,42 @@ class TabNavigationBenchmark {
      * the final Dashboard endpoint, then establishes and verifies the requested
      * starting endpoint before tracing exactly one direction.
      */
+    @Test fun invoiceKeyboardFrames() = listJourney("keyboard")
+    @Test fun invoiceSearchFrames() = listJourney("search")
+    @Test fun invoiceFlingFrames() = listJourney("fling")
+    @Test fun supplierReferenceFrames() = listJourney("suppliers")
+
+    private fun listJourney(stage: String) {
+        val device = BenchAppDriver.device()
+        val fixture = requestedFixture()
+        require(stage == "suppliers" || isPopulated(fixture))
+        val actions = ListActions(device)
+        var primed = false
+        benchmarkRule.measureRepeated(
+            packageName = BenchAppDriver.PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.None(),
+            iterations = iterations(),
+            setupBlock = {
+                seedOnce(device, fixture)
+                // A fresh process also resets filters, scroll and IME after each action.
+                repeat(if (primed) 1 else 3) { index ->
+                    killProcess()
+                    startActivityAndWait()
+                    ensureLoggedInOnDashboard(device, fixture)
+                    if (stage != "suppliers") {
+                        tapBottomTab(device, INVOICE_TAB_LABEL)
+                        awaitInvoiceListReady(device, fixture)
+                        awaitTextGone(device, BenchAppDriver.DASHBOARD, BenchAppDriver.WAIT_MS)
+                        if (stage == "search") actions.openKeyboard()
+                    }
+                    if (!primed && index < 2) actions.run(stage, "discard")
+                }
+                primed = true
+            },
+        ) { actions.run(stage, "sample") }
+    }
+
     private fun warmSingleDirection(direction: String, startOnInvoice: Boolean) {
         val device = BenchAppDriver.device()
         val fixture = requestedFixture()
@@ -458,7 +494,10 @@ class TabNavigationBenchmark {
     private fun awaitDashboardReady(device: UiDevice, fixture: BenchAppDriver.Fixture) {
         awaitSelectorsVisible(
             device,
-            dashboardReadySelectors(fixture) + By.res("benchmarkDashboardReady").pkg(BenchAppDriver.PACKAGE),
+            dashboardReadySelectors(fixture) + By.res(
+                if (fixture == BenchAppDriver.Fixture.ANALYTICS_OFF) "benchmarkDashboardDenied"
+                else "benchmarkDashboardReady",
+            ).pkg(BenchAppDriver.PACKAGE),
             timeoutMs = 45_000,
             description = "dashboard settled content (count+trend+greeting+label+metrics/attention/PO ready)",
         )

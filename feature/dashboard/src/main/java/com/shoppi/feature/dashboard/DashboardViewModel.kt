@@ -197,7 +197,8 @@ internal fun permissionsForRole(role: Role): DashboardPermissions = DashboardPer
     canCreateItem = RolePermissions.allows(role, Permission.CREATE_ITEM),
     canCreatePo = RolePermissions.allows(role, Permission.PURCHASE_ORDERS),
     canLogReceipt = RolePermissions.allows(role, Permission.EDIT_ITEM),
-    canViewAnalytics = RolePermissions.allows(role, Permission.VIEW_ANALYTICS),
+    canViewAnalytics = RolePermissions.allows(role, Permission.VIEW_ANALYTICS) &&
+        !(BuildConfig.DASHBOARD_PERF_PROBES && java.lang.Boolean.getBoolean("shoppi.benchmark.denyAnalytics")),
 )
 
 /**

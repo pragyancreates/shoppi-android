@@ -32,6 +32,7 @@ internal object BenchAppDriver {
     enum class Fixture(val counts: String) {
         SMOKE("8 items | 8 movements | 0 orders"),
         BASELINE("2000 items | 50000 movements | 500 orders"),
+        ANALYTICS_OFF("2000 items | 50000 movements | 500 orders"),
         ITEMS_ISOLATION("2000 items | 2000 movements | 500 orders"),
         MOVEMENTS_ISOLATION("200 items | 50000 movements | 500 orders"),
         POPULATED("2000 items | 50000 movements | 500 orders | 1000 invoices"),
