@@ -180,27 +180,12 @@ object ChangeLogPull {
             val row = rows["${g.table}\u0000${g.entityId}"]
             // Deferral: any non-terminal local op on this entity (or, for
             // nested-child tables, its parent entity) blocks application.
-            val key = SyncEntityMapping.keyForTable(g.table)
-            val parentColumn = key?.cloudParentColumn
-            val blockingId = when {
-                key == null -> null
-                parentColumn == null -> localId
-                row != null -> (row[parentColumn] as? JsonPrimitive)?.content
-                    ?.takeIf { it.isNotBlank() }
-                    ?: writer.parentIdOf(g.table, localId)
-                else -> writer.parentIdOf(g.table, localId)
+            val parent = SyncEntityMapping.keyForTable(g.table)?.cloudParentColumn?.let {
+                (row?.get(it) as? JsonPrimitive)?.content?.takeIf { id -> id.isNotBlank() }
             }
-            // Wave #5 receipt synthesis guard: a local pending/conflicting receipt
-            // op for an app-receipt voucher blocks the voucher group too.
-            val receiptBlocked = g.table == "vouchers" && (
-                outboxDao.pendingForEntity("receipt", g.entityId).isNotEmpty() ||
-                    outboxDao.conflicts().any { it.entityType == "receipt" && it.entityId == g.entityId }
-                )
-            val blocked = receiptBlocked || (key != null && blockingId != null && (
-                outboxDao.pendingForEntity(key.entityType, blockingId).isNotEmpty() ||
-                    outboxDao.conflicts().any { it.entityType == key.entityType && it.entityId == blockingId }
-                ))
-            if (blocked) {
+            val deleting = g.op.equals("DELETE", ignoreCase = true)
+            suspend fun blocked() = writer.pullBlocked(outboxDao, g.table, localId, parent, deleting)
+            if (blocked()) {
                 deferredSeqs += g.seq
                 deferred++
                 continue
@@ -208,8 +193,9 @@ object ChangeLogPull {
 
             var rowSkipped = false
             try {
-                if (g.op.equals("DELETE", ignoreCase = true)) {
-                    writer.inTransaction {
+                val accepted = writer.inTransaction {
+                    if (resolved(g) != localId || blocked()) return@inTransaction false
+                    if (deleting) {
                         // Tombstone: no row fetch; cascades are owned by the writer.
                         writer.delete(g.table, localId)
                         if (g.table == "vouchers") {
@@ -217,23 +203,18 @@ object ChangeLogPull {
                             // same id; a voucher tombstone removes the receipt too.
                             writer.delete("receipts", localId)
                         }
-                    }
-                } else if (row != null) {
-                    // Wave #5: null/dangling-category custom presets mirror the
-                    // M22 import skip rule (counted, never thrown).
-                    val presetSkip = g.table == "company_custom_presets" && run {
-                        val cid = MergeMappings.customPresetCategoryId(row)
-                        cid == null || writer.current("categories", cid) == null
-                    }
-                    if (presetSkip) {
-                        rowSkipped = true
-                    } else {
-                        val company = if (g.table == "invoices") {
-                            writer.current("companies", linkCompanyId) as? com.shoppi.database.entity.CompanyEntity
-                        } else {
-                            null
+                    } else if (row != null) {
+                        // Mirror the import skip rule for dangling presets.
+                        rowSkipped = g.table == "company_custom_presets" && run {
+                            val cid = MergeMappings.customPresetCategoryId(row)
+                            cid == null || writer.current("categories", cid) == null
                         }
-                        writer.inTransaction {
+                        if (!rowSkipped) {
+                            val company = if (g.table == "invoices") {
+                                writer.current("companies", linkCompanyId) as? com.shoppi.database.entity.CompanyEntity
+                            } else {
+                                null
+                            }
                             // F3: an unmappable row throws into the contained
                             // failure path; the cursor never advances over it.
                             val entity = MergeMappings.map(
@@ -254,17 +235,21 @@ object ChangeLogPull {
                                 )
                                 if (receipt != null) writer.upsert("receipts", receipt)
                             }
-                        }
-                        if (g.table == "companies") {
-                            // Wave #5: pull-applied company row refreshes the
-                            // link status mirror (suspended pauses next push).
-                            val status = (row["status"] as? JsonPrimitive)?.content
-                                ?.takeIf { it.isNotBlank() } ?: "active"
-                            stateDao.put(
-                                SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS, status, now),
-                            )
+                            if (g.table == "companies") {
+                                val status = (row["status"] as? JsonPrimitive)?.content
+                                    ?.takeIf { it.isNotBlank() } ?: "active"
+                                stateDao.put(
+                                    SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS, status, now),
+                                )
+                            }
                         }
                     }
+                    true
+                }
+                if (!accepted) {
+                    deferredSeqs += g.seq
+                    deferred++
+                    continue
                 }
             } catch (e: CancellationException) {
                 throw e

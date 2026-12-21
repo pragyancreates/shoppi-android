@@ -1,4 +1,5 @@
 name: JVM tests
+# Manually dispatched JVM verification.
 
 on:
   workflow_dispatch:

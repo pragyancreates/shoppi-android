@@ -24,7 +24,7 @@ class ChangeLogPullTest {
         override suspend fun deleteByKey(key: String) { map.remove(key) }
     }
 
-    private open class StubGateway : CloudGateway {
+    internal open class StubGateway : CloudGateway {
         override suspend fun signInWithPassword(e: String, p: String): GatewayAuthResult = GatewayAuthResult.InvalidCredentials
         override suspend fun signInWithGoogleIdToken(t: String): GatewayAuthResult = GatewayAuthResult.InvalidCredentials
         override suspend fun fetchProfileAndCompany(a: String): Pair<CloudProfile?, CloudCompanySnapshot?> = null to null

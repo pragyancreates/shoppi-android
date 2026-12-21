@@ -120,8 +120,14 @@ class AppDatabaseProvider(
         }
     }
 
+    // Drain sync before taking the provider lock for either restore entry point.
+    private suspend fun withRestoreLock(action: () -> Unit) =
+        com.shoppi.data.cloud.sync.StoreSync.changeLink(restore = true) {
+            mutex.withLock { action() }
+        }
+
     /** Keep graph and worker opens outside the entire in-process swap. */
-    internal suspend fun installCandidate(candidate: File, digest: String, afterClose: () -> Unit) = mutex.withLock {
+    internal suspend fun installCandidate(candidate: File, digest: String, afterClose: () -> Unit) = withRestoreLock {
         val marker = restoreMarkerFile()
         check(!marker.exists() && (sidecars + "").none { rollbackFile(it).exists() })
         closeLocked()
@@ -153,7 +159,7 @@ class AppDatabaseProvider(
         }
     }
 
-    suspend fun closeForRestore() = mutex.withLock { closeLocked() }
+    suspend fun closeForRestore() = withRestoreLock { closeLocked() }
 
     private val sidecars = listOf("-wal", "-shm", "-journal")
 }

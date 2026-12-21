@@ -53,6 +53,8 @@ interface MergeWriter {
      * the pending/conflict deferral guard; null for own-op tables or missing rows.
      */
     suspend fun parentIdOf(table: String, entityId: String): String? = null
+    /** Receipt aggregates whose allocations an invoice deletion would remove. */
+    suspend fun allocatedReceipts(invoiceId: String): List<String> = emptyList()
 }
 
 data class RepairResult(
@@ -95,47 +97,43 @@ class SnapshotMerge(
         val capturedHead = download.capturedHeadSeq ?: gateway.maxChangeSeq(linkCompanyId)
 
         val (rows, skipped) = snapshotRows(download, now, writer)
-        val upserts = mutableListOf<Pair<String, Pair<String, Any>>>()
-        var deferred = 0
-        for ((table, entityId, entity, blockingEntityId) in rows) {
-            val key = SyncEntityMapping.keyForTable(table)
-            if (key != null && blockingEntityId != null && blocked(key.entityType, blockingEntityId)) {
-                deferred++
-                continue
-            }
-            upserts += table to (entityId to entity)
-        }
+        suspend fun blocked(row: Row) =
+            writer.pullBlocked(outboxDao, row.table, row.entityId, row.incomingParent)
+        val candidates = rows.filterNot { blocked(it) }
+        var deferred = rows.size - candidates.size
 
         val snapshotIds = rows.groupBy({ it.table }, { it.entityId }).mapValues { it.value.toSet() }
-        val deletes = mutableListOf<Pair<String, String>>()
+        val absent = mutableListOf<Pair<String, String>>()
         for (table in DELETE_ORDER) {
             val keep = snapshotIds[table].orEmpty()
-            val key = SyncEntityMapping.keyForTable(table)
             for ((localId, createdAt) in writer.localRows(table)) {
                 if (localId in keep || createdAt > now) continue
-                // Nested-child tables key on the PARENT entity type + parent id,
-                // so a pending parent op blocks child absence-deletes.
-                val blockingId = when {
-                    key == null -> null
-                    key.localParentColumn != null -> writer.parentIdOf(table, localId)
-                    else -> localId
-                }
-                if (key != null && blockingId != null && blocked(key.entityType, blockingId)) {
+                if (writer.pullBlocked(outboxDao, table, localId, deleting = true)) {
                     deferred++
                     continue
                 }
-                deletes += table to localId
+                absent += table to localId
             }
         }
 
-        writer.inTransaction {
-            upserts.forEach { (table, pair) -> writer.upsert(table, pair.second) }
+        val (upserts, deletes) = writer.inTransaction {
+            // Validate before any write can change the local parent lookup.
+            val safeRows = candidates.filterNot { row ->
+                blocked(row) || (row.cloudUserId != null &&
+                    (writer.localUserIdForCloud(row.cloudUserId) ?: row.cloudUserId) != row.entityId)
+            }
+            val safeDeletes = absent.filterNot { (table, id) ->
+                writer.pullBlocked(outboxDao, table, id, deleting = true)
+            }
+            safeRows.forEach { writer.upsert(it.table, it.entity) }
             // C7: all upserts first, then deletes children-before-parents.
-            deletes.forEach { (table, id) -> writer.delete(table, id) }
+            safeDeletes.forEach { (table, id) -> writer.delete(table, id) }
+            safeRows to safeDeletes
         }
+        deferred += (candidates.size - upserts.size) + (absent.size - deletes.size)
         // Wave #5: pull-applied companies row keeps the link status mirror fresh
         // (suspended/archived pauses the next push pass).
-        if (upserts.any { it.first == "companies" }) {
+        if (upserts.any { it.table == "companies" }) {
             stateDao.put(
                 SyncStateEntity(
                     CloudSessionStore.KEY_CLOUD_COMPANY_STATUS,
@@ -174,10 +172,6 @@ class SnapshotMerge(
 
     private fun incomplete() = RepairResult(attempted = true, incomplete = true)
 
-    private suspend fun blocked(type: String, entityId: String): Boolean =
-        outboxDao.pendingForEntity(type, entityId).isNotEmpty() ||
-            outboxDao.conflicts().any { it.entityType == type && it.entityId == entityId }
-
     /** Exact-count parity with the downloader: a truncated snapshot is never merged. */
     private fun complete(d: CloudDownload): Boolean =
         d.counts.items == d.items.size &&
@@ -191,8 +185,8 @@ class SnapshotMerge(
         val table: String,
         val entityId: String,
         val entity: Any,
-        /** Outbox entity id used for the pending/conflict guard (parent id for child tables). */
-        val blockingEntityId: String?,
+        val incomingParent: String? = null,
+        val cloudUserId: String? = null,
     )
 
     /**
@@ -221,13 +215,10 @@ class SnapshotMerge(
                 table, row, d.company.id, current, now, companyEntity, categoryExists,
             ) ?: throw MergeMappingException(table, cloudId, "unmappable snapshot row")
             val parentColumn = SyncEntityMapping.keyForTable(table)?.cloudParentColumn
-            val blockingId = if (parentColumn == null) {
-                localId
-            } else {
-                (row[parentColumn] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
-                    ?: writer.parentIdOf(table, localId)
+            val parent = parentColumn?.let { column ->
+                (row[column] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
             }
-            out += Row(table, localId, entity, blockingId)
+            out += Row(table, localId, entity, parent, cloudId.takeIf { table == "user_profiles" })
         }
         add("companies", d.company, CloudCompanyDto.serializer(), d.company.id)
         d.profiles.forEach { add("user_profiles", it, CloudProfileDto.serializer(), it.id) }
@@ -258,7 +249,7 @@ class SnapshotMerge(
                 throw MergeMappingException("receipts", v.id, "missing customer party")
             }
             val receipt = CloudImportMapper.mapReceipt(v, d.company.id, party.name, party.phone, now)
-            out += Row("receipts", receipt.id, receipt, receipt.id)
+            out += Row("receipts", receipt.id, receipt)
         }
         d.allocations.forEach { add("receipt_allocations", it, CloudReceiptAllocationDto.serializer(), it.id) }
         d.purchaseOrders.forEach { add("purchase_orders", it, CloudPurchaseOrderDto.serializer(), it.id) }

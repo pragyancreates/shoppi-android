@@ -12,9 +12,9 @@ See [06 · serialization](../../../.scratch/master-plan/issues/06-serialize-conc
 
 ## SY02 · Protect local commits during pull · 1
 
-- [ ] Inspect SnapshotMerge, ChangeLogPull and parent/child merge writers.
-- [ ] Recheck dirty keys and parent dependencies inside the write transaction, including absence deletes. Defer changed entities without losing replay position.
-- [ ] Verify barrier tests that commit an edit between planning and application for delta and snapshot. Check live values, pending operations and cursor.
+- [x] Inspect SnapshotMerge, ChangeLogPull and parent/child merge writers.
+- [x] Recheck dirty keys and parent dependencies inside the write transaction, including absence deletes. Defer changed entities without losing replay position.
+- [x] Verify barrier tests that commit an edit between planning and application for delta and snapshot. Check live values, pending operations and cursor. [Hosted JVM evidence and limits](../../verification/audit-sync.md#07--sy02--2026-12-21).
 
 ## SY03 · Preserve import and delta provenance · 3, 6
 
