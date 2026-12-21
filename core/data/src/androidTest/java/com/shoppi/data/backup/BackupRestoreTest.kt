@@ -125,6 +125,31 @@ class BackupRestoreTest {
     }
 
     @Test
+    fun changedCandidateIsRejectedBeforeOpeningLiveOrConsumingRollback() = runBlocking {
+        seedBasic()
+        val zip = tempZip("preopen_")
+        repository.exportBackup(Role.ADMIN, PASSPHRASE, zip)
+        tamperLive()
+        val verified = repository.inspectBackup(zip, PASSPHRASE)
+        repository.installVerifiedBackup(verified, PASSPHRASE, Role.ADMIN)
+        val live = provider.databaseFile()
+        val closed = sha256Hex(live)
+        assertThat(provider.restoreMarkerFile().readText()).isEqualTo(closed)
+        val rollback = sha256Hex(provider.rollbackFile())
+        live.appendBytes(byteArrayOf(1))
+        val altered = sha256Hex(live)
+        assertThat(altered).isNotEqualTo(closed)
+        assertThat(File(live.path + "-wal").exists()).isFalse()
+        repeat(2) {
+            val failure = runCatching { provider.database() }.exceptionOrNull()
+            assertThat(failure).hasMessageThat().contains("before open")
+            assertThat(sha256Hex(live)).isEqualTo(altered)
+            assertThat(sha256Hex(provider.rollbackFile())).isEqualTo(rollback)
+            assertThat(provider.restoreMarkerFile().readText()).isEqualTo(closed)
+        }
+    }
+
+    @Test
     fun roundTripRestoresExportedData() = runBlocking {
         // Single real Argon2 hash for this test only (64 MiB native per hash;
         // hashing in @Before for every test pressures the full-suite process).
