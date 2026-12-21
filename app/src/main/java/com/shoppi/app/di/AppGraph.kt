@@ -17,6 +17,7 @@ import com.shoppi.data.account.AccountRepository
 import com.shoppi.data.auth.Argon2PasswordHasher
 import com.shoppi.data.auth.AuthRepository
 import com.shoppi.data.auth.BiometricAuthenticator
+import com.shoppi.data.auth.DeviceIdentity
 import com.shoppi.data.auth.PasswordHasher
 import com.shoppi.data.auth.SessionManager
 import com.shoppi.data.backup.BackupRepository
@@ -804,6 +805,8 @@ class AppGraph(
 
     suspend fun lastUserId(): String? = appSettingDao.getByKey(KEY_LAST_USER_ID)?.value
 
+    suspend fun quickUnlockId(): String? = DeviceIdentity.quickUnlockId(lastUserId(), ::activeRole)
+
     suspend fun rememberUserId(userId: String) {
         appSettingDao.put(
             AppSettingEntity(
@@ -1036,7 +1039,7 @@ class AppGraph(
     suspend fun resolveCatalogActor(): Pair<String, Role>? = resolveSessionActor()
 
     suspend fun activeRole(id: String): Role? =
-        localUserDao.getById(id)?.takeIf { it.isActive }?.let { Role.fromStorage(it.role) }
+        DeviceIdentity.activeRole(localUserDao.getById(id))
 
     suspend fun resolveSessionActor(): Pair<String, Role>? {
         val actor = sessionManager.state.value as? SessionState.Unlocked ?: return null
@@ -1191,7 +1194,7 @@ class AppGraph(
 
     private companion object {
         const val APP_GRAPH_TAG = "ShoppiAppGraph"
-        const val KEY_LAST_USER_ID = "last_user_id"
+        const val KEY_LAST_USER_ID = DeviceIdentity.LAST_USER
         const val RESTART_DELAY_MS = 300L
         const val KEY_SHELL_SIDEBAR_COLLAPSED = "shell_sidebar_collapsed"
 

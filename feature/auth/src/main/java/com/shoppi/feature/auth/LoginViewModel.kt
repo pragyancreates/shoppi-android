@@ -42,9 +42,8 @@ import kotlinx.coroutines.launch
  *   revalidates against the clock before clearing the lock from state, so
  *   it also still clears on the next field/submit event once expired.
  * - Biometric availability is recomputed on init and on every event.
- *   A successful biometric prompt resolves only the persisted last user
- *   from [storedUserIdProvider] and unlocks it; if that user is absent
- *   (for example after sign-out forgets it) the prompt is a no-op. The
+ *   The same eligible user must resolve from [storedUserIdProvider]
+ *   before and after a successful prompt. Without one, skip the prompt. The
  *   persisted provider is the single source of truth, so a user forgotten
  *   on sign-out cannot be re-unlocked by biometrics. Duplicate Biometric
  *   events while one authenticate call is in flight are ignored.
@@ -220,15 +219,13 @@ class LoginViewModel internal constructor(
         val completeUnlock = sessionManager.beginUnlock()
         viewModelScope.launch {
             try {
+                val requestedUser = storedUserIdOrNull() ?: return@launch
                 val authenticated = authenticator.authenticate()
                 _uiState.update {
                     it.copy(biometricAvailable = isBiometricAvailable())
                 }
-                if (authenticated) {
-                    val userId = storedUserIdOrNull()
-                    if (userId != null) {
-                        completeUnlock(userId)
-                    }
+                if (authenticated && storedUserIdOrNull() == requestedUser) {
+                    completeUnlock(requestedUser)
                 }
             } finally {
                 biometricInFlight = false
