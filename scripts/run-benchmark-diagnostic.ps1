@@ -15,6 +15,7 @@ param(
     [string]$TargetApk = (Join-Path (Split-Path $PSScriptRoot -Parent) 'app\build\outputs\apk\benchmark\app-benchmark.apk')
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'process-exit-code.ps1')
 if ($Mode -ceq 'diagnostic' -and $Method -notin @('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors')) {
     throw 'Diagnostic mode accepts only the four selector diagnostics.'
 }
@@ -31,10 +32,8 @@ $null = New-Item -ItemType Directory -Force $stateDir
     $mutex = [Threading.Mutex]::new($false, 'Local\ShoppiDeviceTests')
 $locked = $false; $pendingFile = $null; $pendingWritten = $false
 function Invoke-Captured([string[]]$ArgsList, [int]$Seconds = 20) {
-    $p = Start-Process -FilePath $script:adb -ArgumentList $ArgsList -PassThru -NoNewWindow -RedirectStandardOutput $script:out -RedirectStandardError $script:err
-    if (-not $p.WaitForExit($Seconds * 1000)) { throw "Timed out after ${Seconds}s; PID $($p.Id) left alone. Inspect $script:out and $script:err; do not retry." }
-    $p.Refresh()
-    if ($null -ne $p.ExitCode -and $p.ExitCode -ne 0) { throw "adb failed ($($p.ExitCode)); see $script:out and $script:err." }
+    $exitCode=Invoke-BoundedProcess $script:adb $ArgsList $Seconds $script:out $script:err 'adb'
+    if ($exitCode -ne 0) { throw "adb failed ($exitCode); see $script:out and $script:err." }
     Get-Content -LiteralPath $script:out -Raw
 }
 try {
@@ -79,26 +78,26 @@ try {
     $argsList = $deviceArgs + @('shell','am','instrument','-w','-r','-e','class',$class,'-e','benchmarkAnchor',$Anchor)
     if ($Mode -ceq 'navigationFrames') { $argsList += @('-e','benchmarkFixture','BASELINE','-e','benchmarkIterations','5') }
     $argsList += @('com.shoppi.benchmark/androidx.test.runner.AndroidJUnitRunner')
-    $p = Start-Process -FilePath $script:adb -ArgumentList $argsList -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
-    $pending.Pending.Pid = $p.Id; $pending.Pending.StartedTicks = [string]$p.StartTime.ToUniversalTime().Ticks
-    [IO.File]::WriteAllText($pendingFile,($pending | ConvertTo-Json -Depth 4))
-    try {
-        if (-not $p.WaitForExit($TimeoutSeconds * 1000)) { throw "Instrumentation timed out after ${TimeoutSeconds}s; adb PID $($p.Id) left alone. Inspect $out and $err; do not retry." }
-        $p.Refresh()
-        if ($null -ne $p.ExitCode -and $p.ExitCode -ne 0) { throw "Instrumentation failed ($($p.ExitCode)); see $out and $err." }
-        $text = (Get-Content -Raw -LiteralPath $out) + "`n" + (Get-Content -Raw -LiteralPath $err)
-        $codes = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_CODE:\s*(-?\d+)\s*$'))
-        $class = if ($Mode -ceq 'navigationFrames') { "com.shoppi.benchmark.TabNavigationBenchmark" } else { "com.shoppi.benchmark.WorkloadSelectorDiagnostics" }
-        $identity = [regex]::Escape($class) + '(?:\r?\n)INSTRUMENTATION_STATUS: current=1(?:\r?\n)INSTRUMENTATION_STATUS: id=AndroidJUnitRunner(?:\r?\n)INSTRUMENTATION_STATUS: numtests=1(?:\r?\n)INSTRUMENTATION_STATUS: stream=[^\r\n]*(?:\r?\n)INSTRUMENTATION_STATUS: test=' + [regex]::Escape($Method)
-        $expected = '(?m)^INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 1(?:\r?\n)INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 0(?:\r?\n)INSTRUMENTATION_RESULT: stream=[^\r\n]*(?:\r?\n){0,2}Time:\s*[0-9.]+(?:\r?\n){0,2}OK \(1 test\)(?:\r?\n){0,2}INSTRUMENTATION_CODE: -1\s*$'
-        $summaries = @([regex]::Matches($text,'(?m)^OK \(1 test\)\s*$'))
-        $statuses = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_STATUS_CODE:'))
-        if ($codes.Count -ne 1 -or $codes[0].Groups[1].Value -cne '-1' -or $summaries.Count -ne 1 -or $statuses.Count -ne 2 -or
-            $text -notmatch $expected -or
-            $text -match '(?im)FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE:\s*(?![01]\s*$)-?\d+') {
-            throw "No unambiguous successful one-test result (one pass, no skips/failures); see $out and $err."
-        }
-    } finally { $p.Dispose() }
+    $onStarted = {
+        param($processId,$startedTicks)
+        $pending.Pending.Pid=$processId
+        $pending.Pending.StartedTicks=$startedTicks
+        [IO.File]::WriteAllText($pendingFile,($pending | ConvertTo-Json -Depth 4))
+    }
+    $exitCode=Invoke-BoundedProcess $script:adb $argsList $TimeoutSeconds $out $err 'Instrumentation adb' $onStarted
+    if ($exitCode -ne 0) { throw "Instrumentation failed ($exitCode); see $out and $err." }
+    $text = (Get-Content -Raw -LiteralPath $out) + "`n" + (Get-Content -Raw -LiteralPath $err)
+    $codes = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_CODE:\s*(-?\d+)\s*$'))
+    $class = if ($Mode -ceq 'navigationFrames') { "com.shoppi.benchmark.TabNavigationBenchmark" } else { "com.shoppi.benchmark.WorkloadSelectorDiagnostics" }
+    $identity = [regex]::Escape($class) + '(?:\r?\n)INSTRUMENTATION_STATUS: current=1(?:\r?\n)INSTRUMENTATION_STATUS: id=AndroidJUnitRunner(?:\r?\n)INSTRUMENTATION_STATUS: numtests=1(?:\r?\n)INSTRUMENTATION_STATUS: stream=[^\r\n]*(?:\r?\n)INSTRUMENTATION_STATUS: test=' + [regex]::Escape($Method)
+    $expected = '(?m)^INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 1(?:\r?\n)INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 0(?:\r?\n)INSTRUMENTATION_RESULT: stream=[^\r\n]*(?:\r?\n){0,2}Time:\s*[0-9.]+(?:\r?\n){0,2}OK \(1 test\)(?:\r?\n){0,2}INSTRUMENTATION_CODE: -1\s*$'
+    $summaries = @([regex]::Matches($text,'(?m)^OK \(1 test\)\s*$'))
+    $statuses = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_STATUS_CODE:'))
+    if ($codes.Count -ne 1 -or $codes[0].Groups[1].Value -cne '-1' -or $summaries.Count -ne 1 -or $statuses.Count -ne 2 -or
+        $text -notmatch $expected -or
+        $text -match '(?im)FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE:\s*(?![01]\s*$)-?\d+') {
+        throw "No unambiguous successful one-test result (one pass, no skips/failures); see $out and $err."
+    }
     Remove-Item -LiteralPath $pendingFile -Force
     $pendingWritten = $false
     if ($Mode -ceq 'navigationFrames') {

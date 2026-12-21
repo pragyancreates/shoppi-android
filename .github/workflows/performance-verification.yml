@@ -59,6 +59,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/tests/benchmark-pair-offline.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/tests/process-exit-code-tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pwsh -NoProfile -File ./scripts/tests/process-exit-code-tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   benchmark-apks:
     if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'

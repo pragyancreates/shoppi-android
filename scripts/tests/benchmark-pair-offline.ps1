@@ -12,17 +12,18 @@ function New-Fixture([string]$Name,[string]$Scenario) {
     [IO.File]::WriteAllText($test,'runner-apk-content'); [IO.File]::WriteAllText($target,'target-apk-content')
     $state = Join-Path $root 'device state'; $null = New-Item -ItemType Directory -Force $state
     $scenarioFile = Join-Path $root 'scenario.txt'; Set-Content -LiteralPath $scenarioFile -Value $Scenario
+    $calls=Join-Path $root 'adb calls.log'
     $shim = Join-Path $bin 'adb.cmd'
     "@echo off`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$fake`" %*`r`nexit /b %errorlevel%" |
         Set-Content -LiteralPath $shim -Encoding ASCII
-    return @{ Root=$root; Bin=$bin; State=$state; Scenario=$scenarioFile; Target=$target; Runner=$test;
+    return @{ Root=$root; Bin=$bin; State=$state; Scenario=$scenarioFile; Calls=$calls; Target=$target; Runner=$test;
         TargetHash=(Get-FileHash $target -Algorithm SHA256).Hash.ToLowerInvariant();
         RunnerHash=(Get-FileHash $test -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
 function Invoke-Installer($Fixture,[string]$PriorTarget='',[string]$PriorRunner='') {
-    $oldPath=$env:PATH; $oldState=$env:FAKE_BENCHMARK_STATE; $oldScenario=$env:FAKE_BENCHMARK_SCENARIO
+    $oldPath=$env:PATH; $oldState=$env:FAKE_BENCHMARK_STATE; $oldScenario=$env:FAKE_BENCHMARK_SCENARIO; $oldCalls=$env:FAKE_BENCHMARK_CALLS
     try {
-        $env:PATH="$($Fixture.Bin);$oldPath"; $env:FAKE_BENCHMARK_STATE=$Fixture.State; $env:FAKE_BENCHMARK_SCENARIO=$Fixture.Scenario
+        $env:PATH="$($Fixture.Bin);$oldPath"; $env:FAKE_BENCHMARK_STATE=$Fixture.State; $env:FAKE_BENCHMARK_SCENARIO=$Fixture.Scenario; $env:FAKE_BENCHMARK_CALLS=$Fixture.Calls
         $priorArgs=@()
         if ($PriorTarget -or $PriorRunner) { $priorArgs=@('-PriorTargetSha256',$PriorTarget,'-PriorRunnerSha256',$PriorRunner) }
         $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runner `
@@ -30,7 +31,7 @@ function Invoke-Installer($Fixture,[string]$PriorTarget='',[string]$PriorRunner=
             -TargetSha256 $Fixture.TargetHash -RunnerSha256 $Fixture.RunnerHash `
             @priorArgs -Serial fake-device -CommandTimeoutSeconds 3 2>&1
         return @{ Code=$LASTEXITCODE; Output=($output -join "`n") }
-    } finally { $env:PATH=$oldPath; $env:FAKE_BENCHMARK_STATE=$oldState; $env:FAKE_BENCHMARK_SCENARIO=$oldScenario }
+    } finally { $env:PATH=$oldPath; $env:FAKE_BENCHMARK_STATE=$oldState; $env:FAKE_BENCHMARK_SCENARIO=$oldScenario; $env:FAKE_BENCHMARK_CALLS=$oldCalls }
 }
 function Case([string]$Name,[scriptblock]$Body) {
     try { & $Body; $script:passed++; Write-Host "PASS $Name" }
@@ -80,6 +81,33 @@ Case 'reject wrong supplied prior pins before installation' {
     $r=Invoke-Installer $fixture ('0' * 64) ('1' * 64)
     Assert-True ($r.Code -ne 0 -and $r.Output -match 'does not match its supplied prior pin') "wrong prior pins accepted: $($r.Output)"
     Assert-True ((Get-Content -Raw (Join-Path $fixture.State 'target.apk')) -ceq 'old target apk') 'target was changed after prior-pin refusal'
+}
+$fixture=New-Fixture 'signature-mismatch-no-uninstall' 'signature-mismatch'
+[IO.File]::WriteAllText((Join-Path $fixture.State 'target.apk'),'old target apk')
+[IO.File]::WriteAllText((Join-Path $fixture.State 'runner.apk'),'old runner apk')
+$oldTargetHash=(Get-FileHash (Join-Path $fixture.State 'target.apk') -Algorithm SHA256).Hash.ToLowerInvariant()
+$oldRunnerHash=(Get-FileHash (Join-Path $fixture.State 'runner.apk') -Algorithm SHA256).Hash.ToLowerInvariant()
+Case 'signing mismatch fails closed and never triggers uninstall' {
+    $r=Invoke-Installer $fixture $oldTargetHash $oldRunnerHash
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'adb failed') "signing mismatch did not fail closed: $($r.Output)"
+    Assert-True ((Get-Content -Raw (Join-Path $fixture.State 'target.apk')) -ceq 'old target apk') 'target changed after signing mismatch'
+    Assert-True ((Get-Content -Raw -LiteralPath $fixture.Calls) -notmatch 'pm uninstall') 'installer invoked package uninstall without explicit consent'
+}
+$fixture=New-Fixture 'package-list-error' 'path-error-list-fail'
+[IO.File]::WriteAllText((Join-Path $fixture.State 'target.apk'),'old target apk')
+[IO.File]::WriteAllText((Join-Path $fixture.State 'runner.apk'),'old runner apk')
+Case 'fail closed when pm list packages cannot verify a pm path error' {
+    $r=Invoke-Installer $fixture
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'pm list packages failed') "package-list error accepted: $($r.Output)"
+    Assert-True ((Get-Content -Raw (Join-Path $fixture.State 'target.apk')) -ceq 'old target apk') 'target changed after package-list error'
+}
+$fixture=New-Fixture 'path-error-installed' 'path-error-installed'
+[IO.File]::WriteAllText((Join-Path $fixture.State 'target.apk'),'old target apk')
+[IO.File]::WriteAllText((Join-Path $fixture.State 'runner.apk'),'old runner apk')
+Case 'do not interpret pm path failure as absence when package listing says installed' {
+    $r=Invoke-Installer $fixture
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'pm path failed for installed package') "pm path failure was treated as absence: $($r.Output)"
+    Assert-True ((Get-Content -Raw (Join-Path $fixture.State 'target.apk')) -ceq 'old target apk') 'target changed after pm path error'
 }
 
 $diagnostic = Get-Content -Raw (Join-Path $repo 'scripts\run-benchmark-diagnostic.ps1')

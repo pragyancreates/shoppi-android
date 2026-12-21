@@ -16,21 +16,17 @@ param(
     [ValidateRange(1,120)][int]$CommandTimeoutSeconds = 20
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'process-exit-code.ps1')
 $script:out = Join-Path $env:TEMP ("shoppi-pair-" + [guid]::NewGuid().ToString('N') + '.out')
 $script:err = "$script:out.err"
+function Invoke-AdbResult([string[]]$Arguments) {
+    $exitCode=Invoke-BoundedProcess $script:adb $Arguments $CommandTimeoutSeconds $script:out $script:err 'adb'
+    return @{ ExitCode=$exitCode; Output=(Get-Content -Raw -LiteralPath $script:out); Error=(Get-Content -Raw -LiteralPath $script:err) }
+}
 function Invoke-Adb([string[]]$Arguments) {
-    # Start-Process joins ArgumentList on Windows. Quote/escape each token before
-    # that join so APK/temp paths containing spaces remain one adb argument.
-    $quoted = foreach ($argument in $Arguments) { '"' + ([string]$argument).Replace('"','\"') + '"' }
-    $p = Start-Process -FilePath $script:adb -ArgumentList ($quoted -join ' ') -NoNewWindow -PassThru -RedirectStandardOutput $script:out -RedirectStandardError $script:err
-    try {
-        if (-not $p.WaitForExit($CommandTimeoutSeconds * 1000)) {
-            throw "adb timed out after ${CommandTimeoutSeconds}s; process $($p.Id) left alone. Inspect $script:out and $script:err; do not retry."
-        }
-        $p.Refresh()
-        if ($p.ExitCode -ne 0) { throw "adb failed ($($p.ExitCode)); inspect $script:out and $script:err." }
-        return Get-Content -Raw -LiteralPath $script:out
-    } finally { $p.Dispose() }
+    $result = Invoke-AdbResult $Arguments
+    if ($result.ExitCode -ne 0) { throw "adb failed ($($result.ExitCode)); inspect $script:out and $script:err." }
+    return $result.Output
 }
 function Assert-Idle {
     $dump = Invoke-Adb ($script:device + @('shell','dumpsys','activity','processes'))
@@ -39,8 +35,22 @@ function Assert-Idle {
     }
 }
 function Get-InstalledHash([string]$Package,[string]$Role) {
-    $pathLines = @((Invoke-Adb ($script:device + @('shell','pm','path','--user','0',$Package)) -split '\r?\n' | Where-Object { $_ -match '^package:' }))
-    if ($pathLines.Count -eq 0) { return $null }
+    $pathResult = Invoke-AdbResult ($script:device + @('shell','pm','path','--user','0',$Package))
+    if ($pathResult.ExitCode -ne 0) {
+        $listed = Invoke-AdbResult ($script:device + @('shell','pm','list','packages','--user','0',$Package))
+        if ($listed.ExitCode -ne 0) { throw "adb pm list packages failed while confirming whether $Package is absent." }
+        $exact = @($listed.Output -split '\r?\n' | Where-Object { $_ -ceq "package:$Package" })
+        if ($exact.Count -gt 0) { throw "adb pm path failed for installed package $Package; refusing to treat it as absent." }
+        return $null
+    }
+    $pathLines = @($pathResult.Output -split '\r?\n' | Where-Object { $_ -match '^package:' })
+    if ($pathLines.Count -eq 0) {
+        $listed = Invoke-AdbResult ($script:device + @('shell','pm','list','packages','--user','0',$Package))
+        if ($listed.ExitCode -ne 0) { throw "adb pm list packages failed while confirming whether $Package is absent." }
+        $exact = @($listed.Output -split '\r?\n' | Where-Object { $_ -ceq "package:$Package" })
+        if ($exact.Count -gt 0) { throw "adb pm path returned no APK for installed package $Package." }
+        return $null
+    }
     if ($pathLines.Count -ne 1 -or $pathLines[0] -notmatch '^package:(/.+/base\.apk)\s*$') { throw "Expected exactly one installed base APK for $Package; splits or missing package refused." }
     $remotePath = $Matches[1]
     $pulled = Join-Path $env:TEMP ("shoppi-installed-" + [guid]::NewGuid().ToString('N') + '.apk')

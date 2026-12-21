@@ -5,7 +5,7 @@ foreach ($required in @(
     'Local\ShoppiDeviceTests',
     'dumpsys','activity','processes',
     'Active instrumentation:',
-    'WaitForExit($TimeoutSeconds * 1000)',
+    'Invoke-BoundedProcess', 'TimeoutSeconds', 'process-exit-code.ps1',
     'StartedTicks',
     'Get-FileHash',
     'com.shoppi.benchmark.WorkloadSelectorDiagnostics#$Method',
