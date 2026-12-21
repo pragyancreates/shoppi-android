@@ -45,6 +45,9 @@ internal enum class BenchmarkFixture(
 ) {
     SMOKE(8, 8, 0, 0, 0),
     BASELINE(2_000, 50_000, 4_000, 500, 0),
+    // One opening movement per item consumes this fixture's movement budget.
+    ITEMS_ISOLATION(2_000, 2_000, 0, 500, 0),
+    MOVEMENTS_ISOLATION(200, 50_000, 4_000, 500, 0),
     POPULATED(2_000, 50_000, 4_000, 500, 1_000);
 
     suspend fun prepare(graph: AppGraph, anchor: LocalDate): String {

@@ -2,13 +2,15 @@ name: Performance verification
 
 on:
   push:
-    branches: [codex/expressive-integration, ticket/01-benchmark-harness]
+    branches: [codex/expressive-integration, ticket/01-benchmark-harness, ticket/02-navigation, ticket/02-successor]
     paths:
       - .github/workflows/performance-verification.yml
       - scripts/performance/**
       - scripts/run-benchmark-diagnostic.ps1
       - scripts/install-benchmark-pair.ps1
       - scripts/tests/**
+      - docs/verification/ticket-02-navigation-baseline.md
+      - docs/verification/navigation-0332207/**
       - app/**
       - benchmark/**
       - core/**
@@ -29,7 +31,7 @@ concurrency:
 
 jobs:
   analyzer:
-    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation' || github.ref == 'refs/heads/ticket/02-successor'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -40,9 +42,27 @@ jobs:
       - name: Run frame timing analyzer tests
         working-directory: scripts/performance
         run: python3 -m unittest -v test_analyze_frame_timing.py
+      - name: Verify five Samsung CPU samples per cell and fixed-settle J4 series
+        working-directory: docs/verification/navigation-0332207
+        run: |
+          set -euo pipefail
+          analyze() {
+            local cell="$1" method="$2" fixture="$3"
+            shift 3
+            python3 ../../../scripts/performance/analyze_frame_timing.py "$cell.json" \
+              --diagnostic --benchmark "$method" --direction "$cell" \
+              --condition "SM-J810G/API29/0332207/None/$fixture" "$@" > "$RUNNER_TEMP/$cell.json"
+            jq -e '.iterations | length == 5' "$RUNNER_TEMP/$cell.json"
+            cat "$RUNNER_TEMP/$cell.json"
+          }
+          analyze J1 coldDashboardReadyFrames BASELINE
+          analyze J2 warmInvoiceToDashboardFrames BASELINE
+          analyze J2-movements warmInvoiceToDashboardFrames MOVEMENTS_ISOLATION
+          analyze J3 warmDashboardToInvoiceFrames POPULATED
+          analyze J4 dashboardInvoicePingPongFrames BASELINE --heap-log J4-final.log
 
   powershell-guards:
-    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation' || github.ref == 'refs/heads/ticket/02-successor'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -70,7 +90,7 @@ jobs:
         run: pwsh -NoProfile -File ./scripts/tests/run-benchmark-diagnostic-integration.ps1
 
   benchmark-apks:
-    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness' || github.ref == 'refs/heads/ticket/02-navigation' || github.ref == 'refs/heads/ticket/02-successor'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
