@@ -533,6 +533,9 @@ class BackupRepository(
     private fun exportSnapshotOnce(key: ByteArray, passphrase: String, snapshotFile: File): Int {
         System.loadLibrary("sqlcipher")
         val liveFile = databaseProvider.databaseFile()
+        // ATTACH inherits the main connection's no-create flag. Create only
+        // the disposable export target, never a missing live database.
+        check(snapshotFile.createNewFile())
         val flags = SQLiteDatabase.OPEN_READWRITE
         val raw = SQLiteDatabase.openDatabase(
             liveFile.absolutePath, key, null, flags, null,
