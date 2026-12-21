@@ -46,11 +46,8 @@ internal class ListActions(private val device: UiDevice) {
         when (stage) {
             "keyboard" -> openKeyboard()
             "search" -> {
-                val keys = intArrayOf(KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_0,
-                    KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_4)
-                keys.forEach { check(device.pressKeyCode(it)) }
-                recordLatency("$phase-last-key-to-row") {
-                    check(device.pressKeyCode(KeyEvent.KEYCODE_2))
+                recordLatency("$phase-burst-to-row") {
+                    device.executeShellCommand("input text v-0042")
                     device.requireText("BINV-0042", 30_000)
                     check(device.requireVisible(field).text.equals("v-0042", ignoreCase = true))
                     check(device.findObjects(row).single().text == "BINV-0042")
