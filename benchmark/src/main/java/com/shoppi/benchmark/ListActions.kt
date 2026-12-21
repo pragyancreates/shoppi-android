@@ -85,7 +85,9 @@ internal class ListActions(private val device: UiDevice) {
         device.requireText("Print / Share")
         device.requireText(number)
         android.util.Log.i("ShoppiProbe", "detail-return")
-        check(device.pressBack())
+        // Samsung can report false even when the app processes Back. Never inject
+        // a second Back: require the actual detail exit and restored list below.
+        device.pressBack()
         check(device.wait(Until.gone(BenchAppDriver.text("Print / Share")), WAIT_MS))
         device.requireVisible(field)
         stableBounds(settled)
