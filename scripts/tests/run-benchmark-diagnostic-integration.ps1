@@ -73,6 +73,12 @@ Case 'J4 accepts explicit isolation fixture and ten-cycle method' {
         $argsLog -match 'benchmarkFixture ITEMS_ISOLATION' -and $argsLog -match 'benchmarkIterations 5') 'J4 fixture/sample arguments missing'
 }
 
+$fixture = New-Fixture 'metric-skip' @{ Status='idle'; Variant='metric-skip' }
+Case 'a skip inside AndroidX progress remains a rejection' {
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'coldDashboardReadyFrames'
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'No unambiguous') 'skip was masked by metric progress'
+}
+
 $fixture = New-Fixture 'reject-selector-in-frame-mode' @{ Status='idle' }
 Case 'navigation mode rejects non-navigation methods' {
     $r=Invoke-Guard $fixture 5 'navigationFrames' 'catalogPagingSelector'
