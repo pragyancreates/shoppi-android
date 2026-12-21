@@ -132,6 +132,25 @@ class InvoiceListViewModelTest {
     )
 
     @Test
+    fun typingEchoesImmediatelyAndOnlySettledTextStartsPaging() {
+        val fake = FakeInvoices()
+        val vm = fake.newViewModel()
+        val clock = dispatcher.scheduler
+        clock.runCurrent()
+        vm.onQueryChange("4")
+        assertThat(vm.uiState.value.query).isEqualTo("4")
+        clock.advanceTimeBy(150)
+        vm.onQueryChange("42")
+        assertThat(vm.uiState.value.query).isEqualTo("42")
+        clock.advanceTimeBy(299)
+        clock.runCurrent()
+        assertThat(fake.queries.map { it.query }).containsExactly("")
+        clock.advanceTimeBy(1)
+        clock.runCurrent()
+        assertThat(fake.queries.map { it.query }).containsExactly("", "42").inOrder()
+    }
+
+    @Test
     fun detailReturnRestoresLoadedRangeOnceAndSearchStartsSmall() {
         val fake = FakeInvoices()
         val vm = fake.newViewModel()
