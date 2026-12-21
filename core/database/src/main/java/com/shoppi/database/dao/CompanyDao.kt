@@ -8,6 +8,16 @@ import androidx.room.Update
 import com.shoppi.database.entity.CompanyEntity
 import kotlinx.coroutines.flow.Flow
 
+/** Minimal live identity projection for [CompanyDao.observeShellAccount]. */
+data class ShellAccount(
+    val userId: String,
+    val companyId: String,
+    val role: String,
+    val displayName: String,
+)
+
+private const val FIRST_LIVE = " FROM companies WHERE deleted_at IS NULL ORDER BY created_at ASC LIMIT 1"
+
 /**
  * Company reads exclude tombstones: every query below filters
  * `deleted_at IS NULL`, so a soft-deleted company is absent from
@@ -29,15 +39,19 @@ interface CompanyDao {
      * v1 is one company per device; onboarding completion is read from
      * this row so a soft-deleted company never counts as completed.
      */
+    @Query("SELECT *" + FIRST_LIVE)
+    suspend fun getFirstLiveCompany(): CompanyEntity?
+
+    // Follow the same single-company selection as getFirstLiveCompany.
+    // A moved account must never inherit the previous company's tab state.
     @Query(
         """
-        SELECT * FROM companies
-        WHERE deleted_at IS NULL
-        ORDER BY created_at ASC
-        LIMIT 1
-        """,
+        SELECT id AS userId, company_id AS companyId, role, display_name AS displayName
+        FROM local_users
+        WHERE id = :userId AND is_active = 1 AND deleted_at IS NULL
+          AND company_id = (SELECT id""" + FIRST_LIVE + ")",
     )
-    suspend fun getFirstLiveCompany(): CompanyEntity?
+    fun observeShellAccount(userId: String): Flow<ShellAccount?>
 
     @Query("SELECT * FROM companies WHERE id = :id AND deleted_at IS NULL")
     fun observeById(id: String): Flow<CompanyEntity?>
