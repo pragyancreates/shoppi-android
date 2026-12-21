@@ -4,6 +4,7 @@
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 
 
@@ -14,6 +15,39 @@ def percentile(values, percent):
 
 
 METRICS = ("frameDurationCpuMs", "frameOverrunMs")
+HEAP_LINE = re.compile(
+    r"checkpoint=J4-heap cycle=(\d+) settleMs=(\d+) pssKiB=(\d+) javaHeapKiB=(\d+)"
+)
+
+
+def analyze_heap_cycles(text):
+    """Validate the J4 fixed-settle cycle series and report its 1→10 delta."""
+    rows = [tuple(map(int, match.groups())) for match in HEAP_LINE.finditer(text)]
+    if len(rows) != 10 or [row[0] for row in rows] != list(range(1, 11)):
+        raise ValueError("heap evidence requires exactly cycles 1 through 10, in order")
+    settle_values = {row[1] for row in rows}
+    if len(settle_values) != 1:
+        raise ValueError("heap evidence must use one identical settle interval")
+    return {
+        "cycle_count": 10,
+        "settle_ms": rows[0][1],
+        "pss_delta_cycle_1_to_10_kib": rows[-1][2] - rows[0][2],
+        "java_heap_delta_cycle_1_to_10_kib": rows[-1][3] - rows[0][3],
+        "samples": [
+            {"cycle": row[0], "pss_kib": row[2], "java_heap_kib": row[3]}
+            for row in rows
+        ],
+        "metric_scope": "dumpsys meminfo; separate from AndroidX frame metrics",
+    }
+
+
+def analyze_heap_runs(text, count):
+    lines = HEAP_LINE.findall(text)
+    if len(lines) != count * 10 or any(row[1] != "5000" for row in lines):
+        raise ValueError("expected ten 5000 ms heap samples per frame iteration")
+    matches = [match.group() for match in HEAP_LINE.finditer(text)]
+    return [analyze_heap_cycles("\n".join(matches[i:i + 10]))
+            for i in range(0, len(matches), 10)]
 
 
 def load_metric(path, benchmark_name, diagnostic=False):
@@ -67,6 +101,7 @@ def main():
     parser.add_argument("--direction", required=True, help="journey direction, e.g. dashboard-to-invoice")
     parser.add_argument("--condition", required=True, help="fixture/build/compilation condition label")
     parser.add_argument("--diagnostic", action="store_true", help="allow a non-five iteration run, labeled diagnostic")
+    parser.add_argument("--heap-log", type=Path, help="J4 ShoppiBenchmark logcat for this run only, ten rows per iteration")
     args = parser.parse_args()
     try:
         metrics = load_metric(args.json_file, args.benchmark, diagnostic=args.diagnostic)
@@ -114,6 +149,13 @@ def main():
             **summarize(overrun),
             "positive_share": sum(value > 0 for value in overrun) / len(overrun),
         }
+    if args.heap_log is not None:
+        try:
+            heaps = analyze_heap_runs(args.heap_log.read_text(encoding="utf-8"), len(iterations))
+            for iteration, heap in zip(iterations, heaps):
+                iteration["j4_heap"] = heap
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
     print(json.dumps(output, indent=2))
 
 

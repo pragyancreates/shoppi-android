@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from analyze_frame_timing import load_metric, percentile, summarize
+from analyze_frame_timing import analyze_heap_cycles, analyze_heap_runs, load_metric, percentile, summarize
 
 
 def android_x_result(iterations=5):
@@ -103,6 +103,24 @@ class FrameTimingAnalyzerTest(unittest.TestCase):
         payload["benchmarks"].append(android_x_result()["benchmarks"][0])
         with self.assertRaisesRegex(ValueError, "found 2"):
             load_metric(self.write_json(payload), "warmDashboardToInvoiceFrames")
+
+    def test_heap_cycle_analysis_requires_ten_samples_and_reports_cycle_delta(self):
+        lines = [
+            f"checkpoint=J4-heap cycle={i} settleMs=5000 pssKiB={1000 + i * 10} javaHeapKiB={400 + i}"
+            for i in range(1, 11)
+        ]
+        result = analyze_heap_cycles("\n".join(lines))
+        self.assertEqual(analyze_heap_runs("\n".join(lines * 5), 5), [result] * 5)
+        with self.assertRaises(ValueError):
+            analyze_heap_runs("\n".join(lines * 4), 5)
+        with self.assertRaises(ValueError):
+            analyze_heap_runs("\n".join(lines * 5).replace("5000", "1000"), 5)
+        self.assertEqual(result["cycle_count"], 10)
+        self.assertEqual(result["settle_ms"], 5000)
+        self.assertEqual(result["pss_delta_cycle_1_to_10_kib"], 90)
+        self.assertEqual(result["java_heap_delta_cycle_1_to_10_kib"], 9)
+        with self.assertRaisesRegex(ValueError, "exactly cycles 1 through 10"):
+            analyze_heap_cycles("\n".join(lines[:-1]))
 
 
 if __name__ == "__main__":
