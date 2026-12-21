@@ -201,11 +201,7 @@ class BackupRepository(
             throw BackupException.InvalidBackup()
         }
         currentCoroutineContext().ensureActive()
-        val deviceKey = if (databaseProvider.databaseFile().exists() || databaseProvider.restoreMarkerFile().exists()) {
-            keyManager.existingKey()
-        } else {
-            keyManager.getOrCreateKey()
-        }
+        val deviceKey = databaseProvider.keyForVerifiedImport()
         currentCoroutineContext().ensureActive()
         rekeyCandidate(verified.candidateFile, passphrase, deviceKey)
         currentCoroutineContext().ensureActive()

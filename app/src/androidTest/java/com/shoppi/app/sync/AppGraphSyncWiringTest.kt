@@ -64,7 +64,7 @@ class AppGraphSyncWiringTest {
         seedGraph.syncStateDao.put(
             SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_ID, "cloud-company-1", 0L),
         )
-        seedGraph.databaseProvider.database().close()
+        seedGraph.databaseProvider.closeForRestore()
 
         // Fresh init now sees the staged link and must enqueue periodic work.
         graph.init()

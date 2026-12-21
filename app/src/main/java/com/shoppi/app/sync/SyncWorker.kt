@@ -19,12 +19,11 @@ class SyncWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val engine = provider.current() ?: return@withContext Result.success()
         val trigger = runCatching {
             SyncTrigger.valueOf(inputData.getString(SyncScheduling.KEY_TRIGGER) ?: SyncTrigger.PERIODIC.name)
         }.getOrDefault(SyncTrigger.PERIODIC)
         try {
-            engine.runSyncPass(trigger)
+            provider.withEngine { it.runSyncPass(trigger) }
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -36,6 +35,10 @@ class SyncWorker(
     companion object {
         /** Test seam: instrumented tests inject a fake engine provider here. */
         @Volatile var provider: SyncEngineProvider = object : SyncEngineProvider {
+            override suspend fun withEngine(block: suspend (SyncEngine) -> Unit) {
+                if (SyncGraph.engineProvider == null) current()
+                SyncGraph.engineProvider?.withEngine(block)
+            }
             override suspend fun current(): SyncEngine? {
                 SyncGraph.engineProvider?.let { provider -> return provider.current() }
                 // Wave #5: headless worker start — lazily initialize the process

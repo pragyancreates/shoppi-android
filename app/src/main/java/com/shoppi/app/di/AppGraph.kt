@@ -393,11 +393,13 @@ class AppGraph(
 
     suspend fun init(): AppGraph {
         if (initialized) {
+            check(databaseProvider.availableForSync())
             publishSyncProvidersIfNeeded()
             return this
         }
         return initMutex.withLock {
             if (initialized) {
+                check(databaseProvider.availableForSync())
                 publishSyncProvidersIfNeeded()
                 return@withLock this
             }
@@ -420,19 +422,28 @@ class AppGraph(
                 ?.takeIf { it.isNotBlank() }
         }
         SyncGraph.engineProvider = object : SyncEngineProvider {
+            override suspend fun withEngine(block: suspend (SyncEngine) -> Unit) {
+                if (initialized && cloudConfig.isConfigured) databaseProvider.withSyncAccess { block(syncEngine) }
+            }
             override suspend fun current(): SyncEngine? =
                 if (initialized && cloudConfig.isConfigured && databaseProvider.availableForSync()) syncEngine else null
         }
         SyncGraph.schedulingDeps = object : SyncSchedulingDeps {
             override fun isConfigured(): Boolean = cloudConfig.isConfigured
             override suspend fun isEligible(): Boolean =
-                cloudSessionStore.load() != null && !currentCompanyId().isNullOrBlank()
+                databaseProvider.withSyncAccess {
+                    cloudSessionStore.load() != null && !currentCompanyId().isNullOrBlank()
+                } == true
             override suspend fun lastForegroundAt(): Long? =
-                syncStateDao.getByKey(SyncStateKeys.SYNC_LAST_FOREGROUND_AT)?.value?.toLongOrNull()
+                databaseProvider.withSyncAccess {
+                    syncStateDao.getByKey(SyncStateKeys.SYNC_LAST_FOREGROUND_AT)?.value?.toLongOrNull()
+                }
             override suspend fun stampForeground(nowMillis: Long) {
-                syncStateDao.put(
-                    SyncStateEntity(SyncStateKeys.SYNC_LAST_FOREGROUND_AT, nowMillis.toString(), nowMillis),
-                )
+                databaseProvider.withSyncAccess {
+                    syncStateDao.put(
+                        SyncStateEntity(SyncStateKeys.SYNC_LAST_FOREGROUND_AT, nowMillis.toString(), nowMillis),
+                    )
+                }
             }
         }
     }
@@ -443,7 +454,7 @@ class AppGraph(
         val store = sharedDataStore(storeFile)
         dataStore = store
         keyManager = DatabaseKeyManager(store)
-        databaseProvider = AppDatabaseProvider(appContext, keyManager, databaseName)
+        databaseProvider = AppDatabaseProvider(appContext, keyManager, databaseName, requireRestartAfterInstall = true)
         transactionRunner = TransactionRunner(databaseProvider)
 
         val database = databaseProvider.database()
@@ -757,26 +768,7 @@ class AppGraph(
                 // Gate fix SECONDARY: live ack resync of master row_version.
                 versionWriter = ProductionMasterVersionWriter(database),
             )
-            SyncGraph.engineProvider = object : SyncEngineProvider {
-                override suspend fun current(): SyncEngine? =
-                    if (initialized && cloudConfig.isConfigured && databaseProvider.availableForSync()) syncEngine else null
-            }
-            SyncGraph.schedulingDeps = object : SyncSchedulingDeps {
-                override fun isConfigured(): Boolean = cloudConfig.isConfigured
-                override suspend fun isEligible(): Boolean =
-                    cloudSessionStore.load() != null && !currentCompanyId().isNullOrBlank()
-                override suspend fun lastForegroundAt(): Long? =
-                    syncStateDao.getByKey(SyncStateKeys.SYNC_LAST_FOREGROUND_AT)?.value?.toLongOrNull()
-                override suspend fun stampForeground(nowMillis: Long) {
-                    syncStateDao.put(
-                        SyncStateEntity(
-                            SyncStateKeys.SYNC_LAST_FOREGROUND_AT,
-                            nowMillis.toString(),
-                            nowMillis,
-                        ),
-                    )
-                }
-            }
+            publishSyncProvidersIfNeeded()
             // FIX R1: Application.onCreate's seed runs before init() has
             // published schedulingDeps, so it is a no-op. Seed HERE as well:
             // upgraded pre-M23 linked stores never re-import, so the post-import
