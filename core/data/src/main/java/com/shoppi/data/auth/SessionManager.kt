@@ -20,8 +20,7 @@ sealed interface SessionState {
  * foreground/background pair cannot observe a partially updated session.
  * [state] is a [StateFlow] and can be collected from any dispatcher.
  *
- * Clock: [Clock] is treated as wall-clock time, so a backward clock jump can
- * defer locking. The production binding must use a monotonic elapsed source
+ * Clock: a backwards reading fails closed. Production uses elapsed time
  * (for example SystemClock.elapsedRealtime) or otherwise guarantee
  * monotonicity. [Clock.nowMillis] is called while holding the monitor, so
  * implementations must be trivial and non-blocking.
@@ -34,40 +33,60 @@ class SessionManager(
     private val lockMonitor = Any()
     private val _state = MutableStateFlow<SessionState>(SessionState.Locked)
     private var backgroundedAtMillis: Long? = null
+    private var pendingUnlock: SessionState.Unlocked? = null
+    private var generation = 0L
 
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
     val isLocked: Boolean
         get() = _state.value is SessionState.Locked
 
+    /** Capture before launching authentication. A lock invalidates outstanding results. */
+    fun beginUnlock(): (String) -> Boolean {
+        val started = synchronized(lockMonitor) { generation }
+        return { userId ->
+            synchronized(lockMonitor) {
+                if (generation != started) false else {
+                    unlock(userId)
+                    true
+                }
+            }
+        }
+    }
+
     fun unlock(userId: String) {
         synchronized(lockMonitor) {
-            backgroundedAtMillis = null
-            _state.value = SessionState.Unlocked(userId)
+            generation++
+            val user = SessionState.Unlocked(userId)
+            if (backgroundedAtMillis == null) _state.value = user else pendingUnlock = user
         }
     }
 
     fun lock() {
         synchronized(lockMonitor) {
-            backgroundedAtMillis = null
+            generation++
+            pendingUnlock = null
             _state.value = SessionState.Locked
         }
     }
 
     fun onBackgrounded() {
         synchronized(lockMonitor) {
-            backgroundedAtMillis = clock.nowMillis()
+            if (backgroundedAtMillis == null) backgroundedAtMillis = clock.nowMillis()
         }
     }
 
     fun onForegrounded() {
         synchronized(lockMonitor) {
-            val backgroundedAt = backgroundedAtMillis
+            val backgroundedAt = backgroundedAtMillis ?: return
             backgroundedAtMillis = null
-            if (backgroundedAt == null) return
-            if (_state.value is SessionState.Locked) return
-            if (clock.nowMillis() - backgroundedAt >= timeoutMillis) {
-                _state.value = SessionState.Locked
+            val elapsed = clock.nowMillis() - backgroundedAt
+            if (elapsed < 0 || elapsed >= timeoutMillis) {
+                lock()
+            } else {
+                val user = pendingUnlock
+                pendingUnlock = null
+                if (user != null) _state.value = user
             }
         }
     }
@@ -75,7 +94,7 @@ class SessionManager(
     fun onProcessDeath() {
         synchronized(lockMonitor) {
             backgroundedAtMillis = null
-            _state.value = SessionState.Locked
+            lock()
         }
     }
 }

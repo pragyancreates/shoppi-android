@@ -43,6 +43,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.shoppi.app.di.AppGraph
 import com.shoppi.app.di.AppStartState
+import com.shoppi.data.auth.SessionState
 import com.shoppi.app.di.appStartState
 import com.shoppi.app.di.processAppGraph
 import com.shoppi.data.auth.SessionManager
@@ -131,7 +132,7 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
 
-    private val startState = MutableStateFlow<AppStartState>(AppStartState.Loading)
+    private val startState = mutableStateOf<AppStartState>(AppStartState.Loading)
     private val onboardingCompleted = MutableStateFlow<Boolean?>(null)
     // Null until bootstrap reads the graph, so routing stays in Loading.
     private val hasLiveCompany = MutableStateFlow<Boolean?>(null)
@@ -230,7 +231,7 @@ class MainActivity : FragmentActivity() {
         }
         setContent {
             ShoppiTheme {
-                val state by startState.collectAsStateWithLifecycle()
+                val state by startState
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -292,7 +293,7 @@ class MainActivity : FragmentActivity() {
                         routed
                     }
                 }
-            }.collect { startState.value = it }
+            }.collect { startState.value = it.checkedSession(graph.sessionManager) }
         }
     }
 
@@ -306,9 +307,13 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStart() {
-        super.onStart()
         isStarted = true
-        sessionManager?.let { syncSessionForeground(it, isStarted) }
+        sessionManager?.let {
+            syncSessionForeground(it, isStarted)
+            // Invalidate retained Home before lifecycle collectors resume.
+            startState.value = startState.value.checkedSession(it)
+        }
+        super.onStart()
     }
 
     override fun onStop() {
@@ -385,6 +390,13 @@ class MainActivity : FragmentActivity() {
 internal fun syncSessionForeground(sessionManager: SessionManager, isStarted: Boolean) {
     if (isStarted) sessionManager.onForegrounded()
 }
+
+internal fun AppStartState.checkedSession(manager: SessionManager): AppStartState =
+    if (this is AppStartState.Home && manager.state.value != SessionState.Unlocked(userId)) {
+        AppStartState.Login
+    } else {
+        this
+    }
 
 @Composable
 private fun ShoppiStart(
