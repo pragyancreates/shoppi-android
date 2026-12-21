@@ -72,21 +72,21 @@ internal object BenchAppDriver {
         device.requireText(LOGIN, loginTimeoutMs)
         // On the iQOO the UiAutomator EditText lookup can block past the polling deadline.
         // Resolve the active app's editable nodes again after each Compose state change.
-        fillLoginField(password = false, value = USERNAME)
-        fillLoginField(password = true, value = PASSWORD)
+        device.fillLoginField(password = false, value = USERNAME)
+        device.fillLoginField(password = true, value = PASSWORD)
         Log.i("ShoppiBenchmark", "Local login fields populated")
         device.tapText("Sign in")
         device.requireText(destination, 45_000)
     }
 
-    private fun fillLoginField(password: Boolean, value: String) {
+    private fun UiDevice.fillLoginField(password: Boolean, value: String) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val deadline = SystemClock.uptimeMillis() + WAIT_MS
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
         Log.i("ShoppiBenchmark", "Looking for local login field (password=$password)")
-        do {
+        fun tryFill(): Boolean {
             val root = automation.rootInActiveWindow
             if (root != null && root.packageName?.toString() == PACKAGE) {
                 val queue = ArrayDeque<AccessibilityNodeInfo>()
@@ -101,11 +101,13 @@ internal object BenchAppDriver {
                 val field = fields.singleOrNull { it.isPassword == password }
                 if (fields.size == 2 && field != null &&
                     field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-                ) return
+                ) return true
             }
-            SystemClock.sleep(100)
-        } while (SystemClock.uptimeMillis() < deadline)
-        error("Could not populate local login field (password=$password)")
+            return false
+        }
+        check(wait(object : SearchCondition<Boolean>() {
+            override fun apply(searchable: Searchable) = tryFill()
+        }, WAIT_MS) == true) { "Could not populate local login field (password=$password)" }
     }
 
     fun openCatalog(device: UiDevice) {
@@ -137,9 +139,25 @@ internal object BenchAppDriver {
             ?: device.visible(By.desc("Expand sidebar").pkg(PACKAGE))
         if (menu != null) {
             menu.click()
-            // Drawer semantics can appear while the row is still sliding into view.
-            device.requireText(full)
-            device.waitForIdle(1_000)
+            // The Compose label appears during the slide. Require the enabled
+            // row at the same bounds in consecutive observations before tapping.
+            var previous: android.graphics.Rect? = null
+            val bounds = device.wait(object : SearchCondition<android.graphics.Rect>() {
+                override fun apply(searchable: Searchable): android.graphics.Rect? {
+                    val current = try {
+                        searchable.findObject(text(full))?.parent
+                            ?.takeIf { it.isClickable && it.isEnabled }?.visibleBounds
+                            ?.takeUnless { it.isEmpty }
+                    } catch (_: StaleObjectException) {
+                        null
+                    }
+                    val settled = current?.takeIf { it == previous }
+                    previous = current
+                    return settled
+                }
+            }, WAIT_MS) ?: error("Drawer row did not settle: $full")
+            check(device.click(bounds.centerX(), bounds.centerY()))
+            return
         }
         device.tapText(full)
     }
