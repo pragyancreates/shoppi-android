@@ -262,6 +262,8 @@ private fun InvoiceListContent(
     pagingItems: LazyPagingItems<InvoiceListRow>,
     onOpenInvoice: (String) -> Unit,
 ) {
+    // Keep the saved position while the returning list has no loaded rows.
+    val listState = rememberLazyListState()
     val refresh = pagingItems.loadState.refresh
     when {
         refresh is LoadState.Loading && pagingItems.itemCount == 0 -> {
@@ -295,7 +297,6 @@ private fun InvoiceListContent(
             )
         }
         else -> {
-            val listState = rememberLazyListState()
             val settled = if (com.shoppi.feature.invoices.BuildConfig.INVOICE_LIST_PERF_PROBES &&
                 refresh is LoadState.NotLoading && pagingItems.loadState.append is LoadState.NotLoading
             ) Modifier.semantics {

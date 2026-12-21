@@ -112,7 +112,7 @@ class InvoiceListScreenTest {
             }
             viewModel = InvoiceListViewModel(
                 companyId = "company-1",
-                pagingFlow = { _, query, status ->
+                pagingFlow = { _, query, status, _ ->
                     val q = query.trim().lowercase()
                     val filtered = rows.filter { r ->
                         (q.isEmpty() ||

@@ -66,6 +66,7 @@ class InvoiceListViewModel internal constructor(
         companyId: String,
         query: String,
         status: PaymentStatus?,
+        initialSize: Int,
     ) -> Flow<PagingData<InvoiceListRow>>,
     private val observeDraft: (companyId: String) -> Flow<InvoiceDraftEntity?>,
     private val deleteDraft: suspend (companyId: String) -> Unit,
@@ -76,11 +77,11 @@ class InvoiceListViewModel internal constructor(
         companyId: String,
     ) : this(
         companyId = companyId,
-        pagingFlow = { cid, query, status ->
+        pagingFlow = { cid, query, status, initialSize ->
             Pager(
                 PagingConfig(
                     pageSize = INVOICE_PAGE_SIZE,
-                    initialLoadSize = INVOICE_PAGE_SIZE,
+                    initialLoadSize = initialSize,
                 ),
             ) {
                 repository.invoicePagingSource(cid, query, status)
@@ -94,6 +95,7 @@ class InvoiceListViewModel internal constructor(
     val uiState: StateFlow<InvoiceListUiState> = _uiState.asStateFlow()
 
     private data class QueryKey(
+        val initialSize: Int,
         val companyId: String,
         val query: String,
         val status: PaymentStatus?,
@@ -121,7 +123,7 @@ class InvoiceListViewModel internal constructor(
     val items: StateFlow<PagingData<InvoiceListRow>> = queryKey
         .filterNotNull()
         .flatMapLatest { query ->
-            pagingFlow(query.companyId, query.query, query.status)
+            pagingFlow(query.companyId, query.query, query.status, query.initialSize)
                 .cachedIn(viewModelScope)
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, PagingData.empty())
@@ -176,7 +178,9 @@ class InvoiceListViewModel internal constructor(
      */
     fun onListResumed() {
         if (listVisited) {
-            refresh()
+            queryGeneration++
+            publishQuery(returnSize)
+            returnSize = INVOICE_PAGE_SIZE
         } else {
             listVisited = true
         }
@@ -206,10 +210,19 @@ class InvoiceListViewModel internal constructor(
         publishQuery()
     }
 
-    private fun publishQuery() {
+    private var returnSize = INVOICE_PAGE_SIZE
+
+    // A fresh snapshot smaller than the restored viewport clamps the list to
+    // the end of page one. Refill only the pages already shown on this visit.
+    fun onDetailOpened(loadedRows: Int) {
+        returnSize = maxOf(INVOICE_PAGE_SIZE, loadedRows)
+    }
+
+    private fun publishQuery(initialSize: Int = INVOICE_PAGE_SIZE) {
         InvoiceListPerfTrace.publishQuery()
         val state = _uiState.value
         queryKey.value = QueryKey(
+            initialSize = initialSize,
             companyId = companyId,
             query = state.query,
             status = state.status,
