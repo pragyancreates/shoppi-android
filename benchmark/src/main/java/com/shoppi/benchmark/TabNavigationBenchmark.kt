@@ -310,24 +310,6 @@ class TabNavigationBenchmark {
     private fun warmSingleDirection(direction: String, startOnInvoice: Boolean) {
         val device = BenchAppDriver.device()
         val fixture = requestedFixture()
-        var previousTap = 0L
-        fun recordWindow() {
-            if (previousTap == 0L) return
-            // gfxinfo uses CLOCK_MONOTONIC. Read after the endpoint, before AndroidX resets it.
-            val remaining = 700_000_000L - (System.nanoTime() - previousTap)
-            if (remaining > 0) SystemClock.sleep(remaining / 1_000_000L + 1)
-            val dump = device.executeShellCommand("dumpsys gfxinfo ${BenchAppDriver.PACKAGE} framestats")
-            val header = dump.lineSequence().firstOrNull { it.startsWith("Flags,") }?.split(',') ?: return
-            val start = header.indexOf("IntendedVsync")
-            val end = header.indexOf("FrameCompleted")
-            if (start < 0 || end < 0) return
-            val rows = dump.lineSequence().map { it.trim() }.filter { it.startsWith("0,") }.map { it.split(',') }
-                .filter { it.size > maxOf(start, end) && it[start].toLong() - previousTap in 0L until 600_000_000L }
-                .map { it[end].toLong() - it[start].toLong() }
-                .filter { it in 1L..5_000_000_000L }.sorted().toList()
-            Log.i("ShoppiBenchmark", "window600=$direction frames=${rows.size} " +
-                "over16ms=${rows.count { it > 16_666_667L }} durationsNs=${rows.joinToString(",")}")
-        }
         logJourneyStart(fixture, journey = "warm-direction-$direction")
         benchmarkRule.measureRepeated(
             packageName = BenchAppDriver.PACKAGE,
@@ -355,16 +337,13 @@ class TabNavigationBenchmark {
                 measureTapToContent(
                     device, DASHBOARD_TAB_LABEL, "warm-invoice-to-dashboard",
                     invoiceDefinitiveLabel(fixture),
-                    onTap = { previousTap = it },
                 ) { awaitDashboardReady(device, fixture) }
             } else {
                 measureTapToContent(
                     device, INVOICE_TAB_LABEL, "warm-dashboard-to-invoice",
                     BenchAppDriver.DASHBOARD,
-                    onTap = { previousTap = it },
                 ) { awaitInvoiceListReady(device, fixture) }
             }
-            recordWindow()
         }
     }
 
@@ -405,12 +384,11 @@ class TabNavigationBenchmark {
         bottomBarLabel: String,
         checkpoint: String,
         outgoingLabel: String,
-        onTap: (Long) -> Unit = {},
         awaitReady: () -> Unit,
     ) {
         val (tapX, tapY) = bottomTabTapPoint(device, bottomBarLabel)
         val tapStart = SystemClock.elapsedRealtime()
-        onTap(System.nanoTime())
+        Log.i("ShoppiBenchmark", "measuredTap=$checkpoint x=$tapX start=${System.nanoTime()}")
         check(device.click(tapX, tapY)) {
             "Bottom tab tap not dispatched: $bottomBarLabel"
         }
