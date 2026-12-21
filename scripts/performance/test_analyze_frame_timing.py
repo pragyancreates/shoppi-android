@@ -1,4 +1,5 @@
 import json
+from statistics import quantiles
 import subprocess
 import sys
 import tempfile
@@ -6,6 +7,23 @@ import unittest
 from pathlib import Path
 
 from analyze_frame_timing import analyze_heap_cycles, analyze_heap_runs, load_metric, percentile, summarize
+
+
+class NavigationEvidenceTest(unittest.TestCase):
+    def test_isolation_cells_match_report(self):
+        root = Path(__file__).resolve().parents[2] / "docs/verification"
+        for fixture, counts, percentiles in (
+            ("items", [21, 23, 24, 25, 20], [9.112, 34.082, 48.580, 205.761]),
+            ("movements", [12, 21, 22, 21, 22], [8.289, 42.352, 95.101, 226.485]),
+        ):
+            with self.subTest(fixture=fixture):
+                runs = load_metric(root / f"J2-{fixture}-415c66e.json",
+                                   "warmInvoiceToDashboardFrames", diagnostic=True)["frameDurationCpuMs"]
+                self.assertEqual(list(map(len, runs)), counts)
+                # AndroidX interpolates; the separate CLI uses nearest rank.
+                stats = quantiles([ms for run in runs for ms in run], n=100, method="inclusive")
+                for p, expected in zip((50, 90, 95, 99), percentiles):
+                    self.assertAlmostEqual(stats[p - 1], expected, delta=0.00051)
 
 
 def android_x_result(iterations=5):

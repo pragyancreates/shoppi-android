@@ -152,9 +152,27 @@ the device was idle afterward. AndroidX CPU results only, separate from `0332207
 | [2000 / 2000](J2-items-415c66e.json) | 21, 23, 24, 25, 20 | 9.112 / 34.082 / 48.580 / 205.761 | 1618, 1075, 1050, 971, 1044 |
 | [200 / 50000](J2-movements-415c66e.json) | 12, 21, 22, 21, 22 | 8.289 / 42.352 / 95.101 / 226.485 | 1225, 870, 864, 869, 867 |
 
-Guard logs `b7eb57f8` and `bc1bf780`. The movement-heavy run had a higher
+These two rows use AndroidX interpolated percentiles. Keep them separate
+from the CLI's nearest-rank summaries. Guard logs `b7eb57f8` and `bc1bf780`.
+The movement-heavy run had a higher
 CPU p95 but a lower median. Both counts changed and run order was fixed;
 this comparison cannot identify a cause. H1–H7 remain open.
+
+## Reconciled history and remaining verification
+
+The [hosted JVM run](https://github.com/pragyancreates/shoppi-android/actions/runs/50779612842)
+passed for `9ec61f6a0f8c3bc171759cb07bd3d84385ed59af`. The next commit
+`d29b35d` changes the phone policy only. Neither revision produced the
+measurements above. Retain the original APK revisions for comparisons.
+
+The successor covers J1–J4, both J2 isolation cells and 50 settled J4
+heap observations. It adds two primes and Dashboard readiness checks.
+The pinned gaps below describe the original attempts only. For successor
+follow-up, collect matched empty/populated directions, per-cycle GC and
+frame attribution, and [J7 controls](ticket-03-search-baseline.md).
+These physical checks are **deferred — pending device availability**.
+Overrun requires a supporting device (API 31+); keep that series separate.
+Step 2 and the provisional budgets remain open.
 
 ## Pinned acceptance gaps and follow-up
 
