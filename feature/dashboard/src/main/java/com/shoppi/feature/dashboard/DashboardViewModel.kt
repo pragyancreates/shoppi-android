@@ -491,7 +491,7 @@ class DashboardViewModel internal constructor(
         val request = ++poCountsRequest
         poCountsJob?.cancel()
         poCountsJob = viewModelScope.launch {
-            if (request == poCountsRequest) {
+            if (request == poCountsRequest && _uiState.value.poCounts !is DashboardSectionState.Ready) {
                 _uiState.value = _uiState.value.copy(poCounts = DashboardSectionState.Loading)
             }
             try {
@@ -717,6 +717,9 @@ class DashboardViewModel internal constructor(
                 // here (a same-surface dismissal whose save is still
                 // in flight must not be dropped by the reload); the
                 // additive store persists the union on the next save.
+                if (dismissedReorderKeys.containsAll(mergedReorder) &&
+                    dismissedAnomalyKeys.containsAll(mergedAnomaly)
+                ) return@launch
                 dismissedReorderKeys = dismissedReorderKeys + mergedReorder
                 dismissedAnomalyKeys = dismissedAnomalyKeys + mergedAnomaly
             } else {

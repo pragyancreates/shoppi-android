@@ -117,6 +117,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retry
 import kotlinx.coroutines.launch
 
 /**
@@ -505,11 +506,14 @@ private fun HomeShell(
     // the Activity (and this holder), so the next composition gets an
     // empty holder instead of replaying the captured intent.
     val seeds = remember(seedHolder) { seedHolder.takeOnce() }
-    var userVerified by remember(userId) { mutableStateOf(false) }
+    var verifiedRole by remember(graph, userId) { mutableStateOf<Role?>(null) }
+    var tabSession by remember(graph, userId) { mutableStateOf<TabSession>(TabSession.Loading) }
     val loadRole: suspend (String) -> Role? = remember(graph) {
         graph::activeRole
     }
-    LaunchedEffect(userId) {
+    LaunchedEffect(graph, userId) {
+        val unlock = graph.sessionManager.state.value
+        if (unlock != SessionState.Unlocked(userId)) return@LaunchedEffect
         val role = try {
             loadRole(userId)
         } catch (e: CancellationException) {
@@ -518,10 +522,32 @@ private fun HomeShell(
             Log.e(APP_START_TAG, "Failed to load shell role")
             null
         }
-        if (role != null) {
-            userVerified = true
-        } else {
+        if (graph.sessionManager.state.value !== unlock) return@LaunchedEffect
+        if (role == null) {
             graph.sessionManager.lock()
+            return@LaunchedEffect
+        }
+        verifiedRole = role
+        try {
+            var lastValid: TabSession = TabSession.Loading
+            graph.companyDao.observeShellAccount(userId).retry(2) {
+                tabSession = TabSession.Loading
+                kotlinx.coroutines.delay(250)
+                true
+            }.collect { row ->
+                if (graph.sessionManager.state.value !== unlock) {
+                    tabSession = TabSession.Denied
+                    return@collect
+                }
+                lastValid = lastValid.update(row, userId, role)
+                tabSession = lastValid
+                if (lastValid == TabSession.Denied) graph.sessionManager.lock()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(APP_START_TAG, "Failed to resolve shell account")
+            tabSession = TabSession.Failed
         }
     }
     // Bell badge source (M18 Tasks 6/8): the active company's unread
@@ -529,17 +555,7 @@ private fun HomeShell(
     // NotificationRepository shared with the dashboard generation
     // trigger and the notification-center host (AppGraph hoist);
     // the former MainActivity-local instance is retired.
-    var badgeCompanyId by remember(userId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(userId) {
-        badgeCompanyId = try {
-            graph.resolveSessionActor()?.first
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(APP_START_TAG, "Failed to resolve notification company")
-            null
-        }
-    }
+    val badgeCompanyId = (tabSession as? TabSession.Ready)?.companyId
     val unreadNotifications by remember(badgeCompanyId) {
         val companyId = badgeCompanyId
         if (companyId == null) {
@@ -549,7 +565,7 @@ private fun HomeShell(
         }
     }.collectAsStateWithLifecycle(initialValue = 0)
     val homeScope = rememberCoroutineScope()
-    if (userVerified) {
+    if (verifiedRole != null) {
         val shellViewModel: ShellViewModel = viewModel(
             factory = viewModelFactory {
                 initializer {
@@ -601,11 +617,11 @@ private fun HomeShell(
                     onViewAllInCatalog = onViewAllInCatalog,
                 )
             },
-            invoicesContent = { invoicesRequest, invoicesRole, onOpenCustomer, onReceivePayment, onConsumeInvoicesRequest ->
+            invoicesContent = { invoicesRequest, _, onOpenCustomer, onReceivePayment, onConsumeInvoicesRequest ->
                 InvoicesHost(
                     graph = graph,
                     invoicesRequest = invoicesRequest,
-                    currentUserRole = invoicesRole,
+                    session = tabSession,
                     onOpenCustomer = onOpenCustomer,
                     onReceivePayment = onReceivePayment,
                     onConsumedOpenRequest = onConsumeInvoicesRequest,
@@ -652,7 +668,7 @@ private fun HomeShell(
             dashboardContent = { onMetricTap, onItemTap, onCreatePo, onLogReceipt, onOpenPurchaseOrders, onOpenDaybook, onQuickAddPreset, onOpenInsights ->
                 DashboardHost(
                     graph = graph,
-                    userId = userId,
+                    session = tabSession,
                     onMetricTap = onMetricTap,
                     onItemTap = onItemTap,
                     onCreatePo = onCreatePo,
@@ -1320,11 +1336,7 @@ internal fun SuppliersHost(
     }
 }
 /**
- * Invoices host (M11 Task 10), mirroring [SuppliersHost]: the
- * shell supplies the signed-in role, the actor (company + role)
- * resolves once here because the company id is needed too, and
- * failures fail closed to a message instead of crashing the
- * shell. The graph's single InvoiceRepository (built in Task 9
+ * The shell supplies the live account. The graph's single InvoiceRepository (built in Task 9
  * for the customers purchase-history graph) is reused - never a
  * second construction. ViewModels are created inside
  * InvoicesNavHost per destination (Task 8), so no AppGraph VM
@@ -1341,28 +1353,13 @@ internal fun SuppliersHost(
 internal fun InvoicesHost(
     graph: AppGraph,
     invoicesRequest: InvoiceOpenRequest? = null,
-    currentUserRole: Role?,
+    session: TabSession,
     onOpenCustomer: (String) -> Unit = {},
     onReceivePayment: (String) -> Unit = {},
     onConsumedOpenRequest: () -> Unit = {},
 ) {
-    var actor by remember { mutableStateOf<Pair<String, Role>?>(null) }
-    var resolved by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        try {
-            actor = graph.resolveSessionActor()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(APP_START_TAG, "Failed to resolve invoices session")
-            failed = true
-        }
-        resolved = true
-    }
-    val resolvedActor = actor
-    if (resolvedActor != null) {
-        val companyId = resolvedActor.first
+    SessionGate(SessionDestination.Invoices, session) { ready ->
+        val companyId = ready.companyId
         val sellerContext = remember(companyId) {
             graph.companySettingsRepository.observeCompany(companyId).map { company ->
                 InvoiceSellerContext(
@@ -1374,7 +1371,7 @@ internal fun InvoicesHost(
         }
         InvoicesNavHost(
             companyId = companyId,
-            role = resolvedActor.second,
+            role = ready.role,
             invoiceRepository = graph.invoiceRepository,
             catalogRepository = graph.catalogRepository,
             partyRepository = graph.partyRepository,
@@ -1385,26 +1382,6 @@ internal fun InvoicesHost(
             onConsumedOpenRequest = onConsumedOpenRequest,
             modifier = Modifier.fillMaxSize(),
         )
-    } else if (!resolved) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            ShoppiLoadingState(message = "Loading invoices")
-        }
-    } else {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(ShoppiSpacing.large),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = if (failed) {
-                    "Invoices are unavailable right now. Please try again."
-                } else {
-                    "Invoices are unavailable until you sign in."
-                },
-            )
-        }
     }
 }
 /**
@@ -1700,38 +1677,11 @@ internal fun PurchaseOrdersHost(
         }
     }
 }
-/** Resolved dashboard session snapshot published atomically. */
-private data class DashboardHostSession(
-    val actor: Pair<String, Role>,
-    val displayName: String?,
-)
-
-/**
- * Dashboard host (M18 Task 8), mirroring [PurchaseOrdersHost]:
- * the actor (company + role) resolves once here because the
- * company id is needed too, and the display name loads directly
- * via LocalUserDao (spec 5.2 - the ViewModel owns the "there"
- * fallback for a missing user). Failures fail closed to a
- * message instead of crashing the shell. The graph's single
- * DashboardRepository and NotificationRepository instances are
- * reused - never a second construction - so the dashboard
- * generation trigger and the bell badge share one store.
- * Callback translations (metric/item/quick-add/restock) are
- * owned by the ShoppiShell setters passed in here.
- *
- * M21 gate fix: actor and display name are resolved into locals
- * first and published together as one [DashboardHostSession]
- * snapshot, and FeatureDashboardHost is gated on that snapshot
- * being resolved. Previously the actor state write triggered
- * recomposition while the suspending getById display-name read
- * was still pending, so the keyed DashboardViewModel (created
- * once) captured displayName = null and pinned the "there"
- * greeting fallback for the whole session.
- */
+/** Publish display name and actor together before creating the dashboard ViewModel. */
 @Composable
 internal fun DashboardHost(
     graph: AppGraph,
-    userId: String,
+    session: TabSession,
     onMetricTap: (StockStatusFilter?) -> Unit = {},
     onItemTap: (String) -> Unit = {},
     onCreatePo: (DashboardRestockTarget) -> Unit = {},
@@ -1741,35 +1691,16 @@ internal fun DashboardHost(
     onQuickAddPreset: (String?) -> Unit = {},
     onOpenInsights: () -> Unit = {},
 ) {
-    var session by remember { mutableStateOf<DashboardHostSession?>(null) }
-    var resolved by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        try {
-            val actor = graph.resolveSessionActor()
-            val displayName = graph.localUserDao.getById(userId)?.displayName
-            if (actor != null) {
-                session = DashboardHostSession(actor = actor, displayName = displayName)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(APP_START_TAG, "Failed to resolve dashboard session")
-            failed = true
-        }
-        resolved = true
-    }
-    val resolvedSession = session
-    if (resolved && resolvedSession != null) {
+    SessionGate(SessionDestination.Dashboard, session) { ready ->
         FeatureDashboardHost(
             dashboardRepository = graph.dashboardRepository,
             notificationRepository = graph.notificationRepository,
             customPresetRepository = graph.customPresetRepository,
             presetResolver = graph.presetResolver,
-            companyId = resolvedSession.actor.first,
-            userId = userId,
-            displayName = resolvedSession.displayName,
-            role = resolvedSession.actor.second,
+            companyId = ready.companyId,
+            userId = ready.userId,
+            displayName = ready.displayName,
+            role = ready.role,
             onMetricTap = onMetricTap,
             onItemTap = onItemTap,
             onCreatePo = onCreatePo,
@@ -1782,26 +1713,6 @@ internal fun DashboardHost(
             onOpenInsights = onOpenInsights,
             modifier = Modifier.fillMaxSize(),
         )
-    } else if (!resolved) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            ShoppiLoadingState(message = "Loading dashboard")
-        }
-    } else {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(ShoppiSpacing.large),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = if (failed) {
-                    "Dashboard is unavailable right now. Please try again."
-                } else {
-                    "Dashboard is unavailable until you sign in."
-                },
-            )
-        }
     }
 }
 

@@ -258,10 +258,11 @@ class DashboardViewModelTest {
         customLabels: Map<String, String> = mapOf("custom_my" to "My Custom Preset"),
         analytics: FakeAnalyticsRepository = FakeAnalyticsRepository(),
         dismissedStore: FakeDismissedStore = FakeDismissedStore(),
+        clock: Clock = FakeClock(clockMillis),
     ): DashboardViewModel = DashboardViewModel(
         dashboardRepository = fake,
         notificationRepository = notifications,
-        clock = FakeClock(clockMillis),
+        clock = clock,
         companyId = "company-1",
         userId = "user-1",
         displayName = displayName,
@@ -501,8 +502,14 @@ class DashboardViewModelTest {
         )
 
         // A PO was created while the dashboard destination was paused.
+        val retained = viewModel.uiState.value.poCounts
+        val gate = CompletableDeferred<Unit>()
+        fake.poCountsGate = gate
         fake.poCountsResult = PoPanelCounts(pendingCount = 2, overdueCount = 1)
         viewModel.onResume()
+        dispatcher.scheduler.runCurrent()
+        assertThat(viewModel.uiState.value.poCounts).isEqualTo(retained)
+        gate.complete(Unit)
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(fake.poCountsCalls).isEqualTo(2)
         assertThat(viewModel.uiState.value.poCounts).isEqualTo(
@@ -695,6 +702,22 @@ class DashboardViewModelTest {
         )
         val reorder = (viewModel.uiState.value.reorderSuggestions as DashboardSectionState.Ready).value
         assertThat(reorder.totalVisible).isEqualTo(7)
+    }
+
+    @Test fun unchangedDismissalsDoNotStartAnotherInsightWindow() {
+        var reads = 0
+        val vm = newViewModel(clock = object : Clock {
+            override fun nowMillis(): Long {
+                reads++
+                return INSIGHT_NOW
+            }
+        })
+        dispatcher.scheduler.advanceUntilIdle()
+        val before = reads
+        assertThat(before).isGreaterThan(0)
+        vm.reloadDismissals()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(reads).isEqualTo(before)
     }
 
     @Test fun insightReloadDismissalsPicksUpDismissalsMadeOnOtherSurface() {
