@@ -95,9 +95,8 @@ fun DashboardHost(
     // the Insights surface must be re-read when the Dashboard
     // destination resumes instead of resurrecting the card.
     LifecycleResumeEffect(dashboardViewModel) {
-        dashboardViewModel.reloadDismissals()
         dashboardViewModel.onResume()
-        onPauseOrDispose { }
+        onPauseOrDispose { dashboardViewModel.onPause() }
     }
     val state by dashboardViewModel.uiState.collectAsStateWithLifecycle()
 

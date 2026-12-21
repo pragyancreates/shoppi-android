@@ -3,6 +3,7 @@ package com.shoppi.feature.dashboard
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.dashboard.DashboardRepository
+import com.shoppi.data.dashboard.DashboardStock
 import com.shoppi.data.dashboard.NeedsAttentionData
 import com.shoppi.data.dashboard.NeedsAttentionItem
 import com.shoppi.data.dashboard.PoPanelCounts
@@ -92,7 +93,6 @@ class DashboardViewModelTest {
 
         val order = mutableListOf<String>()
         var stockCollections = 0
-        var needsCollections = 0
         var recentCollections = 0
         var quickAddCollections = 0
         var stockFlowFactory: () -> Flow<List<StockSummaryRow>> =
@@ -114,11 +114,11 @@ class DashboardViewModelTest {
         var poTodayKeys = mutableListOf<String>()
         var ensureSeededCalls = 0
 
-        override fun observeStockRows(companyId: String): Flow<List<StockSummaryRow>> =
-            stockFlowFactory().onStart { stockCollections++ }
-
-        override fun observeNeedsAttention(companyId: String): Flow<NeedsAttentionData> =
-            needsFlowFactory().onStart { needsCollections++ }
+        override fun observeStock(companyId: String): Flow<DashboardStock> =
+            kotlinx.coroutines.flow.combine(stockFlowFactory(), needsFlowFactory()) { rows, attention ->
+                DashboardStock(rows, attention)
+            }
+                .onStart { stockCollections++ }
 
         override suspend fun poPanelCounts(companyId: String, todayKey: String): PoPanelCounts {
             poCountsCalls++
@@ -308,7 +308,7 @@ class DashboardViewModelTest {
 
         var state = viewModel.uiState.value
         assertThat(state.metrics).isEqualTo(DashboardSectionState.Error)
-        assertThat(state.needsAttention).isEqualTo(DashboardSectionState.Ready(FIXTURE_NEEDS))
+        assertThat(state.needsAttention).isEqualTo(DashboardSectionState.Error)
         assertThat(state.recentActivity).isEqualTo(DashboardSectionState.Ready(FIXTURE_RECENT))
 
         fake.stockFlowFactory = { MutableStateFlow(FIXTURE_STOCK_ROWS) }
@@ -316,6 +316,7 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         state = viewModel.uiState.value
+        assertThat(state.needsAttention).isEqualTo(DashboardSectionState.Ready(FIXTURE_NEEDS))
         assertThat(state.metrics).isEqualTo(
             DashboardSectionState.Ready(StockSummary(total = 3, inStock = 1, lowStock = 1, outOfStock = 1)),
         )
@@ -442,7 +443,6 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(fake.stockCollections).isEqualTo(1)
-        assertThat(fake.needsCollections).isEqualTo(1)
         assertThat(fake.recentCollections).isEqualTo(1)
         assertThat(fake.quickAddCollections).isEqualTo(1)
         assertThat(fake.poCountsCalls).isEqualTo(1)
@@ -453,7 +453,6 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(fake.stockCollections).isEqualTo(1)
-        assertThat(fake.needsCollections).isEqualTo(1)
         assertThat(fake.recentCollections).isEqualTo(1)
         assertThat(fake.quickAddCollections).isEqualTo(1)
         assertThat(fake.poCountsCalls).isEqualTo(2)
@@ -472,7 +471,6 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(fake.stockCollections).isEqualTo(1)
-        assertThat(fake.needsCollections).isEqualTo(1)
         assertThat(fake.recentCollections).isEqualTo(1)
         assertThat(fake.quickAddCollections).isEqualTo(1)
 
@@ -481,7 +479,6 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(fake.stockCollections).isEqualTo(2)
-        assertThat(fake.needsCollections).isEqualTo(1)
         assertThat(fake.recentCollections).isEqualTo(1)
         assertThat(fake.quickAddCollections).isEqualTo(1)
         assertThat(viewModel.uiState.value.metrics).isEqualTo(
@@ -609,7 +606,6 @@ class DashboardViewModelTest {
         starts = 0
         fun resume() {
             vm.updateRole(Role.ADMIN)
-            vm.reloadDismissals()
             vm.onResume()
             dispatcher.scheduler.advanceUntilIdle()
         }
