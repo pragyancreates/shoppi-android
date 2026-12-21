@@ -1,6 +1,7 @@
 package com.shoppi.app
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -33,10 +34,17 @@ class TabSessionTest {
     @Test fun coldLoadingAndFirstCompositionAfterTabDisposal() {
         val tab = mutableStateOf("Dashboard")
         val session = mutableStateOf<TabSession>(TabSession.Loading)
+        val commits = mutableListOf<String>()
         compose.setContent {
             ShoppiTheme {
                 if (tab.value.isNotEmpty()) {
-                    SessionGate(SessionDestination.valueOf(tab.value), session.value) { Text("Content ${tab.value}") }
+                    val name = tab.value
+                    SessionGate(SessionDestination.valueOf(name), session.value) {
+                        SideEffect { commits.add("content") }
+                        Text("Content $name")
+                    }
+                    // A loading-only first composition would commit the gate before content.
+                    SideEffect { commits.add("gate") }
                 }
             }
         }
@@ -47,13 +55,13 @@ class TabSessionTest {
         compose.runOnIdle { session.value = TabSession.Loading.update(account, "user", Role.ADMIN) }
         for (name in listOf("Dashboard", "Invoices", "Dashboard", "Invoices")) {
             compose.runOnIdle { tab.value = "" }
-            compose.waitForIdle()
-            compose.mainClock.autoAdvance = false
-            tab.value = name
-            compose.mainClock.advanceTimeByFrame()
+            compose.runOnIdle {
+                commits.clear()
+                tab.value = name
+            }
+            compose.runOnIdle { assertThat(commits.first()).isEqualTo("content") }
             compose.onNodeWithText("Loading ${name.lowercase()}").assertDoesNotExist()
             compose.onNodeWithText("Content $name").assertExists()
-            compose.mainClock.autoAdvance = true
         }
     }
 }
