@@ -432,7 +432,7 @@ class AppGraph(
         }
         SyncGraph.engineProvider = object : SyncEngineProvider {
             override suspend fun withEngine(block: suspend (SyncEngine) -> Unit) {
-                if (initialized && cloudConfig.isConfigured) databaseProvider.withSyncAccess { block(syncEngine) }
+                if (initialized && cloudConfig.isConfigured) databaseProvider.withStoreAccess { block(syncEngine) }
             }
             override suspend fun current(): SyncEngine? =
                 if (initialized && cloudConfig.isConfigured && databaseProvider.availableForSync()) syncEngine else null
@@ -440,15 +440,15 @@ class AppGraph(
         SyncGraph.schedulingDeps = object : SyncSchedulingDeps {
             override fun isConfigured(): Boolean = cloudConfig.isConfigured
             override suspend fun isEligible(): Boolean =
-                databaseProvider.withSyncAccess {
+                databaseProvider.withStoreAccess {
                     cloudSessionStore.load() != null && !currentCompanyId().isNullOrBlank()
                 } == true
             override suspend fun lastForegroundAt(): Long? =
-                databaseProvider.withSyncAccess {
+                databaseProvider.withStoreAccess {
                     syncStateDao.getByKey(SyncStateKeys.SYNC_LAST_FOREGROUND_AT)?.value?.toLongOrNull()
                 }
             override suspend fun stampForeground(nowMillis: Long) {
-                databaseProvider.withSyncAccess {
+                databaseProvider.withStoreAccess {
                     syncStateDao.put(
                         SyncStateEntity(SyncStateKeys.SYNC_LAST_FOREGROUND_AT, nowMillis.toString(), nowMillis),
                     )

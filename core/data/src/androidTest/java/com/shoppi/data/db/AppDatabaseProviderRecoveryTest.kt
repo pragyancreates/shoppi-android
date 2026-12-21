@@ -70,6 +70,9 @@ class AppDatabaseProviderRecoveryTest {
             val dir = context.getDatabasePath(name).parentFile
             listOf("", "-wal", "-shm", "-journal").forEach { s -> File(dir, name + ".rollback" + s).delete() }
             File(dir, name + ".restore-marker").delete()
+            listOf(".store-lock", ".established", ".restore-stage", ".restore-marker.new").forEach {
+                File(dir, name + it).delete()
+            }
             context.deleteDatabase(name)
         }
     }
@@ -161,6 +164,31 @@ class AppDatabaseProviderRecoveryTest {
     }
 
     @Test
+    fun undoAfterRollbackDeletionStillRequiresOriginalDigest() = runBlocking {
+        val (invoice, entry) = seedFinancialRows()
+        val live = provider.databaseFile()
+        val original = live.readBytes()
+        moveLiveToRollback()
+        writeMarker()
+        provider.interrupt = {
+            if (it == Boundary.ROLLBACK_REMOVED) throw java.io.IOException("interrupted cleanup")
+        }
+        check(runCatching { provider.database() }.isFailure)
+        check(markerFile().exists() && !provider.rollbackFile().exists())
+        provider.interrupt = null
+        live.appendBytes(byteArrayOf(1))
+        check(runCatching { provider.database() }.isFailure)
+        check(markerFile().exists())
+        live.writeBytes(original)
+        repeat(2) {
+            val db = provider.database()
+            assertThat(db.invoiceDao().getById("original", "inv1")).isEqualTo(invoice)
+            assertThat(db.syncOutboxDao().pending(2)).containsExactly(entry)
+            provider.closeForRestore()
+        }
+    }
+
+    @Test
     fun partialRollbackCopyAndFullDiskLeaveOriginalRecoverable() = runBlocking {
         val (invoice, entry) = seedFinancialRows()
         val live = provider.databaseFile()
@@ -221,12 +249,12 @@ class AppDatabaseProviderRecoveryTest {
     @Test
     fun workerLeaseExcludesPublicationAndUnresolvedRollbackBlocksCachedAccess() = runBlocking {
         seedCompany("original", "First")
-        provider.withSyncAccess {
+        provider.withStoreAccess {
             check(runCatching { provider.closeForRestore() }.isFailure)
         }
         provider.rollbackFile().createNewFile()
         check(runCatching { provider.database() }.isFailure)
-        provider.withSyncAccess { error("worker bypass") }
+        provider.withStoreAccess { error("worker bypass") }
         Unit
     }
 

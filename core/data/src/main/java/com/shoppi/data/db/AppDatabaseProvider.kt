@@ -5,6 +5,7 @@ import com.shoppi.data.cloud.sync.StoreSync
 import com.shoppi.database.ShoppiDatabase
 import com.shoppi.database.ShoppiDatabaseFactory
 import com.shoppi.database.security.DatabaseKeyManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,7 +24,7 @@ class AppDatabaseProvider(
     private val mutex = Mutex()
     private var cachedDatabase: ShoppiDatabase? = null
     private var ownership: Closeable? = null
-    private var activeWorkers = 0
+    private var activeUsers = 0
     private var retiring = false
 
     @Volatile internal var beforeReturnDatabaseHookForTest: ((ShoppiDatabase) -> Unit)? = null
@@ -36,21 +37,22 @@ class AppDatabaseProvider(
         RestoreJournal(databaseFile(), restoreMarkerFile(), rollbackFile()) { interrupt?.invoke(it) }
     }
 
-    private fun ready() = !retiring && ownership != null && cachedDatabase != null &&
+    private fun ready() = !retiring && ownership != null && cachedDatabase?.isOpen == true &&
         journal.clean() && databaseFile().length() > 0
 
     suspend fun availableForSync(): Boolean = mutex.withLock { ready() }
 
-    /** Do not hold the provider mutex across a pass: transactions re-enter database(). */
-    suspend fun <T> withSyncAccess(block: suspend () -> T): T? {
+    /** Pin the open store for sync and raw snapshot reads. Do not hold the
+     * provider mutex across a pass: transactions re-enter database(). */
+    suspend fun <T> withStoreAccess(block: suspend () -> T): T? {
         mutex.withLock {
             if (!ready()) return null
-            activeWorkers++
+            activeUsers++
         }
         return try {
             block()
         } finally {
-            withContext(NonCancellable) { mutex.withLock { activeWorkers-- } }
+            withContext(NonCancellable) { mutex.withLock { activeUsers-- } }
         }
     }
 
@@ -72,11 +74,13 @@ class AppDatabaseProvider(
         lock?.close()
     }
 
-    suspend fun database(): ShoppiDatabase = owned {
-        val db = cachedDatabase?.also { check(ready()) }
-            ?: openLocked().also { cachedDatabase = it }
-        beforeReturnDatabaseHookForTest?.invoke(db)
-        db
+    suspend fun database(): ShoppiDatabase = withContext(Dispatchers.IO) {
+        owned {
+            val db = cachedDatabase?.also { check(ready()) }
+                ?: openLocked().also { cachedDatabase = it }
+            beforeReturnDatabaseHookForTest?.invoke(db)
+            db
+        }
     }
 
     private suspend fun openLocked(): ShoppiDatabase {
@@ -137,7 +141,7 @@ class AppDatabaseProvider(
         }
 
     private fun closeLocked() {
-        check(activeWorkers == 0) { "Sync in progress" }
+        check(activeUsers == 0) { "Database in use" }
         cachedDatabase?.let {
             if (it.isOpen) RecoveryValidator.checkpoint(it)
             it.close()
@@ -145,13 +149,15 @@ class AppDatabaseProvider(
         }
     }
 
-    suspend fun closeForRestore() = StoreSync.restoreStore { closed ->
-        mutex.withLock {
-            if (cachedDatabase != null) {
-                closeLocked()
-                closed()
+    suspend fun closeForRestore() = withContext(Dispatchers.IO) {
+        StoreSync.restoreStore { closed ->
+            mutex.withLock {
+                if (cachedDatabase != null) {
+                    closeLocked()
+                    closed()
+                }
+                release()
             }
-            release()
         }
     }
 }

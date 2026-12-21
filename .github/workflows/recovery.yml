@@ -53,7 +53,7 @@ jobs:
               print(t.get('name'))
               for error in t:
                   print((error.text or '')[:1200])
-          assert len(tests) >= 27 and all(len(t) == 0 for t in tests)
+          assert len(tests) >= 30 and all(len(t) == 0 for t in tests)
           PY
       - name: Exercise graph and worker with synthetic configuration
         run: |
