@@ -3,6 +3,8 @@ package com.shoppi.feature.invoices.list
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.paging.PagingDataEvent
+import androidx.paging.PagingDataPresenter
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import com.google.common.truth.Truth.assertThat
@@ -10,9 +12,14 @@ import com.shoppi.data.invoice.InvoiceListRow
 import com.shoppi.data.invoice.PaymentStatus
 import com.shoppi.database.entity.InvoiceDraftEntity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -185,6 +192,48 @@ class InvoiceListViewModelTest {
         clock.advanceUntilIdle()
         assertThat(events).containsExactly("old stopped", "published 42").inOrder()
         assertThat(vm.items.value).isSameInstanceAs(current)
+    }
+
+    @Test
+    fun latePageCannotReplaceNewerRowsOrChangeTheirOrder() = runTest(dispatcher) {
+        val completed = mutableListOf<String>()
+        val vm = InvoiceListViewModel(
+            companyId = "company-1",
+            pagingFlow = { _, query, _, _ ->
+                Pager<Int, InvoiceListRow>(PagingConfig(pageSize = 25)) {
+                    object : PagingSource<Int, InvoiceListRow>() {
+                        override fun getRefreshKey(state: PagingState<Int, InvoiceListRow>): Int? = null
+
+                        override suspend fun load(params: LoadParams<Int>): LoadResult<Int, InvoiceListRow> {
+                            // Simulate a read that finishes even after its caller cancels.
+                            return withContext(NonCancellable) {
+                                if (query == "4") delay(1_000)
+                                completed += query
+                                val rows = listOf("B", "A").map {
+                                    row("$query$it", "$query$it", "Buyer", PaymentStatus.PAID)
+                                }
+                                LoadResult.Page<Int, InvoiceListRow>(rows, prevKey = null, nextKey = null)
+                            }
+                        }
+                    }
+                }.flow
+            },
+            observeDraft = { MutableStateFlow(null) },
+            deleteDraft = {},
+        )
+        val presenter = object : PagingDataPresenter<InvoiceListRow>(dispatcher) {
+            override suspend fun presentPagingDataEvent(event: PagingDataEvent<InvoiceListRow>) = Unit
+        }
+        backgroundScope.launch { vm.items.collectLatest { presenter.collectFrom(it) } }
+        testScheduler.advanceTimeBy(1)
+        vm.onQueryChange("4")
+        testScheduler.advanceTimeBy(301)
+        vm.onQueryChange("42")
+        testScheduler.advanceTimeBy(301)
+        assertThat(presenter.snapshot().items.map { it.id }).containsExactly("42B", "42A").inOrder()
+        testScheduler.advanceTimeBy(1_000)
+        assertThat(completed).containsExactly("", "42", "4").inOrder()
+        assertThat(presenter.snapshot().items.map { it.id }).containsExactly("42B", "42A").inOrder()
     }
 
     @Test
