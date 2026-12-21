@@ -33,7 +33,10 @@ import com.shoppi.model.preset.PresetDefinition
 import com.shoppi.model.purchase.localDateKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 
@@ -222,6 +226,7 @@ class DashboardViewModel internal constructor(
     private val analyticsRepository: AnalyticsRepository? = null,
     private val dismissedInsightsRepository: DismissedInsightsRepository? = null,
     actorRole: Role? = null,
+    private val insightDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     constructor(
@@ -236,6 +241,7 @@ class DashboardViewModel internal constructor(
         observeCustomPresetLabels: () -> Flow<Map<String, String>> = { flowOf(emptyMap()) },
         analyticsRepository: AnalyticsRepository? = null,
         dismissedInsightsRepository: DismissedInsightsRepository? = null,
+        insightDispatcher: CoroutineDispatcher = Dispatchers.Default,
     ) : this(
         dashboardRepository = dashboardRepository,
         notificationRepository = notificationRepository,
@@ -250,6 +256,7 @@ class DashboardViewModel internal constructor(
         analyticsRepository = analyticsRepository,
         dismissedInsightsRepository = dismissedInsightsRepository,
         actorRole = role,
+        insightDispatcher = insightDispatcher,
     )
 
     private var actorRole: Role? = actorRole
@@ -293,6 +300,9 @@ class DashboardViewModel internal constructor(
     private var insightItemsJob: Job? = null
     private var insightSuppliersJob: Job? = null
     private var insightMovementsJob: Job? = null
+    private var insightComputationJob: Job? = null
+    private var poCountsJob: Job? = null
+    private var poCountsRequest = 0L
     private var undoExpiryJob: Job? = null
 
     init {
@@ -375,6 +385,7 @@ class DashboardViewModel internal constructor(
      * sections are live flows; [refresh] already reloads PO counts too.
      */
     fun onResume() {
+        DashboardPerfTrace.resume()
         loadPoCounts()
     }
 
@@ -475,20 +486,29 @@ class DashboardViewModel internal constructor(
     }
 
     private fun loadPoCounts() {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(poCounts = DashboardSectionState.Loading)
+        DashboardPerfTrace.poCountsLoad()
+        val request = ++poCountsRequest
+        poCountsJob?.cancel()
+        poCountsJob = viewModelScope.launch {
+            if (request == poCountsRequest) {
+                _uiState.value = _uiState.value.copy(poCounts = DashboardSectionState.Loading)
+            }
             try {
                 val counts = dashboardRepository.poPanelCounts(
                     companyId = companyId,
                     todayKey = localDateKey(clock.nowMillis()),
                 )
-                _uiState.value = _uiState.value.copy(
-                    poCounts = DashboardSectionState.Ready(counts),
-                )
+                if (request == poCountsRequest) {
+                    _uiState.value = _uiState.value.copy(
+                        poCounts = DashboardSectionState.Ready(counts),
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(poCounts = DashboardSectionState.Error)
+                if (request == poCountsRequest) {
+                    _uiState.value = _uiState.value.copy(poCounts = DashboardSectionState.Error)
+                }
             }
         }
     }
@@ -659,6 +679,7 @@ class DashboardViewModel internal constructor(
 
     private fun loadDismissals(unionWithCurrent: Boolean = false) {
         val store = dismissedInsightsRepository ?: return
+        DashboardPerfTrace.dismissalLoad()
         viewModelScope.launch {
             val persistedReorder = try {
                 store.load(userId, companyId, InsightDismissKind.REORDER)
@@ -840,6 +861,8 @@ class DashboardViewModel internal constructor(
      * stay pending-hidden (Loading) regardless of cached data.
      */
     private fun recomputeInsights() {
+        DashboardPerfTrace.insightRecomputeRequest()
+        insightComputationJob?.cancel()
         val current = _uiState.value
         if (!current.permissions.canViewAnalytics) {
             _uiState.value = current.copy(
@@ -854,64 +877,86 @@ class DashboardViewModel internal constructor(
         val reorderReady = insightItemsLoaded && insightSuppliersLoaded && insightMovementsLoaded
         val anomaliesReady = insightItemsLoaded && insightMovementsLoaded
 
-        val reorderSection: DashboardSectionState<ReorderSectionData> = when {
-            reorderReady -> {
-                val activeItems = rawInsightItems
-                    .filter { it.status == "active" }
-                    .sortedBy { it.name.lowercase() }
-                val leadTimeBySupplierId = rawInsightSuppliers.associate { it.partyId to it.leadTimeDays }
-                val analyses = analyzeAllItems(
-                    items = activeItems.map { item ->
-                        ReorderItemInput(
-                            id = item.id,
-                            name = item.name,
-                            sku = item.sku,
-                            status = item.status,
-                            currentStockMilli = item.currentStockMilli,
-                            currentReorderPointMilli = item.reorderPointMilli,
-                            supplierId = item.supplierId,
+        val items = rawInsightItems
+        val suppliers = rawInsightSuppliers
+        val movements = rawInsightMovements
+        val reorderKeys = dismissedReorderKeys
+        val anomalyKeys = dismissedAnomalyKeys
+        val anomaliesFailed = insightItemsFailed || insightMovementsFailed
+        val reorderFailed = anomaliesFailed || insightSuppliersFailed
+
+        insightComputationJob = viewModelScope.launch {
+            DashboardPerfTrace.insightRecomputeStart()
+            val (reorderSection, anomalySection) = withContext(insightDispatcher) {
+                val worker = coroutineContext
+                val reorderSection: DashboardSectionState<ReorderSectionData> = when {
+                    reorderReady -> {
+                        val activeItems = items
+                            .filter { it.status == "active" }
+                            .sortedBy { it.name.lowercase() }
+                        val leadTimeBySupplierId = suppliers.associate { it.partyId to it.leadTimeDays }
+                        val analyses = analyzeAllItems(
+                            items = activeItems.map { item ->
+                                ReorderItemInput(
+                                    id = item.id,
+                                    name = item.name,
+                                    sku = item.sku,
+                                    status = item.status,
+                                    currentStockMilli = item.currentStockMilli,
+                                    currentReorderPointMilli = item.reorderPointMilli,
+                                    supplierId = item.supplierId,
+                                )
+                            },
+                            movements = movements,
+                            leadTimeBySupplierId = leadTimeBySupplierId,
+                            nowMillis = now,
+                            checkCancellation = { worker.ensureActive() },
                         )
-                    },
-                    movements = rawInsightMovements,
-                    leadTimeBySupplierId = leadTimeBySupplierId,
-                    nowMillis = now,
-                )
-                val visible = visibleReorderAnalyses(analyses, dismissedReorderKeys)
-                DashboardSectionState.Ready(
-                    ReorderSectionData(totalVisible = visible.size, top = visible.take(REORDER_TOP_COUNT)),
+                        val visible = visibleReorderAnalyses(analyses, reorderKeys)
+                        DashboardSectionState.Ready(
+                            ReorderSectionData(totalVisible = visible.size, top = visible.take(REORDER_TOP_COUNT)),
+                        )
+                    }
+                    reorderFailed ->
+                        DashboardSectionState.Error
+                    else -> DashboardSectionState.Loading
+                }
+
+                val anomalySection: DashboardSectionState<AnomalySectionData> = when {
+                    anomaliesReady -> {
+                        val cutoff = now - ANOMALY_WINDOW_DAYS * DAY_MS
+                        val alerts = analyzeMovements(
+                            movements = movements.filter { it.createdAtMillis >= cutoff },
+                            nowMillis = now,
+                            checkCancellation = { worker.ensureActive() },
+                        )
+                        val visible = visibleAnomalyAlerts(alerts, anomalyKeys)
+                        val itemsById = items.associateBy { it.id }
+                        DashboardSectionState.Ready(
+                            AnomalySectionData(
+                                count = visible.size,
+                                top = visible.take(ANOMALY_TOP_COUNT).map { alert ->
+                                    alert to itemsById[alert.itemId]?.name
+                                },
+                            ),
+                        )
+                    }
+                    anomaliesFailed -> DashboardSectionState.Error
+                    else -> DashboardSectionState.Loading
+                }
+
+                reorderSection to anomalySection
+            }
+            ensureActive()
+            val latest = _uiState.value
+            if (latest.permissions.canViewAnalytics) {
+                DashboardPerfTrace.insightPublish()
+                _uiState.value = latest.copy(
+                    reorderSuggestions = reorderSection,
+                    anomalies = anomalySection,
                 )
             }
-            insightItemsFailed || insightSuppliersFailed || insightMovementsFailed ->
-                DashboardSectionState.Error
-            else -> DashboardSectionState.Loading
         }
-
-        val anomalySection: DashboardSectionState<AnomalySectionData> = when {
-            anomaliesReady -> {
-                val cutoff = now - ANOMALY_WINDOW_DAYS * DAY_MS
-                val alerts = analyzeMovements(
-                    movements = rawInsightMovements.filter { it.createdAtMillis >= cutoff },
-                    nowMillis = now,
-                )
-                val visible = visibleAnomalyAlerts(alerts, dismissedAnomalyKeys)
-                val itemsById = rawInsightItems.associateBy { it.id }
-                DashboardSectionState.Ready(
-                    AnomalySectionData(
-                        count = visible.size,
-                        top = visible.take(ANOMALY_TOP_COUNT).map { alert ->
-                            alert to itemsById[alert.itemId]?.name
-                        },
-                    ),
-                )
-            }
-            insightItemsFailed || insightMovementsFailed -> DashboardSectionState.Error
-            else -> DashboardSectionState.Loading
-        }
-
-        _uiState.value = current.copy(
-            reorderSuggestions = reorderSection,
-            anomalies = anomalySection,
-        )
     }
 
     private companion object {

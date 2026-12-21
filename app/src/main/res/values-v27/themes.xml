@@ -1,0 +1,10 @@
+<resources>
+    <!-- API 27+ can use dark icons on both light system bars. -->
+    <style name="Theme.Shoppi" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/shoppi_light_background</item>
+        <item name="android:statusBarColor">@color/shoppi_light_background</item>
+        <item name="android:navigationBarColor">@color/shoppi_light_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

@@ -1,5 +1,9 @@
 package com.shoppi.app.invoices
 
+import com.shoppi.app.documents.PageGeometryShadow
+import com.shoppi.app.documents.assertPdfGeometry
+import com.shoppi.feature.invoices.document.InvoicePdfRenderer
+
 import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -57,7 +61,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w390dp-h844dp")
+@Config(sdk = [36], qualifiers = "w390dp-h844dp", shadows = [PageGeometryShadow::class])
 class InvoiceDocumentScreenshotTest {
 
     @get:Rule
@@ -92,6 +96,9 @@ class InvoiceDocumentScreenshotTest {
         // The baselines frame one whole A4 page; a second page would
         // push the summary sheet outside the captured window.
         assertThat(plan.pages).hasSize(1)
+        assertPdfGeometry(1, 595, 842) { context, output, indices ->
+            InvoicePdfRenderer.writePdfTo(context, document, plan, output, indices)
+        }
         compose.setContent {
             ShoppiTheme(darkTheme = false) {
                 Box(

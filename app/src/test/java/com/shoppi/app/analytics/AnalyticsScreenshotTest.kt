@@ -7,7 +7,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.shoppi.data.analytics.AnalyticsCategoryRow
 import com.shoppi.data.party.SupplierListItem
@@ -58,7 +62,7 @@ class AnalyticsScreenshotTest {
     @Config(sdk = [36], qualifiers = "w1280dp-h800dp")
     fun analyticsTabletLight() = capture(darkTheme = false, file = "analytics-tablet-light.png")
 
-    /** Fix-round pin: with In Stock absent, Low/Out keep amber/red hues. */
+    /** With In Stock absent, Low/Out keep their status keys in the green palette. */
     @Test
     fun analyticsDonutLowOutPhoneLight() = capture(
         darkTheme = false,
@@ -66,7 +70,28 @@ class AnalyticsScreenshotTest {
         state = fixtureState(withoutInStock = true),
     )
 
-    private fun capture(darkTheme: Boolean, file: String, state: AnalyticsUiState = fixtureState()) {
+    @Test
+    fun analyticsDonutNegativePhoneLight() = capture(
+        darkTheme = false,
+        file = "analytics-donut-negative-phone-light.png",
+        state = fixtureState(includeNegative = true),
+        assertNegativeLegend = true,
+    )
+
+    @Test
+    fun analyticsDonutNegativePhoneDark() = capture(
+        darkTheme = true,
+        file = "analytics-donut-negative-phone-dark.png",
+        state = fixtureState(includeNegative = true),
+        assertNegativeLegend = true,
+    )
+
+    private fun capture(
+        darkTheme: Boolean,
+        file: String,
+        state: AnalyticsUiState = fixtureState(),
+        assertNegativeLegend: Boolean = false,
+    ) {
         compose.setContent {
             ShoppiTheme(darkTheme = darkTheme) {
                 AnalyticsScreen(
@@ -88,6 +113,16 @@ class AnalyticsScreenshotTest {
         }
         compose.onNodeWithTag("analytics-card-total-value-value", useUnmergedTree = true)
             .assertIsDisplayed()
+        if (assertNegativeLegend) {
+            compose.onNodeWithText("− Negative", substring = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+            // Scroll past the minimum visible position so the last legend row
+            // has comfortable space below it in the review capture.
+            compose.onNodeWithTag("analytics-chart-stock-status")
+                .performTouchInput { swipeUp() }
+            compose.onNodeWithText("− Negative", substring = true).assertIsDisplayed()
+        }
         compose.onRoot().captureRoboImage("src/test/roborazzi/" + file)
     }
 
@@ -127,7 +162,10 @@ class AnalyticsScreenshotTest {
             outboundMilli = 12_000,
         )
 
-    private fun fixtureState(withoutInStock: Boolean = false): AnalyticsUiState {
+    private fun fixtureState(
+        withoutInStock: Boolean = false,
+        includeNegative: Boolean = false,
+    ): AnalyticsUiState {
         val items = listOf(
             lite("item-1", "Ceiling Fan", "FAN-1200", "cat-1", 10_000, 5_000),
             lite("item-2", "LED Bulb 9W", "BULB-9W", "cat-1", 2_000, 5_000),
@@ -162,7 +200,14 @@ class AnalyticsScreenshotTest {
                 ),
             ),
             statusDistribution = AnalyticsSectionState.Ready(
-                if (withoutInStock) {
+                if (includeNegative) {
+                    listOf(
+                        StatusSlice(kind = StockStatus.IN, count = 2),
+                        StatusSlice(kind = StockStatus.LOW, count = 1),
+                        StatusSlice(kind = StockStatus.OUT, count = 1),
+                        StatusSlice(kind = StockStatus.NEGATIVE, count = 1),
+                    )
+                } else if (withoutInStock) {
                     listOf(
                         StatusSlice(kind = StockStatus.LOW, count = 1),
                         StatusSlice(kind = StockStatus.OUT, count = 3),

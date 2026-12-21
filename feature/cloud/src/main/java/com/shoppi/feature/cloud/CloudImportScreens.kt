@@ -8,10 +8,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,8 +38,12 @@ import com.shoppi.data.cloud.CloudImportRepository
 import com.shoppi.data.cloud.ImportTarget
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
+import com.shoppi.designsystem.components.ShoppiLinearProgress
+import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiPasswordField
+import com.shoppi.designsystem.components.shoppiHeading
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 
 /**
  * The seams :app composes into this module. A CompositionLocal keeps
@@ -243,8 +247,7 @@ private fun DataFoundScreen(state: CloudUiState, onEvent: (CloudEvent) -> Unit) 
         Text(
             text = "Data found on the cloud",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.testTag("dataFoundTitle"),
+            modifier = Modifier.testTag("dataFoundTitle").shoppiHeading(),
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -292,8 +295,7 @@ private fun ReplaceConfirmScreen(onEvent: (CloudEvent) -> Unit) {
         Text(
             text = "Replace this tablet's shop setup?",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.testTag("replaceConfirmTitle"),
+            modifier = Modifier.testTag("replaceConfirmTitle").shoppiHeading(),
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -325,7 +327,7 @@ private fun UnlockSetupScreen(state: CloudUiState, onEvent: (CloudEvent) -> Unit
         Text(
             text = "Set your unlock password",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            modifier = Modifier.shoppiHeading(),
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -353,7 +355,7 @@ private fun UnlockSetupScreen(state: CloudUiState, onEvent: (CloudEvent) -> Unit
                 text = error,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.testTag("unlockError"),
+                modifier = Modifier.testTag("unlockError").shoppiPoliteLiveRegion(),
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -366,34 +368,31 @@ private fun UnlockSetupScreen(state: CloudUiState, onEvent: (CloudEvent) -> Unit
 }
 
 @Composable
-private fun DownloadingScreen(state: CloudUiState) {
+internal fun DownloadingScreen(state: CloudUiState) {
     val progress = state.progress
     val total = progress?.total
     CenteredCard {
         Text(
             text = "Downloading your store",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            modifier = Modifier.shoppiHeading(),
         )
         Spacer(modifier = Modifier.height(12.dp))
+        val message = if (progress != null && total != null) {
+            "${progress.entityKind}: ${progress.downloaded} / $total"
+        } else {
+            "Preparing your store…"
+        }
+        val progressModifier = Modifier.fillMaxWidth().testTag("cloudDownloadProgress")
         if (progress != null && total != null && total > 0) {
-            LinearProgressIndicator(
+            ShoppiLinearProgress(
                 progress = { (progress.downloaded.toFloat() / total).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().testTag("cloudDownloadProgress"),
+                modifier = progressModifier,
+                message = message,
             )
         } else {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("cloudDownloadProgress"))
+            ShoppiLoadingState(modifier = progressModifier, message = message)
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = if (progress != null && total != null) {
-                "${progress.entityKind}: ${progress.downloaded} / $total"
-            } else {
-                "Preparing your store…"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -412,7 +411,7 @@ private fun CloudStatusScreen(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            modifier = Modifier.shoppiHeading(),
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -420,6 +419,7 @@ private fun CloudStatusScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Start,
+            modifier = Modifier.shoppiPoliteLiveRegion(),
         )
         Spacer(modifier = Modifier.height(16.dp))
         if (primaryText != null) {
@@ -447,9 +447,7 @@ private fun CenteredProgress(text: String, tag: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator(modifier = Modifier.testTag(tag))
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(text = text, style = MaterialTheme.typography.bodyMedium)
+        ShoppiLoadingState(modifier = Modifier.testTag(tag), message = text)
     }
 }
 
@@ -459,12 +457,12 @@ private fun CenteredCard(
     content: @Composable ColumnScopeOfCard.() -> Unit,
 ) {
     Box(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier.fillMaxSize().imePadding().padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         ShoppiCard(modifier = modifier.widthIn(max = 480.dp).fillMaxWidth()) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = content,
             )

@@ -153,13 +153,17 @@ class MlKitBarcodeDetector private constructor(
         context: Context,
         lifecycleOwner: LifecycleOwner,
         previewView: PreviewView,
+        onBindFailure: () -> Unit,
     ) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
             if (closed.get()) return@addListener
             val provider = runCatching { providerFuture.get() }
                 .onFailure { error -> Log.w(TAG, "Camera provider unavailable", error) }
-                .getOrNull() ?: return@addListener
+                .getOrNull() ?: run {
+                    onBindFailure()
+                    return@addListener
+                }
             cameraProvider = provider
             val preview = Preview.Builder().build().also {
                 it.surfaceProvider = previewView.surfaceProvider
@@ -191,6 +195,7 @@ class MlKitBarcodeDetector private constructor(
                 )
             }.onFailure { error -> Log.w(TAG, "Failed to bind camera to lifecycle", error) }
                 .getOrNull()
+            if (camera == null) onBindFailure()
         }, ContextCompat.getMainExecutor(context))
     }
 
@@ -200,8 +205,9 @@ class MlKitBarcodeDetector private constructor(
             context: Context,
             lifecycleOwner: LifecycleOwner,
             previewView: PreviewView,
+            onBindFailure: () -> Unit = {},
         ): MlKitBarcodeDetector = stillDetector().also {
-            it.bindCamera(context, lifecycleOwner, previewView)
+            it.bindCamera(context, lifecycleOwner, previewView, onBindFailure)
         }
 
         /** Still-only detector (photo decode / tests): no camera is bound. */

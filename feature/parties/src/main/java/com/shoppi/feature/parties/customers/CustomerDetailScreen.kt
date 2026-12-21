@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -20,15 +21,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import com.shoppi.data.invoice.InvoiceListRow
 import com.shoppi.data.invoice.PaymentStatus
 import com.shoppi.data.party.CustomerDebtSummary
 import com.shoppi.designsystem.components.ShoppiBadge
+import com.shoppi.designsystem.components.shoppiMinTouchTarget
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import com.shoppi.designsystem.components.ShoppiBadgeTone
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
@@ -37,6 +39,8 @@ import com.shoppi.designsystem.components.ShoppiIconButton
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiSectionHeader
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -82,6 +86,7 @@ fun CustomerDetailScreen(
     purchaseHistoryLoading: Boolean = false,
     purchaseHistoryError: String? = null,
     onOpenInvoice: ((invoiceId: String) -> Unit)? = null,
+    scrollState: ScrollState = rememberScrollState(),
 ) {
     if (summary == null) {
         if (loading) {
@@ -95,14 +100,13 @@ fun CustomerDetailScreen(
                     Text(
                         text = "Customer details",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
                     )
                 }
                 Text(
                     text = error,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("customerDetailError"),
+                    modifier = Modifier.testTag("customerDetailError").shoppiPoliteLiveRegion(),
                 )
             }
         }
@@ -122,7 +126,7 @@ fun CustomerDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(vertical = ShoppiSpacing.large),
     ) {
         DetailHeaderRow(onClose = onClose) {
@@ -130,7 +134,6 @@ fun CustomerDetailScreen(
                 Text(
                     text = summary.name,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("customerDetailName"),
                 )
                 FlowRow(
@@ -334,8 +337,11 @@ private fun DetailRow(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyLarge,
-            fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+            style = if (mono) {
+                ShoppiMonoTextStyle
+            } else {
+                MaterialTheme.typography.bodyLarge
+            },
             color = if (onClick != null) {
                 MaterialTheme.colorScheme.primary
             } else {
@@ -343,7 +349,15 @@ private fun DetailRow(
             },
             modifier = Modifier
                 .testTag(valueTestTag)
-                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+                .then(
+                    if (onClick != null) {
+                        Modifier
+                            .clickable(role = Role.Button) { onClick() }
+                            .shoppiMinTouchTarget()
+                    } else {
+                        Modifier
+                    },
+                ),
         )
     }
 }
@@ -366,19 +380,16 @@ private fun OutstandingRow(
             } else {
                 MaterialTheme.typography.bodyMedium
             },
-            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = formatOutstandingPaise(amountPaise),
-            style = if (emphasized) {
+            style = (if (emphasized) {
                 MaterialTheme.typography.titleMedium
             } else {
                 MaterialTheme.typography.bodyLarge
-            },
-            fontFamily = FontFamily.Monospace,
-            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
+            }).withShoppiMono(),
             modifier = Modifier.testTag(amountTestTag),
         )
     }
@@ -502,7 +513,6 @@ private fun PurchaseHistoryRow(
                 Text(
                     text = row.invoiceNo,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("purchaseHistoryNumber-" + row.id),
                 )
                 Text(
@@ -515,9 +525,7 @@ private fun PurchaseHistoryRow(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = formatOutstandingPaise(row.grandTotalPaise),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
+                    style = ShoppiMonoTextStyle,
                     modifier = Modifier.testTag("purchaseHistoryTotal-" + row.id),
                 )
                 ShoppiBadge(

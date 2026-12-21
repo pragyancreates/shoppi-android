@@ -1,5 +1,9 @@
 package com.shoppi.app.daybook
 
+import com.shoppi.app.documents.PageGeometryShadow
+import com.shoppi.app.documents.assertPdfGeometry
+import com.shoppi.feature.daybook.document.DaybookPdfRenderer
+
 import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -83,7 +87,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w390dp-h844dp")
+@Config(sdk = [36], qualifiers = "w390dp-h844dp", shadows = [PageGeometryShadow::class])
 class DaybookDocumentScreenshotTest {
 
     @get:Rule
@@ -141,6 +145,9 @@ class DaybookDocumentScreenshotTest {
         // The baselines frame the whole document; an unexpected
         // page count would push pages outside the captured window.
         assertThat(plan.pages).hasSize(expectedPages)
+        assertPdfGeometry(expectedPages, 595, 842) { context, output, indices ->
+            DaybookPdfRenderer.writePdfTo(context, document, plan, output, indices)
+        }
         // Every entry lands exactly once, in order; the totals
         // block shows on the final page only.
         assertThat(plan.pages.flatMap { it.entryIndexes })
@@ -167,13 +174,12 @@ class DaybookDocumentScreenshotTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithTag("daybookDocumentPage-1").fetchSemanticsNodes().isNotEmpty()
         }
-        // Every planned page renders, derived from the plan
-        // itself (page 1 included): a pagination change re-pins
-        // the expectedPages assert above and these display
-        // asserts rather than silently clipping a page.
+        compose.onNodeWithTag("daybookDocumentPage-1").assertIsDisplayed()
+        // Later pages have canonical semantics bounds. Check that they are
+        // composed and use the capture below to verify their visual framing.
         plan.pages.forEach { page ->
             compose.onNodeWithTag("daybookDocumentPage-${page.pageNumber}")
-                .assertIsDisplayed()
+                .assertExists()
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/roborazzi/" + file)

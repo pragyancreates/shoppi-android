@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -25,6 +26,7 @@ import com.shoppi.feature.ledgers.document.StatementDocumentViewModel
 import com.shoppi.feature.ledgers.list.LedgerListScreen
 import com.shoppi.feature.ledgers.list.LedgerListViewModel
 import com.shoppi.model.auth.Role
+import com.shoppi.designsystem.theme.rememberShoppiNavTransitions
 
 private const val LEDGERS_LIST_ROUTE = "list"
 private const val LEDGERS_DETAIL_ROUTE = "detail/{partyId}"
@@ -171,10 +173,15 @@ fun LedgersNavHost(
         onConsumedOpenRequest()
     }
 
+    val transitions = rememberShoppiNavTransitions<NavBackStackEntry>()
     NavHost(
         navController = navController,
         startDestination = LEDGERS_LIST_ROUTE,
         modifier = modifier.fillMaxSize(),
+        enterTransition = transitions.enterTransition,
+        exitTransition = transitions.exitTransition,
+        popEnterTransition = transitions.popEnterTransition,
+        popExitTransition = transitions.popExitTransition,
     ) {
         composable(LEDGERS_LIST_ROUTE) {
             // Resume-only refresh (not on every recomposition): the list VM

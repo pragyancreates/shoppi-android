@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- White shopping bag, kept inside the adaptive-icon 72dp safe zone. -->
+    <path
+        android:pathData="M36,48 L72,48 L69,80 L39,80 Z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M45,48 L45,43 A9,9 0 0 0 63,43 L63,48"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

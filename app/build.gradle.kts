@@ -105,12 +105,15 @@ android {
                 "proguard-rules.pro"
             )
         }
-        // Macrobenchmark target variant: same R8-minified, non-debuggable
-        // configuration as release, signed locally with the debug key (M21 T6).
+        // Release optimization with a separate Android sandbox and no live cloud credentials.
         create("benchmark") {
             initWith(getByName("release"))
+            applicationIdSuffix = ".benchmark"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
+            buildConfigField("String", "SUPABASE_URL", "\"\"")
+            buildConfigField("String", "SUPABASE_ANON_KEY", "\"\"")
+            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
         }
     }
 

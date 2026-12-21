@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
@@ -29,6 +28,7 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.shoppi.data.ledger.LedgerHeaderTotals
 import com.shoppi.data.ledger.LedgerListRow
+import com.shoppi.designsystem.components.shoppiListImePadding
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiChip
 import com.shoppi.designsystem.components.ShoppiEmptyState
@@ -212,7 +212,6 @@ private fun LedgerHeaderTotalsBox(
                 Text(
                     text = Money(totals.totalDebtPaise).formatInr(),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("ledgerHeaderDebt"),
                 )
                 Text(
@@ -286,7 +285,7 @@ private fun LedgerListContent(
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().shoppiListImePadding(),
             ) {
                 items(
                     count = pagingItems.itemCount,
@@ -351,7 +350,6 @@ private fun LedgerRow(
                 Text(
                     text = row.name,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
                 val phone = row.phone
                 if (phone != null) {
@@ -376,11 +374,10 @@ private fun LedgerRow(
             }
             Text(
                 text = Money(row.totalDebtPaise).formatInr(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (row.totalDebtPaise > 0L) {
-                    FontWeight.SemiBold
+                style = if (row.totalDebtPaise > 0L) {
+                    MaterialTheme.typography.titleSmall
                 } else {
-                    FontWeight.Normal
+                    MaterialTheme.typography.bodyMedium
                 },
                 color = if (row.totalDebtPaise > 0L) {
                     MaterialTheme.colorScheme.onSurface

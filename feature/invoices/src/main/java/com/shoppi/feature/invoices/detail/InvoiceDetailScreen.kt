@@ -1,6 +1,5 @@
 package com.shoppi.feature.invoices.detail
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,14 +20,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.shoppi.data.invoice.InvoiceDetail
 import com.shoppi.data.invoice.InvoiceRepository
+import com.shoppi.designsystem.components.ShoppiAlertDialog
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
@@ -42,6 +39,8 @@ import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiTextField
 import com.shoppi.designsystem.components.ShoppiTextButton
+import com.shoppi.designsystem.components.shoppiHeading
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.feature.invoices.list.InvoiceMediumBreakpoint
 import com.shoppi.feature.invoices.list.formatInvoiceDate
@@ -159,7 +158,7 @@ fun InvoiceDetailScreen(
                                     style = MaterialTheme.typography.titleLarge,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).shoppiHeading(),
                                 )
                                 ShoppiBadge(
                                     text = paymentStatusLabel(detail.invoice.paymentStatus),
@@ -210,6 +209,7 @@ fun InvoiceDetailScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .padding(top = ShoppiSpacing.extraSmall)
+                                        .shoppiPoliteLiveRegion()
                                         .testTag("editNumberNotice"),
                                 )
                             }
@@ -221,7 +221,6 @@ fun InvoiceDetailScreen(
                                 Text(
                                     text = detail.sellerName,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
                                 )
                                 if (detail.sellerGstin.isNotBlank()) {
                                     Text(
@@ -252,7 +251,6 @@ fun InvoiceDetailScreen(
                                 Text(
                                     text = detail.buyer.name,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
                                 )
                                 if (detail.buyer.phone.isNotBlank()) {
                                     Text(text = detail.buyer.phone, style = MaterialTheme.typography.bodyMedium)
@@ -323,7 +321,6 @@ fun InvoiceDetailScreen(
                                                 Text(
                                                     text = line.description,
                                                     style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.SemiBold,
                                                 )
                                                 if (!line.modelNo.isNullOrBlank()) {
                                                     Text(
@@ -366,7 +363,6 @@ fun InvoiceDetailScreen(
                                             Text(
                                                 text = Money(line.lineTotalPaise).formatInr(),
                                                 style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
                                             )
                                         }
                                     }
@@ -449,7 +445,7 @@ fun InvoiceDetailScreen(
     }
 
     if (state.editNumberOpen) {
-        AlertDialog(
+        ShoppiAlertDialog(
             onDismissRequest = { viewModel.dismissEditNumber() },
             modifier = Modifier.testTag("editNumberDialog"),
             title = { Text(text = "Edit invoice number") },
@@ -550,7 +546,6 @@ private fun DetailSectionCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = ShoppiSpacing.small),
             )
             content()
@@ -567,7 +562,6 @@ private fun DetailMoneyRow(label: String, paise: Long, bold: Boolean = false, si
         Text(
             text = label,
             style = if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
         Text(
@@ -577,7 +571,6 @@ private fun DetailMoneyRow(label: String, paise: Long, bold: Boolean = false, si
                 Money(paise).formatInr()
             },
             style = if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
         )
     }
 }

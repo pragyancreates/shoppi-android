@@ -15,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.shoppi.designsystem.components.ShoppiAdaptiveSheet
 import com.shoppi.designsystem.components.ShoppiButton
@@ -55,7 +54,6 @@ internal fun AdjustStockSheet(
         Text(
             text = "Adjust stock",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),

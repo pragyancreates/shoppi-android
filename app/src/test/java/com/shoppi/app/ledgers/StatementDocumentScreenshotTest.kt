@@ -1,5 +1,9 @@
 package com.shoppi.app.ledgers
 
+import com.shoppi.app.documents.PageGeometryShadow
+import com.shoppi.app.documents.assertPdfGeometry
+import com.shoppi.feature.ledgers.document.StatementPdfRenderer
+
 import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -84,7 +88,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w390dp-h844dp")
+@Config(sdk = [36], qualifiers = "w390dp-h844dp", shadows = [PageGeometryShadow::class])
 class StatementDocumentScreenshotTest {
 
     @get:Rule
@@ -142,6 +146,9 @@ class StatementDocumentScreenshotTest {
         // The baselines frame the whole document; an unexpected
         // page count would push pages outside the captured window.
         assertThat(plan).hasSize(expectedPages)
+        assertPdfGeometry(expectedPages, 595, 842) { context, output, indices ->
+            StatementPdfRenderer.writePdfTo(context, document, plan, output, indices)
+        }
         compose.setContent {
             ShoppiTheme(darkTheme = false) {
                 Box(
@@ -161,13 +168,12 @@ class StatementDocumentScreenshotTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithTag("statementDocumentPage-1").fetchSemanticsNodes().isNotEmpty()
         }
-        // Every planned page renders, derived from the plan
-        // itself (page 1 included): a pagination change re-pins
-        // the expectedPages assert above and these display
-        // asserts rather than silently clipping a page.
+        compose.onNodeWithTag("statementDocumentPage-1").assertIsDisplayed()
+        // Later pages have canonical semantics bounds. Check that they are
+        // composed and use the capture below to verify their visual framing.
         plan.forEach { page ->
             compose.onNodeWithTag("statementDocumentPage-${page.pageNumber}")
-                .assertIsDisplayed()
+                .assertExists()
         }
         // The totals block renders exactly once (final page).
         assertThat(

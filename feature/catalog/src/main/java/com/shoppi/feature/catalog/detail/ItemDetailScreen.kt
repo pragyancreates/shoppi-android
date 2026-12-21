@@ -23,8 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.shoppi.database.entity.StockItemEntity
@@ -39,6 +37,7 @@ import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiTabRow
 import com.shoppi.designsystem.components.ShoppiTextField
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.designsystem.theme.ShoppiStockHealthyTextColor
 import com.shoppi.designsystem.theme.ShoppiStockLowTextColor
@@ -125,7 +124,6 @@ internal fun ItemDetailPane(
                 Text(
                     text = item.name,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("detailItemName-" + itemId).then(nameModifier),
                 )
                 FlowRow(
@@ -293,8 +291,6 @@ private fun DetailQuantityHero(item: StockItemEntity) {
             Text(
                 text = formatQuantityTrimmed(item.currentStockMilli),
                 style = MaterialTheme.typography.headlineMedium,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
                 color = color,
                 modifier = Modifier.testTag("detailQuantityHero"),
             )
@@ -339,8 +335,11 @@ private fun DetailGridRow(label: String, value: String, tag: String, mono: Boole
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+            style = if (mono) {
+                ShoppiMonoTextStyle
+            } else {
+                MaterialTheme.typography.bodyMedium
+            },
             modifier = Modifier.testTag(tag),
         )
     }
@@ -431,9 +430,7 @@ private fun BarcodeBlock(
                 }
                 Text(
                     text = barcode,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
+                    style = ShoppiMonoTextStyle,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().testTag("barcodeValueText"),
                 )

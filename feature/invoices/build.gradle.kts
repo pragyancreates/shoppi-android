@@ -13,8 +13,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    buildTypes {
+        create("benchmark") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "INVOICE_LIST_PERF_PROBES", "true")
+            buildConfigField("boolean", "BENCHMARK_TEST_TAG_IDS", "true")
+        }
+        debug {
+            buildConfigField("boolean", "INVOICE_LIST_PERF_PROBES", "false")
+            buildConfigField("boolean", "BENCHMARK_TEST_TAG_IDS", "false")
+        }
+        release {
+            buildConfigField("boolean", "INVOICE_LIST_PERF_PROBES", "false")
+            buildConfigField("boolean", "BENCHMARK_TEST_TAG_IDS", "false")
+        }
+    }
+
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

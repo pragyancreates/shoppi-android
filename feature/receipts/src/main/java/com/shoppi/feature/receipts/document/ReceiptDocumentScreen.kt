@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.shoppi.feature.receipts.document
 
 import android.content.ActivityNotFoundException
@@ -5,7 +7,10 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,11 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoppi.designsystem.components.ShoppiButton
+import com.shoppi.designsystem.components.ShoppiDocumentResetButton
+import com.shoppi.designsystem.components.rememberShoppiDocumentZoomState
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiEmptyState
 import com.shoppi.designsystem.components.ShoppiErrorState
@@ -94,6 +102,8 @@ fun ReceiptDocumentScreen(
     // which document the chosen URI belongs to; M12 precedent).
     var pendingSaveReceiptNo by rememberSaveable { mutableStateOf<String?>(null) }
     val currentDocument by rememberUpdatedState(document)
+    // D10: host-owned so reset chrome stays outside the scrolling document.
+    val zoomState = rememberShoppiDocumentZoomState()
     val currentPlan by rememberUpdatedState(plan)
 
     val writeSavedPdf: suspend (ReceiptDocument, ReceiptPlan, Uri) -> Unit =
@@ -265,8 +275,9 @@ fun ReceiptDocumentScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
+                verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = screenPadding),
@@ -280,9 +291,7 @@ fun ReceiptDocumentScreen(
                     },
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Print,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("receiptDocumentPrintButton"),
+                    modifier = Modifier.testTag("receiptDocumentPrintButton"),
                 )
                 ShoppiOutlinedButton(
                     text = "Share",
@@ -293,10 +302,7 @@ fun ReceiptDocumentScreen(
                     },
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Share,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = ShoppiSpacing.small)
-                        .testTag("receiptDocumentShareButton"),
+                    modifier = Modifier.testTag("receiptDocumentShareButton"),
                 )
                 ShoppiOutlinedButton(
                     text = "Save",
@@ -307,10 +313,7 @@ fun ReceiptDocumentScreen(
                     },
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Download,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = ShoppiSpacing.small)
-                        .testTag("receiptDocumentSaveButton"),
+                    modifier = Modifier.testTag("receiptDocumentSaveButton"),
                 )
             }
 
@@ -320,6 +323,7 @@ fun ReceiptDocumentScreen(
                         .fillMaxWidth()
                         .padding(horizontal = screenPadding)
                         .padding(top = ShoppiSpacing.medium)
+                        .shoppiPoliteLiveRegion()
                         .testTag("receiptDocumentActionError"),
                 ) {
                     Text(
@@ -361,22 +365,32 @@ fun ReceiptDocumentScreen(
                     )
                 }
                 else -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(ShoppiSpacing.medium),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        ShoppiDocumentResetButton(
+                            zoomState = zoomState,
                             modifier = Modifier
-                                .widthIn(max = 720.dp)
-                                .fillMaxWidth(),
+                                .align(Alignment.End)
+                                .padding(horizontal = ShoppiSpacing.medium),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(ShoppiSpacing.medium),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            ReceiptDocumentSheet(
-                                document = document,
-                                plan = plan,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = 720.dp)
+                                    .fillMaxWidth(),
+                            ) {
+                                ReceiptDocumentSheet(
+                                    document = document,
+                                    plan = plan,
+                                    zoomState = zoomState,
+                                    showResetChrome = false,
+                                )
+                            }
                         }
                     }
                 }

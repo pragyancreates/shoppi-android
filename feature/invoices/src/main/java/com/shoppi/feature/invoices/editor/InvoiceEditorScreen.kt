@@ -7,14 +7,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import com.shoppi.designsystem.components.ShoppiDatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,14 +29,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shoppi.feature.invoices.BuildConfig
 import com.shoppi.designsystem.components.ShoppiAdaptiveSheet
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
 import com.shoppi.designsystem.components.ShoppiButton
+import com.shoppi.designsystem.components.shoppiListImePadding
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiDropdownField
 import com.shoppi.designsystem.components.ShoppiIconButton
@@ -141,7 +143,7 @@ fun InvoiceEditorScreen(
         // the phone sticky totals/save bar (outside the scroll
         // column) stays reachable while typing. Zero inset when no
         // keyboard is shown, so this is a no-op in normal rendering.
-        Column(modifier = Modifier.fillMaxSize().imePadding()) {
+        Column(modifier = Modifier.fillMaxSize().shoppiListImePadding()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -264,7 +266,6 @@ fun InvoiceEditorScreen(
                 Text(
                     text = "Multiple items match",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = "Pick the item for this line.",
@@ -321,7 +322,7 @@ fun InvoiceEditorScreen(
             val datePickerState = rememberDatePickerState(
                 initialSelectedDateMillis = editorDateTextToUtcMillis(state.invoiceDateText),
             )
-            DatePickerDialog(
+            ShoppiDatePickerDialog(
                 onDismissRequest = { showDatePicker = false },
                 confirmButton = {
                     TextButton(
@@ -696,12 +697,18 @@ private fun EditorLineEditor(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = ShoppiSpacing.small)
+            .then(
+                if (BuildConfig.BENCHMARK_TEST_TAG_IDS) {
+                    Modifier.semantics { testTagsAsResourceId = true }
+                } else {
+                    Modifier
+                },
+            )
             .testTag("lineEditor-" + key),
     ) {
         Text(
             text = "Line " + (lineIndex + 1),
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
         )
         ShoppiTextField(
             value = line.description,
@@ -714,7 +721,13 @@ private fun EditorLineEditor(
                 .onFocusChanged { focus ->
                     if (!focus.isFocused) viewModel.onLineBlur(key)
                 }
-                .testTag("lineDescription-" + key),
+                .testTag(
+                    if (BuildConfig.BENCHMARK_TEST_TAG_IDS && lineIndex == 0) {
+                        "benchmarkInvoiceFirstLineDescription"
+                    } else {
+                        "lineDescription-" + key
+                    },
+                ),
         )
         val suggestions = state.dropdownSuggestions[key].orEmpty()
         if (suggestions.isNotEmpty() && !line.isService) {
@@ -829,8 +842,7 @@ private fun EditorLineEditor(
         val lineTotal = state.totals.lineResults.getOrNull(lineIndex)?.lineTotal
         Text(
             text = "Line total: " + (lineTotal?.formatInr() ?: "\u2014"),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall,
             modifier = Modifier
                 .padding(top = ShoppiSpacing.extraSmall)
                 .testTag("lineTotal-" + key),
@@ -855,8 +867,7 @@ private fun EditorLineEditor(
             ) {
                 Text(
                     text = "Serial numbers",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
                 ShoppiIconButton(
@@ -954,7 +965,6 @@ private fun EditorCatalogPanel(
             Text(
                 text = "Add from catalog",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text = "Search items or scan/type a code to append a line.",
@@ -1060,13 +1070,11 @@ private fun EditorTotalsContent(state: InvoiceEditorUiState) {
         Text(
             text = "Grand total",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = Money(totals.grandTotalPaise).formatInr(),
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.testTag("grandTotalText"),
         )
     }
@@ -1134,7 +1142,6 @@ private fun EditorTotalsPanel(
             Text(
                 text = "Totals",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = ShoppiSpacing.small),
             )
             EditorTotalsContent(state = state)
@@ -1170,7 +1177,6 @@ private fun EditorStickyTotalsBar(state: InvoiceEditorUiState, viewModel: Invoic
                     Text(
                         text = Money(state.totals.grandTotalPaise).formatInr(),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.testTag("grandTotalText"),
                     )
                 } else {
@@ -1200,7 +1206,6 @@ private fun EditorSectionCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = ShoppiSpacing.small),
             )
             content()

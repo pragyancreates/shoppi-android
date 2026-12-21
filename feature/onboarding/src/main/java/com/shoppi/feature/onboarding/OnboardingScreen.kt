@@ -5,6 +5,10 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,15 +21,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,28 +41,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.shoppi.data.backup.MAX_BACKUP_DATABASE_BYTES
+import com.shoppi.designsystem.components.ShoppiAlertDialog
+import com.shoppi.designsystem.components.shoppiHeading
+import com.shoppi.designsystem.components.ShoppiAuthScaffold
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
+import com.shoppi.designsystem.components.ShoppiDropdownMenu
+import com.shoppi.designsystem.components.ShoppiDropdownMenuItem
 import com.shoppi.designsystem.components.ShoppiIconButton
 import com.shoppi.designsystem.components.ShoppiIcons
+import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiPasswordField
 import com.shoppi.designsystem.components.ShoppiTextButton
 import com.shoppi.designsystem.components.ShoppiTextField
-import com.shoppi.designsystem.theme.Geist
-import com.shoppi.designsystem.theme.ShoppiBrandGreen
-import com.shoppi.designsystem.theme.ShoppiMuted
+import com.shoppi.designsystem.components.shoppiListImePadding
+import com.shoppi.designsystem.theme.ShoppiMotion
+import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.model.gst.IndianStates
 import com.shoppi.model.gst.ShopType
 import java.io.File
@@ -112,6 +119,10 @@ fun OnboardingScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Specs are read in composable scope; AnimatedContent's transitionSpec
+    // lambda is not composable, so hoist the ShoppiMotion tokens here.
+    val stepEnterSpec = ShoppiMotion.defaultEffects<Float>()
+    val stepExitSpec = ShoppiMotion.fastEffects<Float>()
 
     // Synchronous latch closes the click -> recomposition gap; the VM's
     // restoreBusy flag is authoritative once composition catches up.
@@ -157,6 +168,19 @@ fun OnboardingScreen(
     BackHandler(enabled = state.canGoBack()) {
         onEvent(OnboardingEvent.BackPressed)
     }
+    if (state.step == OnboardingStep.AdminAccount) {
+        // Keep the account form in the auth scaffold, not in nested scroll containers.
+        ShoppiAuthScaffold(
+            headerTitle = "Shoppi",
+            maxContentWidth = 520.dp,
+            footer = { BackContinueButtons(onEvent) },
+        ) {
+            OnboardingProgress(step = OnboardingStep.AdminAccount)
+            AdminAccountStep(state, onEvent)
+        }
+        RestoreDialogs(state = state, onEvent = onEvent)
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -168,52 +192,68 @@ fun OnboardingScreen(
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .shoppiListImePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = "Shoppi",
-                fontFamily = Geist,
-                fontWeight = FontWeight.Bold,
-                fontSize = 32.sp,
-                lineHeight = 40.sp,
-                color = ShoppiBrandGreen,
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.primary,
             )
             Spacer(modifier = Modifier.height(16.dp))
-            if (state.step != OnboardingStep.Done) {
-                OnboardingProgress(step = state.step)
-                Spacer(modifier = Modifier.height(16.dp))
+            AnimatedContent(
+                targetState = state.step,
+                transitionSpec = {
+                    // Fade-only: no default library spring size animation
+                    // outside ShoppiMotion / reduced-motion gating.
+                    (fadeIn(stepEnterSpec) togetherWith fadeOut(stepExitSpec)) using null
+                },
+                label = "onboardingProgress",
+            ) { step ->
+                if (step != OnboardingStep.Done) {
+                    OnboardingProgress(step = step)
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
             }
             ShoppiCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    when (state.step) {
-                        OnboardingStep.Welcome -> WelcomeStep(
-                            state = state,
-                            onEvent = onEvent,
-                            onRestoreClicked = {
-                                if (restorePickLatch || state.restoreBusy ||
-                                    state.restoreState !is OnboardingRestoreState.Idle
-                                ) return@WelcomeStep
-                                restorePickLatch = true
-                                onEvent(OnboardingEvent.RestoreBackupClicked)
-                                try {
-                                    openDocumentLauncher.launch(arrayOf("application/zip", "*/*"))
-                                } catch (e: Exception) {
-                                    // Terminal launch failure: do not leave the
-                                    // Restore button latched/busy forever.
-                                    restorePickLatch = false
-                                    onEvent(OnboardingEvent.RestorePickCancelled)
-                                }
-                            },
-                        )
-                        OnboardingStep.StoreDetails -> StoreDetailsStep(state, onEvent)
-                        OnboardingStep.AdminAccount -> AdminAccountStep(state, onEvent)
-                        OnboardingStep.ProductTypes -> ProductTypesStep(state, onEvent)
-                        OnboardingStep.Review -> ReviewStep(state, onEvent)
-                        OnboardingStep.Done -> DoneStep(state, onEvent)
+                Column(modifier = Modifier.padding(24.dp)) {
+                    AnimatedContent(
+                        targetState = state.step,
+                        transitionSpec = {
+                            // Use only the shared fade, without a default size animation.
+                            (fadeIn(stepEnterSpec) togetherWith fadeOut(stepExitSpec)) using null
+                        },
+                        label = "onboardingStep",
+                    ) { step ->
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            when (step) {
+                                OnboardingStep.Welcome -> WelcomeStep(
+                                    state = state,
+                                    onEvent = onEvent,
+                                    onRestoreClicked = {
+                                        if (restorePickLatch || state.restoreBusy ||
+                                            state.restoreState !is OnboardingRestoreState.Idle
+                                        ) return@WelcomeStep
+                                        restorePickLatch = true
+                                        onEvent(OnboardingEvent.RestoreBackupClicked)
+                                        try {
+                                            openDocumentLauncher.launch(arrayOf("application/zip", "*/*"))
+                                        } catch (e: Exception) {
+                                            // Terminal launch failure: do not leave the
+                                            // Restore button latched/busy forever.
+                                            restorePickLatch = false
+                                            onEvent(OnboardingEvent.RestorePickCancelled)
+                                        }
+                                    },
+                                )
+                                OnboardingStep.StoreDetails -> StoreDetailsStep(state, onEvent)
+                                OnboardingStep.AdminAccount -> Unit // Hosted above with the shared footer.
+                                OnboardingStep.ProductTypes -> ProductTypesStep(state, onEvent)
+                                OnboardingStep.Review -> ReviewStep(state, onEvent)
+                                OnboardingStep.Done -> DoneStep(state, onEvent)
+                            }
+                        }
                     }
                 }
             }
@@ -239,7 +279,10 @@ private fun OnboardingProgress(step: OnboardingStep) {
     )
     val currentIndex = steps.indexOfFirst { it.first == step }.coerceAtLeast(0)
     Column(
-        modifier = Modifier.fillMaxWidth().testTag("onboardingProgress"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboardingProgress")
+            .semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -252,7 +295,11 @@ private fun OnboardingProgress(step: OnboardingStep) {
                         .weight(1f)
                         .height(6.dp)
                         .background(
-                            if (index <= currentIndex) MaterialTheme.colorScheme.primary else ShoppiMuted,
+                            if (index <= currentIndex) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
                             shape = MaterialTheme.shapes.small,
                         ),
                 )
@@ -261,6 +308,7 @@ private fun OnboardingProgress(step: OnboardingStep) {
         Text(
             text = "Step " + (currentIndex + 1) + " of " + steps.size + ": " + steps[currentIndex].second,
             style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.shoppiHeading(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -277,7 +325,7 @@ private fun WelcomeStep(
             Text(
                 text = "Welcome to Shoppi",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                modifier = Modifier.shoppiHeading(),
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -309,7 +357,10 @@ private fun WelcomeStep(
         )
         state.restoreMessage?.let { message ->
             Row(
-                modifier = Modifier.fillMaxWidth().testTag("onboardingRestoreMessage"),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboardingRestoreMessage")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -342,7 +393,7 @@ private fun RestoreDialogs(
     when (val restoreState = state.restoreState) {
         is OnboardingRestoreState.Passphrase -> {
             var passphrase by remember { mutableStateOf("") }
-            AlertDialog(
+            ShoppiAlertDialog(
                 onDismissRequest = { onEvent(OnboardingEvent.RestoreDismissed) },
                 modifier = Modifier.testTag("onboardingRestorePassphraseDialog"),
                 title = { Text(text = "Restore backup") },
@@ -367,7 +418,9 @@ private fun RestoreDialogs(
                                 text = error,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.testTag("onboardingRestoreError"),
+                                modifier = Modifier
+                                    .testTag("onboardingRestoreError")
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
                     }
@@ -392,7 +445,7 @@ private fun RestoreDialogs(
         }
 
         is OnboardingRestoreState.Confirm -> {
-            AlertDialog(
+            ShoppiAlertDialog(
                 onDismissRequest = { onEvent(OnboardingEvent.RestoreDismissed) },
                 modifier = Modifier.testTag("onboardingRestoreConfirmDialog"),
                 title = { Text(text = "Restore this backup?") },
@@ -411,7 +464,8 @@ private fun RestoreDialogs(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier
-                                    .testTag("onboardingRestoreConfirmError"),
+                                    .testTag("onboardingRestoreConfirmError")
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
                     }
@@ -433,16 +487,12 @@ private fun RestoreDialogs(
         }
 
         is OnboardingRestoreState.Working -> {
-            AlertDialog(
+            ShoppiAlertDialog(
                 onDismissRequest = {},
                 modifier = Modifier.testTag("onboardingRestoreWorkingDialog"),
                 title = { Text(text = "Restoring backup") },
                 text = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator()
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(text = "Restoring your backup…")
-                    }
+                    ShoppiLoadingState(message = "Restoring your backup…")
                 },
                 confirmButton = {},
             )
@@ -534,7 +584,7 @@ private fun StoreDetailsStep(
             Text(
                 text = "Store details",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                modifier = Modifier.shoppiHeading(),
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -682,9 +732,9 @@ private fun StateFields(
                     )
                 },
             )
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ShoppiDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 IndianStates.all.forEach { option ->
-                    DropdownMenuItem(
+                    ShoppiDropdownMenuItem(
                         text = { Text(option.name) },
                         onClick = {
                             onEvent(
@@ -741,8 +791,7 @@ private fun SellerHeaderPreview(state: OnboardingUiState) {
             val storeName = state.companyName.trim()
             Text(
                 text = storeName.ifBlank { "Your store name" }.uppercase(Locale.ROOT),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmall,
                 color = if (storeName.isEmpty()) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
@@ -762,8 +811,7 @@ private fun SellerHeaderPreview(state: OnboardingUiState) {
             if (gstin.isNotEmpty()) {
                 Text(
                     text = "GSTIN/UIN: " + gstin,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -799,12 +847,14 @@ private fun AdminAccountStep(
     state: OnboardingUiState,
     onEvent: (OnboardingEvent) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Keep the five full-size inputs readable above the shared footer on a
+    // standard tablet height; the form still scrolls at compact heights.
+    Column(verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = "Your account",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                modifier = Modifier.shoppiHeading(),
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -865,7 +915,6 @@ private fun AdminAccountStep(
             imeAction = ImeAction.Done,
             isPassword = true,
         )
-        BackContinueButtons(onEvent)
     }
 }
 
@@ -879,7 +928,7 @@ private fun ProductTypesStep(
             Text(
                 text = "What do you sell?",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                modifier = Modifier.shoppiHeading(),
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -910,8 +959,7 @@ private fun ProductTypesStep(
                     ) {
                         Text(
                             text = shopType.label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
@@ -960,7 +1008,7 @@ private fun ReviewStep(
             Text(
                 text = "Check your setup",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                modifier = Modifier.shoppiHeading(),
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -974,7 +1022,10 @@ private fun ReviewStep(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.20f)),
-                modifier = Modifier.fillMaxWidth().testTag("finishError"),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("finishError")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             ) {
                 Text(
                     text = state.finishError,
@@ -1081,7 +1132,7 @@ private fun DoneStep(
             Text(
                 text = "You are ready.",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                modifier = Modifier.shoppiHeading(),
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }

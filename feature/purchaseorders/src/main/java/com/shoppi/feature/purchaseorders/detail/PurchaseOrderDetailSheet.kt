@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.shoppi.designsystem.components.ShoppiAlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import com.shoppi.designsystem.components.ShoppiLinearProgress
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,9 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import com.shoppi.designsystem.components.ShoppiAdaptiveSheet
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
@@ -38,8 +36,8 @@ import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiSnackbar
 import com.shoppi.designsystem.components.ShoppiTextButton
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.designsystem.theme.ShoppiSpacing
-import com.shoppi.designsystem.theme.ShoppiStockHealthy
 import com.shoppi.model.Quantity
 import com.shoppi.model.purchase.PurchaseOrder
 import com.shoppi.model.purchase.PurchaseOrderLine
@@ -78,7 +76,7 @@ private const val MESSAGE_VISIBLE_MILLIS = 4_000L
  * gate — and opens the document preview sheet over this
  * detail (closing it returns here).
  *
- * The cancel confirm is a plain M3 [AlertDialog], not
+ * The cancel confirm is a DS [ShoppiAlertDialog], not
  * `ShoppiConfirmDialog`: the DS dialog dismisses synchronously
  * after confirm, but web await semantics close the dialog only
  * on success, so the confirm button here launches the cancel
@@ -225,8 +223,7 @@ private fun PurchaseOrderDetailContent(
         Column {
             Text(
                 text = order.poNumber,
-                style = MaterialTheme.typography.titleLarge,
-                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.titleLarge.withShoppiMono(),
                 modifier = Modifier.testTag("purchaseOrderDetailTitle"),
             )
             Text(
@@ -291,8 +288,7 @@ private fun PurchaseOrderDetailContent(
             )
             Text(
                 text = order.supplierName.ifEmpty { "\u2014" },
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.testTag("purchaseOrderDetailSupplier"),
             )
         }
@@ -361,14 +357,11 @@ private fun PurchaseOrderDetailContent(
         ) {
             Text(
                 text = "Total: ",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleSmall,
             )
             Text(
                 text = formatPurchaseOrderAmount(order.totalCostPaise),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.titleMedium.withShoppiMono(),
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.testTag("purchaseOrderDetailTotal"),
             )
@@ -405,7 +398,6 @@ private fun PurchaseOrderLinesSection(order: PurchaseOrder) {
         Text(
             text = "Line Items (${order.items.size})",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
         )
         order.items.forEach { line ->
             PurchaseOrderLineCard(line = line)
@@ -417,7 +409,7 @@ private fun PurchaseOrderLinesSection(order: PurchaseOrder) {
 private fun PurchaseOrderLineCard(line: PurchaseOrderLine) {
     val percent = lineReceivedPercent(line)
     val barColor = when {
-        percent >= 100 -> ShoppiStockHealthy
+        percent >= 100 -> MaterialTheme.colorScheme.primary
         percent > 0 -> MaterialTheme.colorScheme.secondary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -429,16 +421,14 @@ private fun PurchaseOrderLineCard(line: PurchaseOrderLine) {
             Column {
                 Text(
                     text = line.itemName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
                     text = listOfNotNull(
                         line.sku?.takeIf { it.isNotBlank() },
                         line.modelNo?.takeIf { it.isNotBlank() },
                     ).joinToString(" \u00b7 ").ifEmpty { "\u2014" },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("purchaseOrderLineSubtitle-" + line.id),
                 )
@@ -447,7 +437,7 @@ private fun PurchaseOrderLineCard(line: PurchaseOrderLine) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
             ) {
-                LinearProgressIndicator(
+                ShoppiLinearProgress(
                     progress = { percent / 100f },
                     color = barColor,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -459,7 +449,7 @@ private fun PurchaseOrderLineCard(line: PurchaseOrderLine) {
                     Icon(
                         imageVector = ShoppiIcons.Check,
                         contentDescription = null,
-                        tint = ShoppiStockHealthy,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(ShoppiSpacing.large),
                     )
                 }
@@ -517,8 +507,7 @@ private fun LineStat(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.bodyMedium.withShoppiMono(),
             modifier = Modifier.testTag(valueTag),
         )
     }
@@ -532,7 +521,6 @@ private fun PurchaseOrderReceiptsSection(order: PurchaseOrder) {
         Text(
             text = "Receipt History (${order.receipts.size})",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
         )
         if (order.receipts.isEmpty()) {
             Text(
@@ -554,8 +542,7 @@ private fun PurchaseOrderReceiptsSection(order: PurchaseOrder) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Receipt #${receipt.receiptNumber}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.titleSmall,
                                 )
                                 Text(
                                     text = formatPurchaseOrderDateMillis(
@@ -568,9 +555,7 @@ private fun PurchaseOrderReceiptsSection(order: PurchaseOrder) {
                             }
                             Text(
                                 text = formatPurchaseOrderAmount(receipt.totalAmountPaise),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodyMedium.withShoppiMono(),
                             )
                         }
                         receipt.lines.forEach { line ->
@@ -590,8 +575,7 @@ private fun PurchaseOrderReceiptsSection(order: PurchaseOrder) {
                                         Quantity(line.quantityMilli).formatTrimmed() +
                                         " \u00b7 " +
                                         formatPurchaseOrderAmount(line.lineTotalPaise),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -624,7 +608,7 @@ private fun PurchaseOrderCancelDialog(
     onConfirmCancel: () -> Unit,
 ) {
     val order = state.purchaseOrder
-    AlertDialog(
+    ShoppiAlertDialog(
         onDismissRequest = {
             if (!state.cancelling) onDismissCancelConfirm()
         },

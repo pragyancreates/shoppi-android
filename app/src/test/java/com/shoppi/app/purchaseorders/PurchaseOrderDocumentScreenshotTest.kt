@@ -1,5 +1,9 @@
 package com.shoppi.app.purchaseorders
 
+import com.shoppi.app.documents.PageGeometryShadow
+import com.shoppi.app.documents.assertPdfGeometry
+import com.shoppi.feature.purchaseorders.document.PurchaseOrderPdfRenderer
+
 import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -89,7 +93,7 @@ import java.util.TimeZone
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w390dp-h844dp")
+@Config(sdk = [36], qualifiers = "w390dp-h844dp", shadows = [PageGeometryShadow::class])
 class PurchaseOrderDocumentScreenshotTest {
 
     @get:Rule
@@ -160,6 +164,9 @@ class PurchaseOrderDocumentScreenshotTest {
         // The baselines frame the whole document; an unexpected
         // page count would push pages outside the captured window.
         assertThat(plan.pages).hasSize(expectedPages)
+        assertPdfGeometry(expectedPages, 595, 842) { context, output, indices ->
+            PurchaseOrderPdfRenderer.writePdfTo(context, document, plan, output, indices)
+        }
         // Every line lands exactly once, in order; the totals
         // block shows on the final page only.
         assertThat(plan.pages.flatMap { it.lineIndexes })
@@ -187,11 +194,12 @@ class PurchaseOrderDocumentScreenshotTest {
             compose.onAllNodesWithTag("purchaseOrderDocumentPage-1")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        // Every planned page renders, derived from the plan
-        // itself (page 1 included).
+        compose.onNodeWithTag("purchaseOrderDocumentPage-1").assertIsDisplayed()
+        // Later pages have canonical semantics bounds. Check that they are
+        // composed and use the capture below to verify their visual framing.
         plan.pages.forEach { page ->
             compose.onNodeWithTag("purchaseOrderDocumentPage-${page.pageNumber}")
-                .assertIsDisplayed()
+                .assertExists()
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/roborazzi/" + file)

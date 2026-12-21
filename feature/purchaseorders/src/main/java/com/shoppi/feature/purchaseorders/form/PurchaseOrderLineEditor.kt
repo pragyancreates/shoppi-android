@@ -18,14 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiIconButton
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiTextField
 import com.shoppi.designsystem.theme.ShoppiSpacing
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.model.Quantity
 import com.shoppi.model.purchase.PurchaseOrderFormLine
 import com.shoppi.model.purchase.formatPurchaseOrderAmount
@@ -67,7 +66,6 @@ fun PurchaseOrderLineEditor(
         Text(
             text = "Items *",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
         )
 
         PurchaseOrderItemPicker(
@@ -109,14 +107,11 @@ fun PurchaseOrderLineEditor(
             ) {
                 Text(
                     text = "Total: ",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelLarge,
                 )
                 Text(
                     text = formatPurchaseOrderAmount(totalPaise),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.titleMedium.withShoppiMono(),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("purchaseOrderFormTotal"),
                 )
@@ -145,7 +140,6 @@ private fun PurchaseOrderLineCard(
                     Text(
                         text = display?.name ?: "Item",
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.testTag("purchaseOrderLineName-" + index),
                     )
                     Text(
@@ -159,8 +153,7 @@ private fun PurchaseOrderLineCard(
                                     ?.let { " \u00b7 $it" }
                                     ?: " \u00b7 No model number")
                         } ?: line.itemId,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("purchaseOrderLineSubtitle-" + index),
                     )
@@ -212,9 +205,7 @@ private fun PurchaseOrderLineCard(
                                 ),
                             )
                         },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyMedium.withShoppiMono(),
                         modifier = Modifier.testTag("purchaseOrderLineTotal-" + index),
                     )
                 }

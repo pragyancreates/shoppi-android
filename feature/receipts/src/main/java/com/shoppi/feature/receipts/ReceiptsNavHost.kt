@@ -22,6 +22,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -42,6 +43,7 @@ import com.shoppi.feature.receipts.list.ReceiptListViewModel
 import com.shoppi.feature.receipts.receive.ReceivePaymentScreen
 import com.shoppi.feature.receipts.receive.ReceivePaymentViewModel
 import com.shoppi.model.auth.Role
+import com.shoppi.designsystem.theme.rememberShoppiNavTransitions
 
 private const val RECEIPTS_LIST_ROUTE = "receipts_list"
 private const val RECEIPTS_DETAIL_ROUTE = "receipts_detail/{receiptId}"
@@ -175,10 +177,15 @@ fun ReceiptsNavHost(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
+        val transitions = rememberShoppiNavTransitions<NavBackStackEntry>()
         NavHost(
             navController = navController,
             startDestination = RECEIPTS_LIST_ROUTE,
             modifier = Modifier.fillMaxSize(),
+            enterTransition = transitions.enterTransition,
+            exitTransition = transitions.exitTransition,
+            popEnterTransition = transitions.popEnterTransition,
+            popExitTransition = transitions.popExitTransition,
         ) {
             composable(RECEIPTS_LIST_ROUTE) {
                 // Wave #4 freshness: the non-Room PagingSource never invalidates

@@ -11,7 +11,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -56,7 +55,6 @@ fun ShopOwnerSection(
                 Text(
                     text = "Shop Owner & Seller Profile",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
@@ -202,7 +200,6 @@ fun ShopOwnerSection(
             Text(
                 text = "Bank account details (printed on the invoice)",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             ShopOwnerTextField(
@@ -388,8 +385,7 @@ private fun SellerHeaderPreview(company: ShopOwnerInput) {
             val storeName = company.name.trim()
             Text(
                 text = storeName.ifBlank { "Your store name" }.uppercase(Locale.ROOT),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
                 color = if (storeName.isEmpty()) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
@@ -410,8 +406,7 @@ private fun SellerHeaderPreview(company: ShopOwnerInput) {
             if (gstin.isNotEmpty()) {
                 Text(
                     text = "GSTIN/UIN: $gstin",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.testTag("sellerPreviewGstin"),
                 )

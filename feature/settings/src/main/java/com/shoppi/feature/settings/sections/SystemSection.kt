@@ -7,15 +7,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,16 +24,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.shoppi.designsystem.components.ShoppiAlertDialog
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiConfirmDialog
 import com.shoppi.designsystem.components.ShoppiDestructiveButton
+import com.shoppi.designsystem.components.ShoppiIconButton
 import com.shoppi.designsystem.components.ShoppiIcons
+import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiPasswordField
 import com.shoppi.designsystem.components.ShoppiTextButton
+import com.shoppi.designsystem.components.shoppiHeading
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import com.shoppi.feature.settings.BackupUiState
 import com.shoppi.feature.settings.SettingsCloudState
 import com.shoppi.feature.settings.SettingsEvent
@@ -149,8 +147,8 @@ fun SystemSection(
             Text(
                 text = "System Information",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.shoppiHeading(),
             )
             SystemRow(
                 label = "Application",
@@ -236,8 +234,8 @@ private fun ShoppiCloudBlock(
         Text(
             text = "Shoppi Cloud",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.shoppiHeading(),
         )
         // Fix round 1 / Important 1: after C7 sign-out the VM flips linked=false
         // in the same update that sets this notice, so it must render in BOTH
@@ -247,7 +245,7 @@ private fun ShoppiCloudBlock(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.testTag("cloudOfflineNotice"),
+                modifier = Modifier.testTag("cloudOfflineNotice").shoppiPoliteLiveRegion(),
             )
         }
         if (!state.linked) {
@@ -327,16 +325,15 @@ private fun ShoppiCloudSyncBlock(
         Text(
             text = "Shoppi Cloud synced",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.testTag("syncStatusHeading"),
+            modifier = Modifier.testTag("syncStatusHeading").shoppiHeading(),
         )
         if (sync.statusError && !sync.statusLoaded) {
             Text(
                 text = SYNC_STATUS_ERROR_MESSAGE,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.testTag("syncStatusError"),
+                modifier = Modifier.testTag("syncStatusError").shoppiPoliteLiveRegion(),
             )
         } else {
             SystemRow(
@@ -396,6 +393,7 @@ private fun ShoppiCloudSyncBlock(
         )
     }
 }
+
 @Composable
 private fun BackupRestoreBlock(
     state: BackupUiState,
@@ -412,8 +410,8 @@ private fun BackupRestoreBlock(
         Text(
             text = "Backup & Restore",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.shoppiHeading(),
         )
         Text(
             text = "Export an encrypted backup you can keep anywhere, " +
@@ -450,14 +448,13 @@ private fun BackupRestoreBlock(
                     text = state.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).shoppiPoliteLiveRegion(),
                 )
-                IconButton(onClick = { onEvent(SettingsEvent.BackupMessageConsumed) }) {
-                    Icon(
-                        imageVector = ShoppiIcons.Close,
-                        contentDescription = "Dismiss backup message",
-                    )
-                }
+                ShoppiIconButton(
+                    icon = ShoppiIcons.Close,
+                    contentDescription = "Dismiss backup message",
+                    onClick = { onEvent(SettingsEvent.BackupMessageConsumed) },
+                )
             }
         }
     }
@@ -471,7 +468,7 @@ private fun BackupRestoreDialogs(
     if (state is BackupUiState.ExportPassphrase) {
         var passphrase by remember { mutableStateOf("") }
         var confirmation by remember { mutableStateOf("") }
-        AlertDialog(
+        ShoppiAlertDialog(
             onDismissRequest = { onEvent(SettingsEvent.BackupDismissed) },
             modifier = Modifier.testTag("backupExportDialog"),
             title = { Text(text = "Export backup") },
@@ -535,16 +532,12 @@ private fun BackupRestoreDialogs(
     }
 
     if (state is BackupUiState.Exporting) {
-        AlertDialog(
+        ShoppiAlertDialog(
             onDismissRequest = {},
             modifier = Modifier.testTag("backupExportingDialog"),
             title = { Text(text = "Preparing backup") },
             text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator()
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Text(text = "Preparing your backup…")
-                }
+                ShoppiLoadingState(message = "Preparing your backup…")
             },
             confirmButton = {},
         )
@@ -552,7 +545,7 @@ private fun BackupRestoreDialogs(
 
     if (state is BackupUiState.RestorePassphrase) {
         var passphrase by remember { mutableStateOf("") }
-        AlertDialog(
+        ShoppiAlertDialog(
             onDismissRequest = { onEvent(SettingsEvent.BackupDismissed) },
             modifier = Modifier.testTag("backupRestorePassphraseDialog"),
             title = { Text(text = "Restore backup") },
@@ -604,7 +597,7 @@ private fun BackupRestoreDialogs(
         val identified =
             "the backup from ${state.verified.companyName} " +
                 "(${backupDateLabel(state.verified.createdAtEpochMillis)})"
-        AlertDialog(
+        ShoppiAlertDialog(
             onDismissRequest = { onEvent(SettingsEvent.BackupDismissed) },
             modifier = Modifier.testTag("backupRestoreConfirmDialog"),
             title = {
@@ -651,16 +644,12 @@ private fun BackupRestoreDialogs(
     }
 
     if (state is BackupUiState.Working) {
-        AlertDialog(
+        ShoppiAlertDialog(
             onDismissRequest = {},
             modifier = Modifier.testTag("backupWorkingDialog"),
             title = { Text(text = "Restoring backup") },
             text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator()
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Text(text = "Restoring your backup…")
-                }
+                ShoppiLoadingState(message = "Restoring your backup…")
             },
             confirmButton = {},
         )
@@ -704,8 +693,7 @@ private fun SystemRow(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = valueTestTag?.let { Modifier.testTag(it) } ?: Modifier,
         )

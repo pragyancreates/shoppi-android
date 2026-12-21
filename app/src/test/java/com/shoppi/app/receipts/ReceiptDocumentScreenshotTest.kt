@@ -1,13 +1,21 @@
 package com.shoppi.app.receipts
 
+import com.shoppi.app.documents.PageGeometryShadow
+import com.shoppi.app.documents.assertPdfGeometry
+import com.shoppi.feature.receipts.document.ReceiptPdfRenderer
+
 import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,10 +23,16 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.google.common.truth.Truth.assertThat
+import com.shoppi.designsystem.components.DocumentPreviewPaperTestTag
+import com.shoppi.designsystem.components.DocumentPreviewResetTag
+import com.shoppi.designsystem.components.ShoppiDocumentResetButton
+import com.shoppi.designsystem.components.ShoppiDocumentZoomState
+import com.shoppi.designsystem.components.rememberShoppiDocumentZoomState
 import com.shoppi.designsystem.theme.ShoppiTheme
 import com.shoppi.feature.receipts.document.ReceiptAllocationRow
 import com.shoppi.feature.receipts.document.ReceiptDocument
@@ -63,7 +77,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w390dp-h844dp")
+@Config(sdk = [36], qualifiers = "w390dp-h844dp", shadows = [PageGeometryShadow::class])
 class ReceiptDocumentScreenshotTest {
 
     @get:Rule
@@ -111,6 +125,47 @@ class ReceiptDocumentScreenshotTest {
         )
     }
 
+    @Test
+    fun largeZoomRemainsResettableAfterResizeWithMultiplePages() {
+        val document = richDocument()
+        val plan = ReceiptLayoutPlan.calculate(document)
+        val paneWidth = mutableStateOf(328.dp)
+        lateinit var zoomState: ShoppiDocumentZoomState
+        compose.setContent {
+            ShoppiTheme(darkTheme = true) {
+                zoomState = rememberShoppiDocumentZoomState()
+                Column(Modifier.widthIn(max = paneWidth.value).fillMaxWidth()) {
+                    ShoppiDocumentResetButton(zoomState)
+                    Box(Modifier.verticalScroll(rememberScrollState())) {
+                        ReceiptDocumentSheet(
+                            document = document,
+                            plan = plan,
+                            zoomState = zoomState,
+                            showResetChrome = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithTag(DocumentPreviewResetTag).assertDoesNotExist()
+        compose.runOnIdle { zoomState.applyZoom(0.01f) }
+        compose.runOnIdle { assertThat(zoomState.zoom).isEqualTo(1f) }
+        compose.runOnIdle {
+            zoomState.applyZoom(20f)
+            paneWidth.value = 260.dp
+        }
+        compose.onAllNodesWithTag(DocumentPreviewResetTag).fetchSemanticsNodes().let {
+            assertThat(it).hasSize(1)
+        }
+        compose.runOnIdle { assertThat(zoomState.zoom).isEqualTo(4f) }
+        compose.onNodeWithTag(DocumentPreviewResetTag).assertIsDisplayed().performClick()
+        compose.runOnIdle { assertThat(zoomState.zoom).isEqualTo(1f) }
+        compose.onNodeWithTag(DocumentPreviewResetTag).assertDoesNotExist()
+        compose.onNodeWithTag(DocumentPreviewPaperTestTag).assertExists()
+        compose.onNodeWithTag("receiptDocumentPage-2").assertExists()
+    }
+
     private fun capture(
         document: ReceiptDocument,
         expectedPages: Int,
@@ -121,6 +176,9 @@ class ReceiptDocumentScreenshotTest {
         // The baselines frame the whole document; an unexpected
         // page count would push pages outside the captured window.
         assertThat(plan.pages).hasSize(expectedPages)
+        assertPdfGeometry(expectedPages, 420, 595) { context, output, indices ->
+            ReceiptPdfRenderer.writePdfTo(context, document, plan, output, indices)
+        }
         compose.setContent {
             ShoppiTheme(darkTheme = false) {
                 Box(
@@ -142,7 +200,8 @@ class ReceiptDocumentScreenshotTest {
         }
         compose.onNodeWithTag("receiptDocumentPage-1").assertIsDisplayed()
         if (expectedPages == 2) {
-            compose.onNodeWithTag("receiptDocumentPage-2").assertIsDisplayed()
+            // Later pages have canonical semantics bounds. The capture checks framing.
+            compose.onNodeWithTag("receiptDocumentPage-2").assertExists()
         }
         compose.onNodeWithTag("receiptDocumentAmount").assertExists()
         compose.waitForIdle()

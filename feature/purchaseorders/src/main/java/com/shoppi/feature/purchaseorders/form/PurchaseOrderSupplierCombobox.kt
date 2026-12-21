@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import com.shoppi.data.party.SupplierListItem
 import com.shoppi.designsystem.components.ShoppiCard
+import com.shoppi.designsystem.components.shoppiMinTouchTarget
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiTextField
 import com.shoppi.designsystem.theme.ShoppiSpacing
@@ -160,6 +161,7 @@ fun PurchaseOrderSupplierCombobox(
                                 .clickable(enabled = !creatingSupplier) {
                                     select(supplier.partyId)
                                 }
+                                .shoppiMinTouchTarget()
                                 .padding(
                                     horizontal = ShoppiSpacing.small,
                                     vertical = ShoppiSpacing.medium,
@@ -182,6 +184,7 @@ fun PurchaseOrderSupplierCombobox(
                                 ) {
                                     onCreateSupplier(trimmed)
                                 }
+                                .shoppiMinTouchTarget()
                                 .padding(
                                     horizontal = ShoppiSpacing.small,
                                     vertical = ShoppiSpacing.medium,

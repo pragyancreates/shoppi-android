@@ -1,291 +1,221 @@
 package com.shoppi.benchmark
 
+import android.os.Bundle
 import android.os.SystemClock
+import androidx.test.uiautomator.SearchCondition
+import androidx.test.uiautomator.Searchable
+import androidx.test.uiautomator.StaleObjectException
+import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
-import androidx.test.uiautomator.Until
-import java.util.regex.Pattern
+import java.time.LocalDate
 
-/**
- * External UI driver for synthetic benchmark state (M21 T6).
- *
- * The benchmark APK is a separate process and cannot seed AppGraph
- * in-process, so every state change goes through the shipped UI via
- * UiAutomator (onboarding taps, login, catalog item creation).
- * Synthetic data only: BenchStore / benchowner / BenchPass123 and
- * "Bench TV 01..08" catalog items.
- */
+/** Drives the actual target UI. Only synthetic fixture preparation runs in the target process. */
 internal object BenchAppDriver {
-    const val PACKAGE = "com.shoppi.app"
-    const val DASHBOARD_SUBTITLE = "Here is your live inventory status."
-    private const val STORE_NAME = "BenchStore"
-    private const val DISPLAY_NAME = "Bench Owner"
+    const val PACKAGE = "com.shoppi.app.benchmark"
+    const val LOGIN = "Welcome back"
+    const val ONBOARDING = "Get started"
+    const val DASHBOARD = "Here is your live inventory status."
+
+    /** Visible invoice number of the newest POPULATED row (first invoice-list row). */
+    const val POPULATED_NEWEST_INVOICE = "BINV-1000"
+    const val WAIT_MS = 15_000L
+    private const val FIXTURE_ACTIVITY = "com.shoppi.app.benchmark.BenchmarkFixtureActivity"
     private const val USERNAME = "benchowner"
-    private const val EMAIL = "bench@example.com"
     private const val PASSWORD = "BenchPass123"
-    private const val ITEM_COUNT = 8
-    private const val ITEM_NAME_PREFIX = "Bench TV "
-    private const val ITEM_MODEL_PREFIX = "BENCH"
 
-    private const val WAIT_MS = 15_000L
-    private const val LONG_WAIT_MS = 40_000L
-
-    fun ensureSeeded(device: UiDevice) {
-        launchToStart(device)
-        if (device.hasText("Get started")) {
-            completeOnboarding(device)
-        }
-        if (device.hasText("Welcome back")) {
-            signIn(device)
-        }
-        awaitDashboard(device)
-        ensureCatalogSeeded(device)
-        returnToDashboard(device)
+    enum class Fixture(val counts: String) {
+        SMOKE("8 items | 8 movements | 0 orders"),
+        BASELINE("2000 items | 50000 movements | 500 orders"),
+        POPULATED("2000 items | 50000 movements | 500 orders | 1000 invoices"),
     }
 
-    /** Force-stops then launches the app, waiting for onboarding/login/dashboard. */
-    fun launchToStart(device: UiDevice) {
-        device.executeShellCommand("am force-stop $PACKAGE")
-        SystemClock.sleep(500)
-        device.executeShellCommand("am start -W -n $PACKAGE/com.shoppi.app.MainActivity")
-        device.waitForIdle(1000)
-        val reached = device.waitForAny(
-            listOf("Get started", "Welcome back", DASHBOARD_SUBTITLE),
-            LONG_WAIT_MS,
+    data class FieldLookup(
+        val field: UiObject2?,
+        val rawIdCount: Int,
+        val enabledCount: Int,
+        val visibleEnabledCount: Int,
+        val fullyVisibleCount: Int,
+        val scrollableCount: Int,
+    )
+
+    fun device(): UiDevice {
+        Configurator.getInstance().waitForIdleTimeout = 500
+        return UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    }
+
+    fun prepare(device: UiDevice, fixture: Fixture) {
+        val args = InstrumentationRegistry.getArguments()
+        val anchor = LocalDate.parse(args.getString("benchmarkAnchor") ?: LocalDate.now().toString())
+        val result = device.executeShellCommand(
+            "am start -S -n $PACKAGE/$FIXTURE_ACTIVITY --es fixture ${fixture.name} --es anchor $anchor",
         )
-        check(reached != null) { "App start stuck; expected onboarding/login/dashboard" }
+        check(!result.contains("Error") && !result.contains("Exception")) { "Fixture launch: $result" }
+        val status = device.requireVisible(By.textStartsWith("Benchmark fixture ").pkg(PACKAGE), 135_000)
+        check(status.text == "Benchmark fixture ready: shoppi-b04-v1/${fixture.name}/$anchor | ${fixture.counts}") {
+            status.text
+        }
+        Log.i("ShoppiBenchmark", status.text)
     }
 
-    /** Logs in if the login screen is showing and waits for dashboard. */
-    fun loginIfNeeded(device: UiDevice) {
-        val state = device.waitForAny(
-            listOf("Welcome back", DASHBOARD_SUBTITLE),
-            LONG_WAIT_MS,
-        )
-        check(state != null) { "Neither login nor dashboard visible after start" }
-        if (state == "Welcome back") {
-            signIn(device)
-        }
-        awaitDashboard(device)
+    /**
+     * [loginTimeoutMs] bounds only waiting for the login screen to
+     * appear; untraced-setup callers raise it when first-launch
+     * bootstrap work gates login. Default preserves harness behaviour.
+     */
+    fun login(device: UiDevice, destination: String = DASHBOARD, loginTimeoutMs: Long = WAIT_MS) {
+        device.requireText(LOGIN, loginTimeoutMs)
+        // On the iQOO the UiAutomator EditText lookup can block past the polling deadline.
+        // Resolve the active app's editable nodes again after each Compose state change.
+        device.fillLoginField(password = false, value = USERNAME)
+        device.fillLoginField(password = true, value = PASSWORD)
+        Log.i("ShoppiBenchmark", "Local login fields populated")
+        device.tapText("Sign in")
+        device.requireText(destination, 45_000)
     }
 
-    fun completeOnboarding(device: UiDevice) {
-        check(device.clickText("Get started", WAIT_MS)) { "Get started not found" }
-        check(device.waitText("Store details", WAIT_MS)) { "Store details step not reached" }
-
-        device.typeInto(0, STORE_NAME)
-        check(device.scrollToText("Save & continue", maxSwipes = 8)) {
-            "Save & continue not reachable"
+    private fun UiDevice.fillLoginField(password: Boolean, value: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.uptimeMillis() + WAIT_MS
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
-        check(device.clickText("Save & continue", WAIT_MS)) { "Save & continue not found" }
-        check(device.waitText("Your account", WAIT_MS)) { "Admin account step not reached" }
-
-        device.typeInto(0, DISPLAY_NAME)
-        device.typeInto(1, USERNAME)
-        device.typeInto(2, EMAIL)
-        device.typeInto(3, PASSWORD)
-        device.typeInto(4, PASSWORD)
-        check(device.clickText("Continue", WAIT_MS)) { "Admin Continue not found" }
-
-        // Google Password Manager save prompt can appear after account creation.
-        val accountNext = device.waitForAny(
-            listOf("What do you sell?", "Not now", "Never"),
-            LONG_WAIT_MS,
-        )
-        check(accountNext != null) { "Product types step or system prompt not reached" }
-        if (accountNext != "What do you sell?") {
-            dismissSystemPrompts(device)
+        Log.i("ShoppiBenchmark", "Looking for local login field (password=$password)")
+        fun tryFill(): Boolean {
+            val root = automation.rootInActiveWindow
+            if (root != null && root.packageName?.toString() == PACKAGE) {
+                val queue = ArrayDeque<AccessibilityNodeInfo>()
+                queue.add(root)
+                val fields = mutableListOf<AccessibilityNodeInfo>()
+                while (queue.isNotEmpty() && SystemClock.uptimeMillis() < deadline) {
+                    val node = queue.removeFirst()
+                    if (node.packageName?.toString() != PACKAGE) continue
+                    if (node.isEditable && node.isVisibleToUser) fields.add(node)
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                }
+                val field = fields.singleOrNull { it.isPassword == password }
+                if (fields.size == 2 && field != null &&
+                    field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                ) return true
+            }
+            return false
         }
-        check(device.waitText("What do you sell?", LONG_WAIT_MS)) { "Product types step not reached" }
-
-        // Shop type defaults to MIXED (matching the web fallback); advance explicitly.
-        check(device.clickText("Continue", WAIT_MS)) { "Product types Continue not found" }
-
-        val reviewNext = device.waitForAny(
-            listOf("Check your setup", "Not now", "Never"),
-            LONG_WAIT_MS,
-        )
-        check(reviewNext != null) { "Review step or system prompt not reached" }
-        if (reviewNext != "Check your setup") {
-            dismissSystemPrompts(device)
-        }
-        check(device.waitText("Check your setup", LONG_WAIT_MS)) { "Review step not reached" }
-
-        check(device.clickText("Finish setup", WAIT_MS)) { "Finish setup not found" }
-        check(device.waitText("You are ready.", LONG_WAIT_MS)) { "Done step not reached" }
-        check(device.clickText("Sign in", WAIT_MS)) { "Done Sign in not found" }
-        check(device.waitText("Welcome back", LONG_WAIT_MS)) { "Login screen not reached" }
-    }
-
-    fun signIn(device: UiDevice) {
-        check(device.waitText("Welcome back", WAIT_MS)) { "Login screen not visible" }
-        device.typeInto(0, USERNAME)
-        device.typeInto(1, PASSWORD)
-        check(device.clickText("Sign in", WAIT_MS)) { "Login Sign in not found" }
-        awaitDashboard(device)
-    }
-
-    fun awaitDashboard(device: UiDevice) {
-        val deadline = SystemClock.uptimeMillis() + LONG_WAIT_MS
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (device.hasText(DASHBOARD_SUBTITLE)) return
-            dismissSystemPrompts(device)
-            SystemClock.sleep(300)
-        }
-        error("Dashboard not reached within $LONG_WAIT_MS ms")
-    }
-
-    fun ensureCatalogSeeded(device: UiDevice) {
-        openCatalog(device)
-        val existing = device.readCatalogItemCount()
-        if (existing >= ITEM_COUNT) return
-        for (i in 1..ITEM_COUNT) {
-            createTelevisionItem(device, i)
-        }
+        check(wait(object : SearchCondition<Boolean>() {
+            override fun apply(searchable: Searchable) = tryFill()
+        }, WAIT_MS) == true) { "Could not populate local login field (password=$password)" }
     }
 
     fun openCatalog(device: UiDevice) {
-        if (!device.hasText("Product Catalog")) {
-            check(device.clickText("Stock", WAIT_MS)) { "Stock tab not found" }
-            check(device.waitText("Product Catalog", WAIT_MS)) { "Catalog not opened" }
-        }
-        device.waitForIdle(1000)
+        navigate(device, "Stock Catalog", "Stock")
+        device.requireText("Product Catalog")
+        device.requireText("Bench TV 0001")
     }
 
-    private fun createTelevisionItem(device: UiDevice, index: Int) {
-        // Wait until the FAB is available again (snackbar after previous save).
-        val fabFound = device.waitForDesc("New Item", 10_000)
-        check(fabFound) { "New Item affordance not found before item $index" }
-        val fab = device.findObject(By.desc("New Item"))
-            ?: error("New Item affordance vanished")
-        fab.click()
-
-        check(device.waitText("What are you adding?", WAIT_MS)) { "Preset picker not shown" }
-        check(device.clickText("Television", WAIT_MS)) { "Television preset not found" }
-        check(device.waitText("Add Television", WAIT_MS)) { "Television form not shown" }
-
-        val suffix = index.toString().padStart(2, '0')
-        device.typeInto(0, "$ITEM_NAME_PREFIX$suffix")
-        device.typeInto(2, "$ITEM_MODEL_PREFIX$suffix")
-
-        check(device.scrollToText("Save item", maxSwipes = 8)) { "Save item not reachable" }
-        check(device.clickText("Save item", WAIT_MS)) { "Save item not found" }
-
-        // Sheet closes; list refreshes with the new row (snackbar may still show).
-        val saved = device.waitForCondition(WAIT_MS) {
-            !device.hasText("Add Television") && device.hasText("Product Catalog")
-        }
-        check(saved) { "Item form did not close after save $index" }
-        device.waitForIdle(800)
+    fun openInvoiceEditor(device: UiDevice) {
+        navigate(device, "Create Invoice", "Invoice")
+        device.tapText("New invoice")
+        device.requireText("Save invoice")
     }
 
-    fun returnToDashboard(device: UiDevice) {
-        if (device.hasText(DASHBOARD_SUBTITLE)) return
-        if (device.hasText("Product Catalog")) {
-            check(device.clickText("Dashboard", WAIT_MS)) { "Dashboard tab not found" }
+    fun navigate(device: UiDevice, full: String, compact: String = full) {
+        val node = device.visible(text(compact)) ?: device.visible(text(full))
+        if (node != null) {
+            // Drawer labels are non-clickable Compose text. Use touch input at
+            // the clickable row's center rather than its accessibility action.
+            val row = node.parent ?: node
+            val bounds = row.visibleBounds
+            check(device.click(bounds.centerX(), bounds.centerY()))
+            // The compact label is often a navigation destination. Wait for its
+            // transition before callers assert destination content.
+            device.waitForIdle(5_000)
+            return
+        }
+        val menu = device.visible(By.desc("Open navigation menu").pkg(PACKAGE))
+            ?: device.visible(By.desc("Expand sidebar").pkg(PACKAGE))
+        if (menu != null) {
+            menu.click()
+            // The Compose label appears during the slide. Require the enabled
+            // row at the same bounds in consecutive observations before tapping.
+            var previous: android.graphics.Rect? = null
+            val bounds = device.wait(object : SearchCondition<android.graphics.Rect>() {
+                override fun apply(searchable: Searchable): android.graphics.Rect? {
+                    val current = try {
+                        searchable.findObject(text(full))?.parent
+                            ?.takeIf { it.isClickable && it.isEnabled }?.visibleBounds
+                            ?.takeUnless { it.isEmpty }
+                    } catch (_: StaleObjectException) {
+                        null
+                    }
+                    val settled = current?.takeIf { it == previous }
+                    previous = current
+                    return settled
+                }
+            }, WAIT_MS) ?: error("Drawer row did not settle: $full")
+            check(device.click(bounds.centerX(), bounds.centerY()))
+            return
+        }
+        device.tapText(full)
+    }
+
+    fun text(label: String): BySelector = By.text(label).pkg(PACKAGE)
+
+    fun UiDevice.visible(selector: BySelector): UiObject2? =
+        findObjects(selector).firstOrNull { !it.visibleBounds.isEmpty }
+
+    /** Count exact raw-ID matches and resolve only one enabled, fully visible field. */
+    fun UiDevice.inspectUniqueVisibleEnabledField(
+        selector: BySelector,
+        scrollableSelector: BySelector = By.scrollable(true).pkg(PACKAGE),
+    ): FieldLookup {
+        val scrollables = findObjects(scrollableSelector).filter { !it.visibleBounds.isEmpty }
+        val matches = findObjects(selector)
+        val enabled = matches.filter { it.isEnabled }
+        val visibleEnabled = enabled.filter { !it.visibleBounds.isEmpty }
+        val fullyVisible = if (scrollables.size == 1) {
+            val scrollBounds = scrollables.single().visibleBounds
+            // A field clipped at the bottom can still have nonempty visibleBounds.
+            // Reserve space for the first suggestion before typing, in setup.
+            visibleEnabled.filter {
+                val field = it.visibleBounds
+                scrollBounds.contains(field) &&
+                    scrollBounds.bottom - field.bottom >= scrollBounds.height() / 4
+            }
         } else {
-            device.clickText("Dashboard", 3_000)
+            emptyList()
         }
-        awaitDashboard(device)
+        return FieldLookup(
+            field = fullyVisible.singleOrNull().takeIf { matches.size == 1 },
+            rawIdCount = matches.size,
+            enabledCount = enabled.size,
+            visibleEnabledCount = visibleEnabled.size,
+            fullyVisibleCount = fullyVisible.size,
+            scrollableCount = scrollables.size,
+        )
     }
-}
 
-// ---- top-level UiDevice helpers ----
-
-internal fun UiDevice.hasText(text: String): Boolean = hasObject(By.text(text))
-
-internal fun UiDevice.waitText(text: String, timeout: Long): Boolean =
-    wait(Until.hasObject(By.text(text)), timeout)
-
-internal fun UiDevice.waitForDesc(desc: String, timeout: Long): Boolean =
-    wait(Until.hasObject(By.desc(desc)), timeout)
-
-internal fun UiDevice.waitForAny(texts: List<String>, timeout: Long): String? {
-    val deadline = SystemClock.uptimeMillis() + timeout
-    while (SystemClock.uptimeMillis() < deadline) {
-        for (t in texts) if (hasText(t)) return t
-        SystemClock.sleep(200)
+    fun UiDevice.requireVisible(selector: BySelector, timeout: Long = WAIT_MS): UiObject2 {
+        return wait(object : SearchCondition<UiObject2>() {
+            override fun apply(searchable: Searchable): UiObject2? = try {
+                searchable.findObjects(selector).firstOrNull { !it.visibleBounds.isEmpty }
+            } catch (_: StaleObjectException) {
+                null
+            }
+        }, timeout) ?: error("Missing visible $selector after ${timeout}ms (window=$currentPackageName)")
     }
-    return null
-}
 
-internal fun UiDevice.waitForCondition(timeout: Long, condition: () -> Boolean): Boolean {
-    val deadline = SystemClock.uptimeMillis() + timeout
-    while (SystemClock.uptimeMillis() < deadline) {
-        if (condition()) return true
-        SystemClock.sleep(200)
+    fun UiDevice.requireText(label: String, timeout: Long = WAIT_MS): UiObject2 =
+        requireVisible(text(label), timeout)
+
+    fun UiDevice.tapText(label: String) = requireText(label).click()
+
+    fun UiDevice.swipeCatalog() {
+        val w = displayWidth
+        val h = displayHeight
+        check(swipe((w * .6).toInt(), (h * .78).toInt(), (w * .6).toInt(), (h * .38).toInt(), 40))
     }
-    return false
-}
-
-internal fun UiDevice.clickText(text: String, timeout: Long): Boolean {
-    if (!waitText(text, timeout)) return false
-    val obj = findObject(By.text(text)) ?: return false
-    obj.click()
-    SystemClock.sleep(150)
-    return true
-}
-
-internal fun dismissSystemPrompts(device: UiDevice) {
-    for (label in listOf("Not now", "Never")) {
-        val obj = device.findObject(By.text(label))
-        if (obj != null) {
-            obj.click()
-            SystemClock.sleep(400)
-        }
-    }
-}
-
-internal fun UiDevice.typeInto(index: Int, value: String) {
-    val edits: List<UiObject2> = findObjects(By.clazz("android.widget.EditText"))
-    check(index in edits.indices) {
-        "EditText index $index missing; found ${edits.size} fields"
-    }
-    val target = edits[index]
-    target.click()
-    SystemClock.sleep(200)
-    val fresh = findObjects(By.clazz("android.widget.EditText")).getOrNull(index) ?: target
-    fresh.setText(value)
-    SystemClock.sleep(250)
-    hideKeyboardIfShown(this)
-}
-
-private fun hideKeyboardIfShown(device: UiDevice) {
-    val state = try {
-        device.executeShellCommand("dumpsys input_method")
-    } catch (e: Exception) {
-        ""
-    }
-    if (state.contains("mInputShown=true")) {
-        device.pressBack()
-        SystemClock.sleep(350)
-    }
-}
-
-internal fun UiDevice.scrollToText(
-    text: String,
-    maxSwipes: Int = 6,
-    fromYFraction: Double = 0.78,
-    toYFraction: Double = 0.30,
-): Boolean {
-    if (waitText(text, 400)) return true
-    val w = displayWidth
-    val h = displayHeight
-    val fromY = (h * fromYFraction).toInt()
-    val toY = (h * toYFraction).toInt()
-    repeat(maxSwipes) {
-        swipe(w / 2, fromY, w / 2, toY, 280)
-        SystemClock.sleep(350)
-        if (hasText(text)) return true
-    }
-    return false
-}
-
-internal fun UiDevice.readCatalogItemCount(): Int {
-    val pattern = Pattern.compile("^(\\d+) items.*")
-    val nodes = findObjects(By.text(pattern))
-    val text = nodes.firstOrNull()?.text ?: return 0
-    val matcher = pattern.matcher(text)
-    return if (matcher.matches()) matcher.group(1)?.toIntOrNull() ?: 0 else 0
 }

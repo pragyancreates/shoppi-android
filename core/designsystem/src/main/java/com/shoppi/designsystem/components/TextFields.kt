@@ -7,6 +7,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -48,6 +51,8 @@ fun ShoppiTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = true,
     placeholder: String? = null,
+    shape: Shape? = null,
+    containerColor: Color? = null,
 ) {
     ShoppiTextFieldInternal(
         value = value,
@@ -64,6 +69,8 @@ fun ShoppiTextField(
         keyboardActions = keyboardActions,
         singleLine = singleLine,
         placeholder = placeholder,
+        shape = shape,
+        containerColor = containerColor,
     )
 }
 
@@ -92,6 +99,8 @@ private fun ShoppiTextFieldInternal(
     keyboardActions: KeyboardActions,
     singleLine: Boolean,
     placeholder: String? = null,
+    shape: Shape? = null,
+    containerColor: Color? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -109,7 +118,14 @@ private fun ShoppiTextFieldInternal(
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         singleLine = singleLine,
-        shape = MaterialTheme.shapes.small,
+        shape = shape ?: MaterialTheme.shapes.small,
+        // Customize fill only. Material's focus, error and disabled outlines
+        // remain visible, including when keyboard traversal focuses a field.
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = containerColor ?: Color.Unspecified,
+            unfocusedContainerColor = containerColor ?: Color.Unspecified,
+            errorContainerColor = containerColor ?: Color.Unspecified,
+        ),
     )
 }
 
@@ -132,6 +148,8 @@ fun ShoppiPasswordField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     placeholder: String? = null,
+    shape: Shape? = null,
+    containerColor: Color? = null,
 ) {
     var visible by remember { mutableStateOf(false) }
     ShoppiTextFieldInternal(
@@ -157,6 +175,8 @@ fun ShoppiPasswordField(
         keyboardActions = keyboardActions,
         singleLine = true,
         placeholder = placeholder,
+        shape = shape,
+        containerColor = containerColor,
     )
 }
 

@@ -32,11 +32,15 @@ import com.shoppi.model.purchase.computeSupplierMetrics
 import com.shoppi.model.purchase.purchaseSpendEvents
 import com.shoppi.model.stock.AnalyticsMovementKind
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 
@@ -201,6 +205,46 @@ data class AnalyticsUiState(
             costTrend is AnalyticsSectionState.Error
 }
 
+private data class StockSources(
+    val items: AnalyticsSectionState<List<AnalyticsItemLite>>,
+    val movements: AnalyticsSectionState<List<ReorderMovementInput>>,
+    val categories: AnalyticsSectionState<List<AnalyticsCategoryRow>>,
+)
+
+private data class StockSections(
+    val cards: AnalyticsSectionState<StockSummaryMetrics>,
+    val items: AnalyticsSectionState<List<AnalyticsItemLite>>,
+    val movements: AnalyticsSectionState<List<ReorderMovementInput>>,
+    val byCategory: AnalyticsSectionState<List<CategoryCount>>,
+    val statusDistribution: AnalyticsSectionState<List<StatusSlice>>,
+    val movementTrends: AnalyticsSectionState<List<TrendBucket>>,
+    val turnover: AnalyticsSectionState<TurnoverRankings>,
+    val costByCategory: AnalyticsSectionState<List<CategoryCost>>,
+) {
+    fun applyTo(state: AnalyticsUiState): AnalyticsUiState = state.copy(
+        cards = cards,
+        items = items,
+        movements = movements,
+        byCategory = byCategory,
+        statusDistribution = statusDistribution,
+        movementTrends = movementTrends,
+        turnover = turnover,
+        costByCategory = costByCategory,
+    )
+}
+
+private data class SupplierSections(
+    val metrics: AnalyticsSectionState<List<SupplierMetric>>,
+    val spend: AnalyticsSectionState<List<SupplierSpendRow>>,
+    val costTrend: AnalyticsSectionState<List<MonthSpend>>,
+) {
+    fun applyTo(state: AnalyticsUiState): AnalyticsUiState = state.copy(
+        supplierMetrics = metrics,
+        supplierSpend = spend,
+        costTrend = costTrend,
+    )
+}
+
 /**
  * Shipped money formatter at 0 fraction digits (web
  * `formatRupees(value, { fractionDigits: 0 })`): the paise amount
@@ -214,7 +258,7 @@ internal fun formatPaiseZeroFraction(paise: Long): String =
  * Analytics ViewModel (M19 spec 5.2, mirroring DashboardViewModel's
  * lifecycle/structure): one [uiState] with per-section
  * Loading/Ready/Error arms over the [AnalyticsRepository] flows.
- * Construction takes only the repository and clock; the host pushes
+ * The host pushes
  * scope via [updateCompany] (repeated same-scope calls are no-ops)
  * and the late-arriving role via [updateRole].
  *
@@ -231,6 +275,7 @@ internal fun formatPaiseZeroFraction(paise: Long): String =
 class AnalyticsViewModel(
     private val repository: AnalyticsRepository,
     private val clock: Clock,
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AnalyticsUiState())
@@ -241,6 +286,8 @@ class AnalyticsViewModel(
     private var categoriesJob: Job? = null
     private var suppliersJob: Job? = null
     private var purchaseOrdersJob: Job? = null
+    private var stockDerivationJob: Job? = null
+    private var supplierDerivationJob: Job? = null
 
     private var companyId: String? = null
     private var actorUserId: String? = null
@@ -273,6 +320,8 @@ class AnalyticsViewModel(
         if (companyId == this.companyId && actorUserId == this.actorUserId && this.companyId != null) {
             return
         }
+        stockDerivationJob?.cancel()
+        supplierDerivationJob?.cancel()
         val companyChanged = companyId != this.companyId
         this.companyId = companyId
         this.actorUserId = actorUserId
@@ -447,13 +496,13 @@ class AnalyticsViewModel(
                     if (e is CancellationException) throw e
                     suppliersLoaded = false
                     suppliersFailed = true
-                    recomputeDerived()
+                    recomputeDerived(supplierSourcesChanged = true)
                 }
                 .collect { rows ->
                     rawSuppliers = rows
                     suppliersLoaded = true
                     suppliersFailed = false
-                    recomputeDerived()
+                    recomputeDerived(supplierSourcesChanged = true)
                 }
         }
     }
@@ -479,7 +528,7 @@ class AnalyticsViewModel(
                 purchaseOrdersLoaded = false
                 purchaseOrdersFailed = true
             }
-            recomputeDerived()
+            recomputeDerived(supplierSourcesChanged = true)
         }
     }
 
@@ -601,23 +650,74 @@ class AnalyticsViewModel(
         AnalyticsMovementKind.ADJUSTED -> "Adjusted"
     }
 
-    /**
-     * Re-derives the filtered item/movement sets and the summary
-     * cards from the cached raw rows and current filters. Runs
-     * synchronously on every filter change and collector emission,
-     * so the UI never shows a stale-filter or fabricated-zero state.
-     */
-    private fun recomputeDerived() {
+    private fun recomputeDerived(supplierSourcesChanged: Boolean = false) {
+        stockDerivationJob?.cancel()
         val current = _uiState.value
         val filters = current.filters
-        val filteredItems = if (itemsLoaded) {
-            rawItems.filter { item ->
-                (filters.categoryId == null || item.categoryId == filters.categoryId) &&
-                    (filters.supplierId == null || item.supplierId == filters.supplierId)
+        val now = clock.nowMillis()
+        val sources = StockSources(
+            items = sourceState(rawItems, itemsLoaded, itemsFailed),
+            movements = sourceState(rawMovements, movementsLoaded, movementsFailed),
+            categories = sourceState(rawCategories, categoriesLoaded, categoriesFailed),
+        )
+        _uiState.value = current.copy(
+            cards = pendingUnlessFailed(sources.items),
+            items = pendingUnlessFailed(sources.items),
+            movements = pendingUnlessFailed(sources.movements),
+            byCategory = pendingUnlessFailed(sources.items, sources.categories),
+            statusDistribution = pendingUnlessFailed(sources.items),
+            movementTrends = pendingUnlessFailed(sources.movements),
+            turnover = pendingUnlessFailed(sources.items, sources.movements),
+            costByCategory = pendingUnlessFailed(sources.items, sources.categories),
+        )
+        stockDerivationJob = viewModelScope.launch {
+            val resolved = withContext(computationDispatcher) {
+                val computation = coroutineContext
+                deriveStock(sources, filters, now) { computation.ensureActive() }
             }
-        } else {
-            emptyList()
+            // withContext delivers no result to a cancelled Main-side request.
+            // Read the latest UI state so concurrent tab, export and role changes survive.
+            _uiState.value = resolved.applyTo(_uiState.value)
         }
+        if (supplierSourcesChanged) recomputeSupplierReports()
+    }
+
+    private fun <T> sourceState(rows: List<T>, loaded: Boolean, failed: Boolean): AnalyticsSectionState<List<T>> =
+        when {
+            failed -> AnalyticsSectionState.Error
+            loaded -> AnalyticsSectionState.Ready(rows)
+            else -> AnalyticsSectionState.Loading
+        }
+
+    private fun pendingUnlessFailed(
+        primary: AnalyticsSectionState<*>,
+        secondary: AnalyticsSectionState<*> = AnalyticsSectionState.Loading,
+    ): AnalyticsSectionState<Nothing> =
+        if (primary is AnalyticsSectionState.Error || secondary is AnalyticsSectionState.Error) {
+            AnalyticsSectionState.Error
+        } else {
+            AnalyticsSectionState.Loading
+        }
+
+    private fun deriveStock(
+        sources: StockSources,
+        filters: AnalyticsFilters,
+        now: Long,
+        checkCancellation: () -> Unit,
+    ): StockSections {
+        val rawItems = (sources.items as? AnalyticsSectionState.Ready)?.value
+        val rawMovements = (sources.movements as? AnalyticsSectionState.Ready)?.value
+        val rawCategories = (sources.categories as? AnalyticsSectionState.Ready)?.value
+        val itemsLoaded = rawItems != null
+        val movementsLoaded = rawMovements != null
+        val itemsFailed = sources.items is AnalyticsSectionState.Error
+        val movementsFailed = sources.movements is AnalyticsSectionState.Error
+        val categoriesFailed = sources.categories is AnalyticsSectionState.Error
+        val filteredItems = rawItems.orEmpty().filter { item ->
+            (filters.categoryId == null || item.categoryId == filters.categoryId) &&
+                (filters.supplierId == null || item.supplierId == filters.supplierId)
+        }
+        checkCancellation()
         val itemsState: AnalyticsSectionState<List<AnalyticsItemLite>> = when {
             itemsFailed -> AnalyticsSectionState.Error
             itemsLoaded -> AnalyticsSectionState.Ready(filteredItems)
@@ -629,15 +729,13 @@ class AnalyticsViewModel(
             else -> AnalyticsSectionState.Loading
         }
         val itemFilterActive = filters.categoryId != null || filters.supplierId != null
-        val filteredItemIds = filteredItems.mapTo(HashSet()) { it.id }
-        val since = sinceMillis(filters.days)
-        val filteredMovements = if (movementsLoaded) {
-            rawMovements.filter { movement ->
-                movement.createdAtMillis >= since &&
-                    (!itemFilterActive || movement.itemId in filteredItemIds)
-            }
-        } else {
-            emptyList()
+        val filteredItemIds = if (itemFilterActive) filteredItems.mapTo(HashSet()) { it.id } else emptySet()
+        val since = now - filters.days * DAY_MS
+        var processed = 0
+        val filteredMovements = rawMovements.orEmpty().filter { movement ->
+            if ((processed++ and 255) == 0) checkCancellation()
+            movement.createdAtMillis >= since &&
+                (!itemFilterActive || movement.itemId in filteredItemIds)
         }
         val movementsState: AnalyticsSectionState<List<ReorderMovementInput>> = when {
             movementsFailed -> AnalyticsSectionState.Error
@@ -646,12 +744,13 @@ class AnalyticsViewModel(
             else -> AnalyticsSectionState.Loading
         }
         val movementsReady = movementsLoaded && (!itemFilterActive || itemsLoaded)
+        val categoryNames = rawCategories.orEmpty().map { it.id to it.name }
         val byCategoryState: AnalyticsSectionState<List<CategoryCount>> = when {
             itemsFailed || categoriesFailed -> AnalyticsSectionState.Error
-            itemsLoaded && categoriesLoaded -> AnalyticsSectionState.Ready(
+            itemsLoaded && rawCategories != null -> AnalyticsSectionState.Ready(
                 itemsByCategory(
                     filteredItems,
-                    rawCategories.map { it.id to it.name },
+                    categoryNames,
                 ),
             )
             else -> AnalyticsSectionState.Loading
@@ -664,42 +763,89 @@ class AnalyticsViewModel(
         val trendsState: AnalyticsSectionState<List<TrendBucket>> = when {
             movementsFailed -> AnalyticsSectionState.Error
             movementsReady -> AnalyticsSectionState.Ready(
-                movementTrendBuckets(filteredMovements, filters.days, clock.nowMillis()),
+                movementTrendBuckets(filteredMovements, filters.days, now, checkCancellation),
             )
             else -> AnalyticsSectionState.Loading
         }
         val turnoverState: AnalyticsSectionState<TurnoverRankings> = when {
             itemsFailed || movementsFailed -> AnalyticsSectionState.Error
             itemsLoaded && movementsReady ->
-                AnalyticsSectionState.Ready(turnoverRankings(filteredItems, filteredMovements))
+                AnalyticsSectionState.Ready(turnoverRankings(filteredItems, filteredMovements, checkCancellation))
             else -> AnalyticsSectionState.Loading
         }
-        val suppliersState: AnalyticsSectionState<List<SupplierListItem>> = when {
-            suppliersFailed -> AnalyticsSectionState.Error
-            suppliersLoaded -> AnalyticsSectionState.Ready(rawSuppliers)
-            else -> AnalyticsSectionState.Loading
-        }
-        // Supplier sections ignore item filters and the day range
-        // (web-verbatim): they derive from ALL suppliers + POs.
-        val supplierPairs = rawSuppliers.map { it.partyId to it.name }
-        val metricsState: AnalyticsSectionState<List<SupplierMetric>> = when {
-            purchaseOrdersFailed || suppliersFailed -> AnalyticsSectionState.Error
-            purchaseOrdersLoaded && suppliersLoaded -> AnalyticsSectionState.Ready(
-                computeSupplierMetrics(supplierPairs, rawPurchaseOrders),
+        // Cost by Category is the ONE supplier-tab section that
+        // consumes the filtered item set (builder-verified).
+        val costCatState: AnalyticsSectionState<List<CategoryCost>> = when {
+            itemsFailed || categoriesFailed -> AnalyticsSectionState.Error
+            itemsLoaded && rawCategories != null -> AnalyticsSectionState.Ready(
+                costByCategory(
+                    filteredItems,
+                    categoryNames,
+                ),
             )
             else -> AnalyticsSectionState.Loading
         }
-        val spendEvents = if (purchaseOrdersLoaded) {
-            purchaseSpendEvents(rawPurchaseOrders)
-        } else {
-            emptyList()
+        checkCancellation()
+        return StockSections(
+            cards = cardsState,
+            items = itemsState,
+            movements = movementsState,
+            byCategory = byCategoryState,
+            statusDistribution = statusState,
+            movementTrends = trendsState,
+            turnover = turnoverState,
+            costByCategory = costCatState,
+        )
+    }
+
+    private fun recomputeSupplierReports() {
+        supplierDerivationJob?.cancel()
+        val suppliers = sourceState(rawSuppliers, suppliersLoaded, suppliersFailed)
+        val orders = sourceState(rawPurchaseOrders, purchaseOrdersLoaded, purchaseOrdersFailed)
+        val pendingReports = pendingUnlessFailed(suppliers, orders)
+        _uiState.value = _uiState.value.copy(
+            suppliers = suppliers,
+            supplierMetrics = pendingReports,
+            supplierSpend = pendingReports,
+            costTrend = pendingUnlessFailed(orders),
+        )
+        supplierDerivationJob = viewModelScope.launch {
+            val resolved = withContext(computationDispatcher) {
+                val computation = coroutineContext
+                deriveSupplierReports(suppliers, orders) { computation.ensureActive() }
+            }
+            _uiState.value = resolved.applyTo(_uiState.value)
         }
+    }
+
+    private fun deriveSupplierReports(
+        suppliers: AnalyticsSectionState<List<SupplierListItem>>,
+        orders: AnalyticsSectionState<List<PurchaseOrder>>,
+        checkCancellation: () -> Unit,
+    ): SupplierSections {
+        val rawSuppliers = (suppliers as? AnalyticsSectionState.Ready)?.value
+        val rawPurchaseOrders = (orders as? AnalyticsSectionState.Ready)?.value
+        val suppliersFailed = suppliers is AnalyticsSectionState.Error
+        val purchaseOrdersFailed = orders is AnalyticsSectionState.Error
+        // Supplier sections ignore item filters and the day range
+        // (web-verbatim): they derive from ALL suppliers + POs.
+        val supplierPairs = rawSuppliers.orEmpty().map { it.partyId to it.name }
+        val metricsState: AnalyticsSectionState<List<SupplierMetric>> = when {
+            purchaseOrdersFailed || suppliersFailed -> AnalyticsSectionState.Error
+            rawPurchaseOrders != null && rawSuppliers != null -> AnalyticsSectionState.Ready(
+                computeSupplierMetrics(supplierPairs, rawPurchaseOrders, checkCancellation),
+            )
+            else -> AnalyticsSectionState.Loading
+        }
+        val spendEvents = purchaseSpendEvents(rawPurchaseOrders.orEmpty(), checkCancellation)
         val spendState: AnalyticsSectionState<List<SupplierSpendRow>> = when {
             purchaseOrdersFailed || suppliersFailed -> AnalyticsSectionState.Error
-            purchaseOrdersLoaded && suppliersLoaded -> {
+            rawPurchaseOrders != null && rawSuppliers != null -> {
                 val namesById = supplierPairs.toMap()
                 val sums = linkedMapOf<String, Long>()
+                var processed = 0
                 for (event in spendEvents) {
+                    if ((processed++ and 255) == 0) checkCancellation()
                     sums[event.supplierId] = (sums[event.supplierId] ?: 0L) + event.amountPaise
                 }
                 AnalyticsSectionState.Ready(
@@ -714,35 +860,15 @@ class AnalyticsViewModel(
             }
             else -> AnalyticsSectionState.Loading
         }
-        // Cost by Category is the ONE supplier-tab section that
-        // consumes the filtered item set (builder-verified).
-        val costCatState: AnalyticsSectionState<List<CategoryCost>> = when {
-            itemsFailed || categoriesFailed -> AnalyticsSectionState.Error
-            itemsLoaded && categoriesLoaded -> AnalyticsSectionState.Ready(
-                costByCategory(
-                    filteredItems,
-                    rawCategories.map { it.id to it.name },
-                ),
-            )
-            else -> AnalyticsSectionState.Loading
-        }
         val costTrendState: AnalyticsSectionState<List<MonthSpend>> = when {
             purchaseOrdersFailed -> AnalyticsSectionState.Error
-            purchaseOrdersLoaded -> AnalyticsSectionState.Ready(monthlySpendSeries(spendEvents))
+            rawPurchaseOrders != null -> AnalyticsSectionState.Ready(monthlySpendSeries(spendEvents, checkCancellation))
             else -> AnalyticsSectionState.Loading
         }
-        _uiState.value = current.copy(
-            cards = cardsState,
-            items = itemsState,
-            movements = movementsState,
-            byCategory = byCategoryState,
-            statusDistribution = statusState,
-            movementTrends = trendsState,
-            turnover = turnoverState,
-            suppliers = suppliersState,
-            supplierMetrics = metricsState,
-            supplierSpend = spendState,
-            costByCategory = costCatState,
+        checkCancellation()
+        return SupplierSections(
+            metrics = metricsState,
+            spend = spendState,
             costTrend = costTrendState,
         )
     }

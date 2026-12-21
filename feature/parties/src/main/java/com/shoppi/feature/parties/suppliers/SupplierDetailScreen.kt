@@ -18,15 +18,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import com.shoppi.data.party.SupplierListItem
 import com.shoppi.data.purchase.PurchaseOrderListItem
 import com.shoppi.database.entity.StockItemEntity
 import com.shoppi.designsystem.components.ShoppiBadge
+import com.shoppi.designsystem.components.shoppiMinTouchTarget
 import com.shoppi.designsystem.components.ShoppiBadgeTone
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
@@ -37,6 +37,7 @@ import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiSectionHeader
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.model.purchase.PurchaseOrderStatus
 import com.shoppi.model.purchase.SupplierPerformanceMetrics
@@ -115,7 +116,6 @@ fun SupplierDetailScreen(
                     Text(
                         text = "Supplier details",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
                     )
                 }
                 Text(
@@ -153,7 +153,6 @@ fun SupplierDetailScreen(
                 Text(
                     text = supplier.name,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("supplierDetailName"),
                 )
                 Row(
@@ -353,16 +352,14 @@ fun SupplierDetailScreen(
                                 )
                                 Text(
                                     text = item.sku,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
+                                    style = ShoppiMonoTextStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.testTag("linkedItemSku-${item.id}"),
                                 )
                             }
                             Text(
                                 text = "${formatSupplierStockQuantity(item.currentStockMilli)} ${item.unit}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontFamily = FontFamily.Monospace,
+                                style = ShoppiMonoTextStyle,
                                 modifier = Modifier.testTag("linkedItemStock-${item.id}"),
                             )
                             SupplierStockBadge(
@@ -416,9 +413,7 @@ fun SupplierDetailScreen(
                             ) {
                                 Text(
                                     text = item.poNumber,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = FontFamily.Monospace,
+                                    style = ShoppiMonoTextStyle,
                                     modifier = Modifier
                                         .testTag("supplierOrderHistoryPoNumber-${item.id}"),
                                 )
@@ -432,9 +427,7 @@ fun SupplierDetailScreen(
                                 Spacer(modifier = Modifier.weight(1f))
                                 Text(
                                     text = formatPurchaseOrderAmount(item.totalCostPaise),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = FontFamily.Monospace,
+                                    style = ShoppiMonoTextStyle,
                                     modifier = Modifier
                                         .testTag("supplierOrderHistoryTotal-${item.id}"),
                                 )
@@ -603,9 +596,7 @@ private fun SupplierPerformanceMetricCard(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
+                style = ShoppiMonoTextStyle,
                 modifier = Modifier
                     .padding(top = ShoppiSpacing.extraSmall)
                     .testTag(valueTestTag),
@@ -652,8 +643,11 @@ private fun DetailRow(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyLarge,
-            fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+            style = if (mono) {
+                ShoppiMonoTextStyle
+            } else {
+                MaterialTheme.typography.bodyLarge
+            },
             color = if (onClick != null) {
                 MaterialTheme.colorScheme.primary
             } else {
@@ -661,7 +655,15 @@ private fun DetailRow(
             },
             modifier = Modifier
                 .testTag(valueTestTag)
-                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+                .then(
+                    if (onClick != null) {
+                        Modifier
+                            .clickable(role = Role.Button) { onClick() }
+                            .shoppiMinTouchTarget()
+                    } else {
+                        Modifier
+                    },
+                ),
         )
     }
 }

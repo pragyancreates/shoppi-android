@@ -285,13 +285,16 @@ fun movementTrendBuckets(
     movements: List<ReorderMovementInput>,
     days: Int,
     nowMillis: Long,
+    checkCancellation: () -> Unit = {},
 ): List<TrendBucket> {
     val zone = ZoneId.systemDefault()
     val cutoffMillis = nowMillis - days.toLong() * DAY_MS
     val weekly = days > TREND_WEEKLY_THRESHOLD_DAYS
 
     val buckets = mutableMapOf<LocalDate, TrendCounts>()
+    var processed = 0
     for (movement in movements) {
+        if ((processed++ and 255) == 0) checkCancellation()
         if (movement.createdAtMillis < cutoffMillis) continue
         val date = LocalDate.parse(localDateKey(movement.createdAtMillis))
         val bucketDate = if (weekly) {
@@ -331,10 +334,13 @@ fun movementTrendBuckets(
 fun turnoverRankings(
     items: List<AnalyticsItemLite>,
     movements: List<ReorderMovementInput>,
+    checkCancellation: () -> Unit = {},
 ): TurnoverRankings {
     val outboundByItem = mutableMapOf<String, Long>()
     val receivedByItem = mutableMapOf<String, Int>()
+    var processed = 0
     for (movement in movements) {
+        if ((processed++ and 255) == 0) checkCancellation()
         when (movement.kind) {
             AnalyticsMovementKind.SHIPPED -> outboundByItem[movement.itemId] =
                 (outboundByItem[movement.itemId] ?: 0L) + abs(movement.quantityMilli)
@@ -344,7 +350,9 @@ fun turnoverRankings(
         }
     }
 
-    val entries = items.map { item ->
+    checkCancellation()
+    val entries = items.mapIndexed { index, item ->
+        if ((index and 255) == 0) checkCancellation()
         val outboundMilli = outboundByItem[item.id] ?: 0L
         val denominator = maxOf(item.currentStockMilli, ONE_UNIT_MILLI)
         TurnoverEntry(
@@ -370,10 +378,15 @@ fun turnoverRankings(
  * always finite here, so web's unparseable-date skip has no Android
  * counterpart (every event lands in exactly one month).
  */
-fun monthlySpendSeries(events: List<PurchaseSpendEvent>): List<MonthSpend> {
+fun monthlySpendSeries(
+    events: List<PurchaseSpendEvent>,
+    checkCancellation: () -> Unit = {},
+): List<MonthSpend> {
     val zone = ZoneId.systemDefault()
     val byMonth = mutableMapOf<YearMonth, Long>()
+    var processed = 0
     for (event in events) {
+        if ((processed++ and 255) == 0) checkCancellation()
         val month = YearMonth.from(
             Instant.ofEpochMilli(event.dateMillis).atZone(zone).toLocalDate(),
         )

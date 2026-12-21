@@ -11,12 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.theme.ShoppiSpacing
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.model.Quantity
 
 /**
@@ -43,8 +42,7 @@ fun LowStockSuggestions(
         ) {
             Text(
                 text = "Low-stock items from this supplier",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             suggestions.forEach { suggestion ->
@@ -60,12 +58,10 @@ fun LowStockSuggestions(
                             Text(
                                 text = suggestion.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
                             )
                             Text(
                                 text = " " + suggestion.sku,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             if (suggestion.inPurchaseOrder) {
@@ -84,8 +80,7 @@ fun LowStockSuggestions(
                                 Quantity(suggestion.stockMilli).formatTrimmed() +
                                 " / Reorder: " +
                                 Quantity(suggestion.reorderMilli).formatTrimmed(),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.testTag(
                                 "purchaseOrderLowStockStock-" + suggestion.itemId,

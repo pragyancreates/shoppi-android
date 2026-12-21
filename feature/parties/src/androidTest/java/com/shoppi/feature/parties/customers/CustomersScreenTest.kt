@@ -3,6 +3,7 @@ package com.shoppi.feature.parties.customers
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -474,6 +475,28 @@ class CustomersScreenTest {
         // Tablet second pane: detail beside the still-visible list.
         composeRule.onNodeWithTag("customerDetailName").assertTextEquals("Jiban Das")
         composeRule.onNodeWithTag("customerRow-cust-jibon").assertIsDisplayed()
+    }
+
+    @Test
+    fun selectedCustomerSurvivesPhoneTabletPhoneResizeWithoutDuplicateDetail() {
+        val viewModel = viewModel(listOf(jibanDas, jibonPaul, rohanSharma))
+        val wide = mutableStateOf(false)
+        composeRule.setContent {
+            ShoppiTheme {
+                Box(Modifier.requiredSize(width = if (wide.value) 900.dp else 400.dp, height = 640.dp)) {
+                    CustomersRoute(viewModel = viewModel)
+                }
+            }
+        }
+        composeRule.onNodeWithTag("customerRow-cust-jiban").performClick()
+        composeRule.onNodeWithTag("customerDetailName").assertTextEquals("Jiban Das")
+        composeRule.runOnIdle { wide.value = true }
+        composeRule.onAllNodesWithTag("customerDetailName").assertCountEquals(1)
+        composeRule.onNodeWithTag("customerDetailName").assertTextEquals("Jiban Das")
+        composeRule.onNodeWithTag("customerRow-cust-jibon").assertIsDisplayed()
+        composeRule.runOnIdle { wide.value = false }
+        composeRule.onAllNodesWithTag("customerDetailName").assertCountEquals(1)
+        composeRule.onNodeWithTag("customerDetailName").assertTextEquals("Jiban Das")
     }
 
     @Test

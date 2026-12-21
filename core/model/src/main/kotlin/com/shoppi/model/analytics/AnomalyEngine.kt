@@ -51,17 +51,15 @@ private const val ONE_UNIT_MILLI = 1_000L
  */
 private fun detectQuantitySpike(
     movement: ReorderMovementInput,
-    prior: List<ReorderMovementInput>,
+    priorCount: Int,
+    sumAbs: BigInteger,
 ): AnomalyAlert? {
-    if (prior.size < MIN_HISTORY) return null
+    if (priorCount < MIN_HISTORY) return null
 
-    val sumAbs = prior.fold(BigInteger.ZERO) { acc, m ->
-        acc + BigInteger.valueOf(abs(m.quantityMilli))
-    }
     if (sumAbs.signum() == 0) return null
 
     val qtyAbs = abs(movement.quantityMilli)
-    val n = BigInteger.valueOf(prior.size.toLong())
+    val n = BigInteger.valueOf(priorCount.toLong())
     // qty > 3 * (sum / n)  <=>  qty * n > 3 * sum (milli-exact, no float drift).
     val qtyTimesN = BigInteger.valueOf(qtyAbs) * n
     if (qtyTimesN <= sumAbs * BigInteger.valueOf(3)) return null
@@ -101,37 +99,45 @@ private fun detectFrequentAdjustments(
     if (itemMovements.size < MIN_HISTORY) return null
 
     val zone = ZoneId.systemDefault()
-    val adjustments = itemMovements.filter { movement ->
-        movement.kind == AnalyticsMovementKind.ADJUSTED &&
+    var adjustmentCount = 0
+    var latest: ReorderMovementInput? = null
+    for (movement in itemMovements) {
+        if (
+            movement.kind == AnalyticsMovementKind.ADJUSTED &&
             fullDaysBetween(movement.createdAtMillis, nowMillis, zone) <=
             FREQUENT_WINDOW_DAYS
+        ) {
+            adjustmentCount++
+            // Strictly greater preserves the first maximal element on ties,
+            // matching the web's stable newest-first sort.
+            if (latest == null || movement.createdAtMillis > latest.createdAtMillis) {
+                latest = movement
+            }
+        }
     }
-    if (adjustments.size <= 3) return null
-
-    // Web sorts adjustments newest-first and takes [0]; maxByOrNull keeps the
-    // first maximal element on ties, matching that stable order.
-    val latest = adjustments.maxByOrNull { it.createdAtMillis } ?: return null
+    if (adjustmentCount <= 3) return null
+    val latestMovement = latest ?: return null
 
     return AnomalyAlert(
-        movementId = latest.id,
-        itemId = latest.itemId,
+        movementId = latestMovement.id,
+        itemId = latestMovement.itemId,
         type = AnomalyType.FREQUENT_ADJUSTMENTS,
-        severity = if (adjustments.size > 5) {
+        severity = if (adjustmentCount > 5) {
             AnomalySeverity.CRITICAL
         } else {
             AnomalySeverity.WARNING
         },
-        title = "${adjustments.size} adjustments in $FREQUENT_WINDOW_DAYS days",
-        description = "This item has been adjusted ${adjustments.size} times in the last " +
+        title = "$adjustmentCount adjustments in $FREQUENT_WINDOW_DAYS days",
+        description = "This item has been adjusted $adjustmentCount times in the last " +
             "$FREQUENT_WINDOW_DAYS days, which may indicate counting issues or process problems.",
-        detectedAtMillis = latest.createdAtMillis,
+        detectedAtMillis = latestMovement.createdAtMillis,
     )
 }
 
 /** Local weekend check (web `Date.getDay()` at the system zone). */
-private fun isWeekend(epochMillis: Long): Boolean {
+private fun isWeekend(epochMillis: Long, zone: ZoneId): Boolean {
     val day = Instant.ofEpochMilli(epochMillis)
-        .atZone(ZoneId.systemDefault())
+        .atZone(zone)
         .dayOfWeek
     return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY
 }
@@ -142,14 +148,12 @@ private fun isWeekend(epochMillis: Long): Boolean {
  */
 private fun detectUnusualTiming(
     movement: ReorderMovementInput,
-    prior: List<ReorderMovementInput>,
+    priorCount: Int,
+    weekendHistory: Int,
 ): AnomalyAlert? {
-    if (prior.size < MIN_HISTORY) return null
-    if (!isWeekend(movement.createdAtMillis)) return null
-
-    val weekendHistory = prior.count { isWeekend(it.createdAtMillis) }
-    // weekendHistory / prior.size < 0.1  <=>  weekendHistory * 10 < prior.size.
-    if (weekendHistory * 10 >= prior.size) return null
+    if (priorCount < MIN_HISTORY) return null
+    // weekendHistory / priorCount < 0.1  <=>  weekendHistory * 10 < priorCount.
+    if (weekendHistory * 10L >= priorCount) return null
 
     return AnomalyAlert(
         movementId = movement.id,
@@ -158,7 +162,7 @@ private fun detectUnusualTiming(
         severity = AnomalySeverity.WARNING,
         title = "Unusual weekend activity",
         description = "This movement occurred on a weekend, while only $weekendHistory of " +
-            "${prior.size} prior movements were on weekends.",
+            "$priorCount prior movements were on weekends.",
         detectedAtMillis = movement.createdAtMillis,
     )
 }
@@ -172,30 +176,46 @@ private fun detectUnusualTiming(
 fun analyzeMovements(
     movements: List<ReorderMovementInput>,
     nowMillis: Long,
+    checkCancellation: () -> Unit = {},
 ): List<AnomalyAlert> {
+    checkCancellation()
     val alerts = mutableListOf<AnomalyAlert>()
     val seen = mutableSetOf<String>()
 
-    for ((itemId, itemMoves) in movements.groupBy { it.itemId }) {
-        val sorted = itemMoves.sortedBy { it.createdAtMillis }
+    val zone = ZoneId.systemDefault()
+    val byItem = LinkedHashMap<String, MutableList<ReorderMovementInput>>()
+    movements.forEachIndexed { index, movement ->
+        if ((index and 255) == 0) checkCancellation()
+        byItem.getOrPut(movement.itemId) { ArrayList() }.add(movement)
+    }
+    for ((itemId, itemMoves) in byItem) {
+        checkCancellation()
+        itemMoves.sortBy { it.createdAtMillis }
+        var priorQuantity = BigInteger.ZERO
+        var priorWeekends = 0
 
-        for (i in sorted.indices) {
-            val movement = sorted[i]
-            val prior = sorted.subList(0, i)
+        for (i in itemMoves.indices) {
+            if ((i and 255) == 0) checkCancellation()
+            val movement = itemMoves[i]
 
-            detectQuantitySpike(movement, prior)?.let { spike ->
+            detectQuantitySpike(movement, i, priorQuantity)?.let { spike ->
                 if (seen.add("spike-${movement.id}")) alerts.add(spike)
             }
-            detectUnusualTiming(movement, prior)?.let { timing ->
-                if (seen.add("timing-${movement.id}")) alerts.add(timing)
+            if (isWeekend(movement.createdAtMillis, zone)) {
+                detectUnusualTiming(movement, i, priorWeekends)?.let { timing ->
+                    if (seen.add("timing-${movement.id}")) alerts.add(timing)
+                }
+                priorWeekends++
             }
+            priorQuantity += BigInteger.valueOf(abs(movement.quantityMilli))
         }
 
-        detectFrequentAdjustments(sorted, nowMillis)?.let { freq ->
+        detectFrequentAdjustments(itemMoves, nowMillis)?.let { freq ->
             if (seen.add("freq-$itemId")) alerts.add(freq)
         }
     }
 
+    checkCancellation()
     return alerts.sortedWith(
         compareBy<AnomalyAlert> {
             if (it.severity == AnomalySeverity.CRITICAL) 0 else 1

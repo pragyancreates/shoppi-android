@@ -3,6 +3,7 @@ package com.shoppi.feature.dashboard.search
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -17,9 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoppi.designsystem.components.ShoppiSearchField
+import com.shoppi.designsystem.components.shoppiHeading
+import com.shoppi.designsystem.components.shoppiListImePadding
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 
 /**
  * Global search screen (M18 spec 5.9): DS search field
@@ -41,7 +46,11 @@ fun GlobalSearchScreen(
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
-    Column(modifier = modifier.verticalScroll(rememberScrollState())) {
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .shoppiListImePadding(),
+    ) {
         ShoppiSearchField(
             value = query,
             onValueChange = viewModel::onQueryChange,
@@ -58,7 +67,8 @@ fun GlobalSearchScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .padding(horizontal = 16.dp, vertical = 24.dp)
-                    .testTag("search-no-results"),
+                    .testTag("search-no-results")
+                    .shoppiPoliteLiveRegion(),
             )
         } else {
             if (state.items.isNotEmpty()) {
@@ -150,7 +160,8 @@ private fun SearchSectionHeader(label: String) {
         text = label,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
+            .shoppiHeading(),
     )
 }
 
@@ -164,7 +175,8 @@ private fun SearchResultRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = "Open", onClick = onClick)
             .testTag(tag)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {

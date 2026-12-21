@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shoppi.data.analytics.AnalyticsCategoryRow
@@ -57,8 +56,8 @@ import com.shoppi.designsystem.components.ShoppiSkeleton
 import com.shoppi.designsystem.components.ShoppiSnackbar
 import com.shoppi.designsystem.components.ShoppiTabRow
 import com.shoppi.designsystem.components.ShoppiTextButton
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiSpacing
-import com.shoppi.designsystem.theme.GeistMono
 import com.shoppi.designsystem.theme.ShoppiStockHealthyTextColor
 import com.shoppi.designsystem.theme.ShoppiStockLowTextColor
 import com.shoppi.designsystem.theme.ShoppiStockOutTextColor
@@ -754,6 +753,7 @@ private fun AnalyticsStatusBody(
                                 value = slice.count.toDouble(),
                                 percentText = percentText(slice.count, sliceSum),
                                 colorIndex = stockStatusDonutColorIndex(slice.kind),
+                                outlier = slice.kind == StockStatus.NEGATIVE,
                             )
                         },
                         centerText = formatGroupedCount(totalItems),
@@ -908,7 +908,7 @@ private fun AnalyticsTurnoverListCard(
         Column(modifier = Modifier.padding(ShoppiSpacing.large)) {
             Text(
                 text = def.title,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelLarge,
             )
             Spacer(modifier = Modifier.height(ShoppiSpacing.small))
             if (def.entries.isEmpty()) {
@@ -950,13 +950,13 @@ private fun AnalyticsTurnoverListCard(
                         if (entry.sku.isNotBlank()) {
                             Text(
                                 text = entry.sku,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = GeistMono),
+                                style = ShoppiMonoTextStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Text(
                             text = def.metric(entry),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = GeistMono),
+                            style = ShoppiMonoTextStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -1144,10 +1144,7 @@ private fun AnalyticsScoreRow(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = GeistMono,
-                fontWeight = FontWeight.Medium,
-            ),
+            style = ShoppiMonoTextStyle,
             color = valueColor,
             modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
         )

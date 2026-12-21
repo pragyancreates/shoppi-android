@@ -4,10 +4,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,17 +22,15 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.shoppi.designsystem.theme.GeistMono
+import com.shoppi.designsystem.theme.ShoppiChartColors
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import java.util.Locale
 import kotlin.math.ceil
-import kotlin.math.max
 
 /**
  * One line series (web recharts Line datum, native form). A null
@@ -45,10 +44,8 @@ data class LineSeries(
     val dashed: Boolean,
 )
 
-private val LineLegendHeight = 24.dp
 private val LineStrokeWidth = 2.dp
 private val LineDotRadius = 3.dp
-private val MinPlotHeight = 80.dp
 private val DefaultPlotHeight = 180.dp
 
 /** Tick label: whole numbers render bare, fractions to one decimal. */
@@ -56,18 +53,47 @@ internal fun formatLineTick(value: Float): String =
     if (value == value.toInt().toFloat()) value.toInt().toString()
     else String.format(Locale.US, "%.1f", value)
 
+/** Left positions for fitted ticks. Keep the endpoints when they fit, then fill the interior. */
+internal fun fitLineLabels(
+    widths: List<Int>,
+    centers: List<Float>,
+    start: Float,
+    end: Float,
+    gap: Float,
+): List<Float?> {
+    if (widths.isEmpty()) return emptyList()
+    val positions = widths.mapIndexed { index, width ->
+        if (width > end - start) null else (centers[index] - width / 2f).coerceIn(start, end - width)
+    }
+    val placed = MutableList<Float?>(widths.size) { null }
+    val last = widths.lastIndex
+    placed[0] = positions[0]
+    var previousRight = placed[0]?.plus(widths[0]) ?: (start - gap)
+    val lastLeft = positions[last]?.takeIf { last != 0 && it >= previousRight + gap }
+    for (index in 1 until last) {
+        val left = positions[index] ?: continue
+        if (left >= previousRight + gap && left + widths[index] <= (lastLeft?.minus(gap) ?: end)) {
+            placed[index] = left
+            previousRight = left + widths[index]
+        }
+    }
+    if (last != 0) placed[last] = lastLeft
+    return placed
+}
+
 /**
  * Canvas line chart with legend, gridlines, axis labels and dots
  * (M19 spec 5.8, Dv1). [modifier] should bound the height (the plot
  * fills what remains under the legend); unbounded heights fall back
  * to a 180dp plot. [referenceLineY] draws a dashed horizontal
  * reference (web demand-chart reorder point in T9) with a tinted
- * zone below it and an optional [referenceLineLabel] at its right
- * end. Series colors cycle primary / muted grey / amber roles - the
- * web trends order (received green, shipped grey dashed, adjusted
- * amber). The container semantics carry the caller-built
- * [contentDescription] (web aria-label + headline summary).
+ * zone below it and an optional [referenceLineLabel] in the wrapping legend.
+ * Series colors cycle the DS green-only chart palette; the web trends
+ * order (received / shipped dashed / adjusted) is preserved by series order
+ * and dashing, never by a non-green hue. The container semantics carry the
+ * caller-built [contentDescription] (web aria-label + headline summary).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShoppiLineChart(
     series: List<LineSeries>,
@@ -78,35 +104,27 @@ fun ShoppiLineChart(
     referenceLineLabel: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val palette = listOf(
-        scheme.primary,
-        scheme.onSurfaceVariant,
-        scheme.secondary,
-        scheme.error,
-        scheme.tertiary,
-    )
+    val palette = ShoppiChartColors()
     val legendColors = series.mapIndexed { index, _ -> palette[index % palette.size] }
+    // Give the reference a high-contrast role and its own dash pattern.
+    val referenceColor = scheme.onSurfaceVariant
 
     BoxWithConstraints(
         modifier = modifier.semantics { this.contentDescription = contentDescription },
     ) {
-        val plotHeight: Dp =
-            if (maxHeight == Dp.Infinity) DefaultPlotHeight
-            else (maxHeight - LineLegendHeight - ShoppiSpacing.small).coerceAtLeast(MinPlotHeight)
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(LineLegendHeight),
-                verticalAlignment = Alignment.CenterVertically,
+        val unboundedHeight = !constraints.hasBoundedHeight
+        Column(verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
+                verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.extraSmall),
             ) {
                 series.forEachIndexed { index, item ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.extraSmall),
                     ) {
-                        LineSwatch(color = legendColors[index], dashed = item.dashed)
+                        LineSwatch(color = legendColors[index], pattern = seriesPattern(index, item))
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.bodySmall,
@@ -119,7 +137,7 @@ fun ShoppiLineChart(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.extraSmall),
                     ) {
-                        LineSwatch(color = scheme.error, dashed = true)
+                        LineSwatch(color = referenceColor, pattern = LinePattern.Reference)
                         Text(
                             text = referenceLineLabel,
                             style = MaterialTheme.typography.bodySmall,
@@ -132,48 +150,57 @@ fun ShoppiLineChart(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(plotHeight),
+                    .then(if (unboundedHeight) Modifier.height(DefaultPlotHeight) else Modifier.weight(1f)),
             ) {
-                val tickStyle = TextStyle(
-                    color = scheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    fontFamily = GeistMono,
-                )
-                var maxY = 1f
+                val tickStyle = ShoppiMonoTextStyle.copy(color = scheme.onSurfaceVariant)
+                var maxY = 0f
+                var minY = 0f
                 series.forEach { item ->
-                    item.points.forEach { point -> if (point != null) maxY = max(maxY, point) }
+                    item.points.filterNotNull().forEach { point ->
+                        maxY = maxOf(maxY, point)
+                        minY = minOf(minY, point)
+                    }
                 }
-                if (referenceLineY != null) maxY = max(maxY, referenceLineY)
+                if (referenceLineY != null) {
+                    maxY = maxOf(maxY, referenceLineY)
+                    minY = minOf(minY, referenceLineY)
+                }
+                if (maxY == minY) maxY = minY + 1f
 
-                val leftPad = 40.dp.toPx()
+                val tickGap = 6.dp.toPx()
+                val tickCount = 3
+                val yLabels = (0..tickCount).map { index ->
+                    val value = minY + (maxY - minY) * (index.toFloat() / tickCount)
+                    textMeasurer.measure(formatLineTick(value), tickStyle)
+                }
+                val yLabelHeight = yLabels.maxOf { it.size.height }.toFloat()
+                val xLabelHeight = if (xLabels.isEmpty()) 0f else yLabelHeight + tickGap
+                val leftPad = (yLabels.maxOf { it.size.width } + tickGap).coerceAtMost(size.width * 0.45f)
                 val rightPad = 8.dp.toPx()
-                val topPad = 8.dp.toPx()
-                val bottomPad = 24.dp.toPx()
+                val topPad = yLabelHeight / 2f
+                val bottomPad = maxOf(yLabelHeight / 2f, xLabelHeight)
                 val plotLeft = leftPad
                 val plotTop = topPad
                 val plotWidth = (size.width - leftPad - rightPad).coerceAtLeast(0f)
                 val plotHeightPx = (size.height - topPad - bottomPad).coerceAtLeast(0f)
+                if (plotWidth == 0f || plotHeightPx == 0f) return@Canvas
                 val plotBottom = plotTop + plotHeightPx
                 fun yFor(value: Float): Float =
-                    plotBottom - (value / maxY) * plotHeightPx
+                    plotBottom - ((value - minY) / (maxY - minY)) * plotHeightPx
                 fun xFor(index: Int, count: Int): Float =
                     if (count <= 1) plotLeft + plotWidth / 2f
                     else plotLeft + plotWidth * index / (count - 1)
 
                 val gridColor = scheme.outlineVariant.copy(alpha = 0.6f)
-                val ticks = 3
-                for (tickIndex in 0..ticks) {
-                    val fraction = tickIndex.toFloat() / ticks
+                for ((tickIndex, measured) in yLabels.withIndex()) {
+                    val fraction = tickIndex.toFloat() / tickCount
                     val y = plotBottom - fraction * plotHeightPx
                     drawLine(gridColor, Offset(plotLeft, y), Offset(plotLeft + plotWidth, y), 1.dp.toPx())
-                    val label = formatLineTick(maxY * fraction)
-                    val measured = textMeasurer.measure(label, tickStyle)
-                    drawText(
-                        textMeasurer,
-                        label,
-                        topLeft = Offset(plotLeft - measured.size.width - 6.dp.toPx(), y - measured.size.height / 2f),
-                        style = tickStyle,
-                    )
+                    val labelX = plotLeft - measured.size.width - tickGap
+                    val skipInterior = plotHeightPx / tickCount < yLabelHeight && tickIndex in 1 until tickCount
+                    if (labelX >= 0f && !skipInterior) {
+                        drawText(measured, topLeft = Offset(labelX, y - measured.size.height / 2f))
+                    }
                 }
                 drawLine(
                     scheme.outlineVariant,
@@ -185,31 +212,17 @@ fun ShoppiLineChart(
                 if (referenceLineY != null) {
                     val refY = yFor(referenceLineY)
                     drawRect(
-                        color = scheme.error.copy(alpha = 0.08f),
+                        color = referenceColor.copy(alpha = 0.08f),
                         topLeft = Offset(plotLeft, refY),
                         size = androidx.compose.ui.geometry.Size(plotWidth, plotBottom - refY),
                     )
                     drawLine(
-                        color = scheme.error,
+                        color = referenceColor,
                         start = Offset(plotLeft, refY),
                         end = Offset(plotLeft + plotWidth, refY),
                         strokeWidth = LineStrokeWidth.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(
-                            floatArrayOf(6.dp.toPx(), 4.dp.toPx()),
-                        ),
+                        pathEffect = linePathEffect(LinePattern.Reference),
                     )
-                    if (referenceLineLabel != null) {
-                        val measured = textMeasurer.measure(referenceLineLabel, tickStyle)
-                        drawText(
-                            textMeasurer,
-                            referenceLineLabel,
-                            topLeft = Offset(
-                                plotLeft + plotWidth - measured.size.width,
-                                refY - measured.size.height - 4.dp.toPx(),
-                            ),
-                            style = tickStyle.copy(color = scheme.error),
-                        )
-                    }
                 }
 
                 series.forEachIndexed { seriesIndex, item ->
@@ -235,11 +248,7 @@ fun ShoppiLineChart(
                             width = strokeWidth,
                             cap = androidx.compose.ui.graphics.StrokeCap.Round,
                             join = androidx.compose.ui.graphics.StrokeJoin.Round,
-                            pathEffect = if (item.dashed) {
-                                PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
-                            } else {
-                                null
-                            },
+                            pathEffect = linePathEffect(seriesPattern(seriesIndex, item)),
                         ),
                     )
                     item.points.forEachIndexed { pointIndex, value ->
@@ -253,23 +262,18 @@ fun ShoppiLineChart(
                 }
 
                 if (xLabels.isNotEmpty()) {
-                    val stride = max(1, ceil(xLabels.size / 5.0).toInt())
-                    xLabels.forEachIndexed { index, label ->
-                        if (index % stride != 0 && index != xLabels.lastIndex) return@forEachIndexed
-                        val measured = textMeasurer.measure(label, tickStyle)
-                        val centerX = if (xLabels.size == 1) {
-                            plotLeft + plotWidth / 2f
-                        } else {
-                            plotLeft + plotWidth * index / (xLabels.size - 1)
-                        }
-                        val left = (centerX - measured.size.width / 2f)
-                            .coerceIn(plotLeft, (plotLeft + plotWidth - measured.size.width).coerceAtLeast(plotLeft))
-                        drawText(
-                            textMeasurer,
-                            label,
-                            topLeft = Offset(left, plotBottom + 6.dp.toPx()),
-                            style = tickStyle,
-                        )
+                    val stride = maxOf(1, ceil((xLabels.size - 1) / 4.0).toInt())
+                    val indices = xLabels.indices.filter { it % stride == 0 || it == xLabels.lastIndex }
+                    val labels = indices.map { textMeasurer.measure(xLabels[it], tickStyle) }
+                    val positions = fitLineLabels(
+                        widths = labels.map { it.size.width },
+                        centers = indices.map { xFor(it, xLabels.size) },
+                        start = plotLeft,
+                        end = plotLeft + plotWidth,
+                        gap = tickGap,
+                    )
+                    positions.forEachIndexed { index, left ->
+                        if (left != null) drawText(labels[index], topLeft = Offset(left, plotBottom + tickGap))
                     }
                 }
             }
@@ -277,8 +281,23 @@ fun ShoppiLineChart(
     }
 }
 
+private enum class LinePattern { Solid, Dashed, Dotted, Reference }
+
+private fun seriesPattern(index: Int, series: LineSeries): LinePattern = when {
+    series.dashed -> LinePattern.Dashed
+    index == 2 -> LinePattern.Dotted
+    else -> LinePattern.Solid
+}
+
+private fun Density.linePathEffect(pattern: LinePattern): PathEffect? = when (pattern) {
+    LinePattern.Solid -> null
+    LinePattern.Dashed -> PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+    LinePattern.Dotted -> PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()))
+    LinePattern.Reference -> PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 3.dp.toPx(), 2.dp.toPx(), 3.dp.toPx()))
+}
+
 @Composable
-private fun LineSwatch(color: Color, dashed: Boolean) {
+private fun LineSwatch(color: Color, pattern: LinePattern) {
     Canvas(modifier = Modifier.width(24.dp).height(8.dp)) {
         drawLine(
             color = color,
@@ -286,11 +305,7 @@ private fun LineSwatch(color: Color, dashed: Boolean) {
             end = Offset(size.width, size.height / 2f),
             strokeWidth = LineStrokeWidth.toPx(),
             cap = androidx.compose.ui.graphics.StrokeCap.Round,
-            pathEffect = if (dashed) {
-                PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
-            } else {
-                null
-            },
+            pathEffect = linePathEffect(pattern),
         )
     }
 }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -33,6 +32,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.shoppi.designsystem.components.ShoppiDocumentPreview
+import com.shoppi.designsystem.components.ShoppiDocumentZoomState
+import com.shoppi.designsystem.components.rememberShoppiDocumentZoomState
+import com.shoppi.designsystem.components.rememberShoppiDocumentScale
 import com.shoppi.designsystem.theme.Geist
 import com.shoppi.designsystem.theme.GeistMono
 import com.shoppi.model.Money
@@ -170,20 +173,25 @@ fun InvoiceDocumentSheet(
     document: InvoiceDocument,
     plan: InvoiceLayoutPlan,
     modifier: Modifier = Modifier,
+    zoomState: ShoppiDocumentZoomState = rememberShoppiDocumentZoomState(),
+    showResetChrome: Boolean = true,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val density = LocalDensity.current
-        val sheetWidthValue = if (maxWidth == Dp.Infinity) {
-            InvoiceLayout.PAGE_WIDTH_PT
-        } else {
-            maxWidth.value
-        }
-        val scale = sheetWidthValue / InvoiceLayout.PAGE_WIDTH_PT
-        val ptDp: (Float) -> Dp = { v -> with(density) { (v * scale * density.density).toDp() } }
-        // Font scale pinned to 1 (Fix round 1): toSp() divides by
-        // density*fontScale, so glyph metrics match plan/PDF
-        // regardless of the user's font-size setting.
-        val ptSp: (Float) -> TextUnit = { v -> with(density) { (v * scale * density.density).toSp() } }
+    val canonical = rememberShoppiDocumentScale()
+    val ptDp = canonical.ptDp
+    val ptSp = canonical.ptSp
+    // D9: the paper is composed at real sp resolution (no 5sp/fontScale-1
+    // pinning). Fit-width and zoom are a UI-layer transform owned by
+    // ShoppiDocumentPreview; no PDF/print metric is touched here.
+    val pageCount = plan.pages.size.coerceAtLeast(1)
+    val contentHeight = InvoiceLayout.PAGE_HEIGHT_PT.dp * pageCount + 16.dp * (pageCount - 1)
+    ShoppiDocumentPreview(
+        contentWidth = InvoiceLayout.PAGE_WIDTH_PT.dp,
+        contentHeight = contentHeight,
+        modifier = modifier.fillMaxWidth(),
+        description = "Tax invoice document preview",
+        zoomState = zoomState,
+        showResetChrome = showResetChrome,
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -204,7 +212,7 @@ private fun InvoiceDocumentPage(
 ) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
+            .width(InvoiceLayout.PAGE_WIDTH_PT.dp)
             .height(ptDp(InvoiceLayout.PAGE_HEIGHT_PT))
             .background(Color.White)
             .border(1.dp, SheetEdge)

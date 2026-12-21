@@ -940,6 +940,7 @@ class AppGraph(
         repository = analyticsRepository,
         dismissedStore = dismissedInsightsRepository,
         clock = WallClock,
+        computationDispatcher = Dispatchers.Default,
     )
 
     /**

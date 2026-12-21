@@ -10,6 +10,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,33 +20,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.shoppi.designsystem.theme.ShoppiSecondary
-import com.shoppi.designsystem.theme.ShoppiSecondaryForeground
+import com.shoppi.designsystem.theme.ShoppiPill
 import com.shoppi.designsystem.theme.ShoppiSpacing
 
-// Selected-card emphasis is DS-owned: the width is named here in the
-// DS (double the standard 1dp card outline) so feature code never
-// passes raw border widths, and the tint alpha is likewise a named
-// DS-internal constant preserving the onboarding selected tint.
+// Selected emphasis is DS-owned: widths are named here (the standard 1dp
+// outline and the 2dp selected border) so feature code never passes raw
+// border widths. Every tint comes from a color-scheme role, never a literal.
 private val ShoppiCardOutlineWidth = 1.dp
 private val ShoppiSelectedCardBorderWidth = 2.dp
-private const val ShoppiSelectedCardTintAlpha = 0.05f
 
 /**
  * Card surface (web card.tsx parity: rounded surface container).
  * Clickable only when [onClick] is non-null; otherwise a static
- * surface. Content padding is caller-owned.
+ * surface. Content padding is caller-owned. The expressive 24dp shape comes
+ * from [MaterialTheme.shapes] (D4).
  *
- * Selection is DS-owned via [selected]: passing null (the default)
- * keeps the legacy plain rendering exactly - no border and the
- * default surface container - for every existing caller. Passing a
- * Boolean marks the card as selectable: false draws the standard
- * 1dp outline (scheme outlineVariant) on the default surface, true
- * draws the emphasized primary border over a primary-tinted surface
- * (both derived from color-scheme roles, so light and dark stay
- * correct). A selectable-list caller passes its selected Boolean
- * directly; a plain card passes nothing.
+ * Selection is DS-owned via [selected]: passing null (the default) keeps the
+ * legacy plain rendering - no border and the default surface - for every
+ * existing caller. Passing a Boolean marks the card as selectable and
+ * publishes [selected] semantics: false draws the standard outline on the
+ * default surface, true draws a secondaryContainer surface with a secondary
+ * border. A selectable-list caller passes its selected Boolean directly.
  */
 @Composable
 fun ShoppiCard(
@@ -55,24 +53,33 @@ fun ShoppiCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val containerColor = if (selected == true) {
-        scheme.primary.copy(alpha = ShoppiSelectedCardTintAlpha)
-    } else {
-        scheme.surface
-    }
-    val border = when (selected) {
-        null -> null
-        true -> BorderStroke(ShoppiSelectedCardBorderWidth, scheme.primary)
-        false -> BorderStroke(ShoppiCardOutlineWidth, scheme.outlineVariant)
+    val isSelected = selected == true
+    val (containerColor, contentColor, border) = when (selected) {
+        null -> Triple(scheme.surface, scheme.onSurface, null)
+        true -> Triple(
+            scheme.secondaryContainer,
+            scheme.onSecondaryContainer,
+            BorderStroke(ShoppiSelectedCardBorderWidth, scheme.secondary),
+        )
+        false -> Triple(
+            scheme.surface,
+            scheme.onSurface,
+            BorderStroke(ShoppiCardOutlineWidth, scheme.outlineVariant),
+        )
     }
     val colors = CardDefaults.cardColors(
         containerColor = containerColor,
-        contentColor = scheme.onSurface,
+        contentColor = contentColor,
     )
+    val cardModifier = if (selected != null) {
+        modifier.semantics { set(SemanticsProperties.Selected, isSelected) }
+    } else {
+        modifier
+    }
     if (onClick != null) {
         Card(
             onClick = onClick,
-            modifier = modifier,
+            modifier = cardModifier,
             shape = MaterialTheme.shapes.large,
             colors = colors,
             border = border,
@@ -80,7 +87,7 @@ fun ShoppiCard(
         )
     } else {
         Card(
-            modifier = modifier,
+            modifier = cardModifier,
             shape = MaterialTheme.shapes.large,
             colors = colors,
             border = border,
@@ -93,11 +100,10 @@ enum class ShoppiBadgeTone { Neutral, Success, Warning, Error, Info }
 
 /**
  * Small status pill (web badge.tsx parity). [text] is always required:
- * status is never conveyed by color alone. Tone colors reuse existing
- * scheme roles and Color.kt tokens only - no new hues (Info reuses the
- * primary brand green because the scheme has no info role and leaving
- * container roles unspecified would fall back to baseline defaults;
- * Warning reuses the existing ShoppiSecondary amber token).
+ * status is never conveyed by color alone, and Success/Warning/Error tones
+ * carry an icon even when the caller does not supply one. All colors are
+ * color-scheme roles; Neutral is distinguished by an outline rather than a
+ * competing hue, Warning uses the green/moss secondary roles.
  */
 @Composable
 fun ShoppiBadge(
@@ -119,8 +125,8 @@ fun ShoppiBadge(
             contentColor = scheme.onPrimaryContainer
         }
         ShoppiBadgeTone.Warning -> {
-            containerColor = ShoppiSecondary
-            contentColor = ShoppiSecondaryForeground
+            containerColor = scheme.secondaryContainer
+            contentColor = scheme.onSecondaryContainer
         }
         ShoppiBadgeTone.Error -> {
             containerColor = scheme.error
@@ -131,11 +137,23 @@ fun ShoppiBadge(
             contentColor = scheme.onPrimary
         }
     }
+    val icon = leadingIcon ?: when (tone) {
+        ShoppiBadgeTone.Success -> ShoppiIcons.Check
+        ShoppiBadgeTone.Warning -> ShoppiIcons.Warning
+        ShoppiBadgeTone.Error -> ShoppiIcons.Error
+        ShoppiBadgeTone.Neutral, ShoppiBadgeTone.Info -> null
+    }
+    val outline = if (tone == ShoppiBadgeTone.Neutral) {
+        BorderStroke(ShoppiCardOutlineWidth, scheme.outlineVariant)
+    } else {
+        null
+    }
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.small,
+        shape = ShoppiPill,
         color = containerColor,
         contentColor = contentColor,
+        border = outline,
     ) {
         Row(
             modifier = Modifier.padding(
@@ -144,9 +162,9 @@ fun ShoppiBadge(
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (leadingIcon != null) {
+            if (icon != null) {
                 Icon(
-                    imageVector = leadingIcon,
+                    imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(ShoppiSpacing.large),
                 )
@@ -167,6 +185,7 @@ fun ShoppiChip(
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
 ) {
+    val scheme = MaterialTheme.colorScheme
     FilterChip(
         selected = selected,
         onClick = onClick,
@@ -183,5 +202,19 @@ fun ShoppiChip(
             }
         },
         shape = MaterialTheme.shapes.small,
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = scheme.secondaryContainer,
+            containerColor = scheme.surfaceContainerLow,
+            iconColor = scheme.onSurfaceVariant,
+            disabledContainerColor = scheme.surfaceContainerLowest,
+            disabledLabelColor = scheme.onSurfaceVariant,
+            disabledLeadingIconColor = scheme.onSurfaceVariant,
+            disabledTrailingIconColor = scheme.onSurfaceVariant,
+            disabledSelectedContainerColor = scheme.surfaceContainer,
+            selectedLabelColor = scheme.onSecondaryContainer,
+            selectedLeadingIconColor = scheme.onSecondaryContainer,
+            selectedTrailingIconColor = scheme.onSecondaryContainer,
+            labelColor = scheme.onSurface,
+        ),
     )
 }

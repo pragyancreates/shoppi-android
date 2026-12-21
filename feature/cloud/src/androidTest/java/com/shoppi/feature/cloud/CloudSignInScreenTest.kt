@@ -1,5 +1,12 @@
 package com.shoppi.feature.cloud
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,6 +21,7 @@ import com.shoppi.data.cloud.CloudCompanyDto
 import com.shoppi.data.cloud.CloudCompanySnapshot
 import com.shoppi.data.cloud.CloudCounts
 import com.shoppi.data.cloud.CloudDownload
+import com.shoppi.data.cloud.CloudDownloadProgress
 import com.shoppi.data.cloud.CloudImportMapper
 import com.shoppi.data.cloud.CloudImportResult
 import com.shoppi.data.cloud.CloudImportSummary
@@ -99,7 +107,9 @@ class CloudSignInScreenTest {
         composeRule.waitForIdle()
 
         assertEquals(1, signInCalls)
-        composeRule.onNodeWithTag("cloudSignInError").assertIsDisplayed()
+        val politeError = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        composeRule.onNodeWithTag("cloudSignInError").assertIsDisplayed().assert(politeError)
+        composeRule.onAllNodes(politeError, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onNodeWithText("Invalid email or password.").assertIsDisplayed()
     }
 
@@ -165,6 +175,28 @@ class CloudSignInScreenTest {
         composeRule.onNodeWithTag("cloudEmailField").assertIsDisplayed()
         composeRule.onNodeWithTag("cloudSignInError").assertDoesNotExist()
         assertEquals(0, signInCalls)
+    }
+
+    @Test
+    fun downloadProgressChangesFromUnknownToKnownWithoutLosingItsLabel() {
+        val state = mutableStateOf(CloudUiState(step = CloudStep.Downloading))
+        composeRule.setContent {
+            ShoppiTheme { DownloadingScreen(state.value) }
+        }
+        val indicator = composeRule.onNodeWithTag("cloudDownloadProgress")
+        indicator.assert(SemanticsMatcher.expectValue(
+            SemanticsProperties.ProgressBarRangeInfo,
+            ProgressBarRangeInfo.Indeterminate,
+        ))
+        indicator.assertTextContains("Preparing your store…")
+        composeRule.runOnIdle {
+            state.value = state.value.copy(progress = CloudDownloadProgress("Items", 3, 4))
+        }
+        indicator.assert(SemanticsMatcher.expectValue(
+            SemanticsProperties.ProgressBarRangeInfo,
+            ProgressBarRangeInfo(0.75f, 0f..1f),
+        ))
+        indicator.assertTextContains("Items: 3 / 4")
     }
 
     private fun newViewModel(target: ImportTarget): CloudViewModel {

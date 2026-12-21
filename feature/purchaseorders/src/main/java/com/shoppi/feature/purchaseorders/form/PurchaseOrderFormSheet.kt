@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import com.shoppi.designsystem.components.ShoppiDatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -325,7 +325,7 @@ fun PurchaseOrderFormSheet(
             initialSelectedDateMillis =
                 isoToUtcMillis(uiState.formState.expectedDeliveryDateIso),
         )
-        DatePickerDialog(
+        ShoppiDatePickerDialog(
             onDismissRequest = { showExpectedPicker = false },
             confirmButton = {
                 TextButton(

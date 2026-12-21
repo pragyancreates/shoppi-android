@@ -2,7 +2,6 @@ package com.shoppi.feature.dashboard
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +21,7 @@ import com.shoppi.data.clock.Clock
 import com.shoppi.data.clock.WallClock
 import com.shoppi.data.dashboard.DashboardRepository
 import com.shoppi.data.notification.NotificationRepository
+import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.model.auth.Role
 import com.shoppi.model.catalog.StockStatusFilter
 import kotlinx.coroutines.flow.map
@@ -106,7 +106,7 @@ fun DashboardHost(
             modifier = modifier.fillMaxSize().testTag("dashboard-loading"),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState()
         }
         return
     }

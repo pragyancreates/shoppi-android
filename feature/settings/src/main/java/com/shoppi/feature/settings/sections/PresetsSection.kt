@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shoppi.data.catalog.PresetFieldCodec
 import com.shoppi.database.entity.CompanyCustomPresetEntity
@@ -74,7 +73,6 @@ fun PresetsSection(
             Text(
                 text = "Presets",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -286,7 +284,6 @@ private fun CustomPresetsBlock(
                 Text(
                     text = "Custom presets",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
@@ -382,8 +379,7 @@ private fun CustomPresetRow(
             ) {
                 Text(
                     text = custom.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleMedium,
                     color = if (archived) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {

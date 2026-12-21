@@ -1093,7 +1093,10 @@ class CatalogViewModel internal constructor(
      * CREATE_ITEM permission every row fails with the repository
      * permission copy.
      */
-    suspend fun performCsvImport(validRows: List<ValidatedCsvRow>): CsvImportOutcome {
+    suspend fun performCsvImport(
+        validRows: List<ValidatedCsvRow>,
+        onRowProcessed: (Int) -> Unit = {},
+    ): CsvImportOutcome {
         val companyId = loadedCompanyId
         val role = loadedRole
         val actorCompanyId = companyId
@@ -1101,7 +1104,7 @@ class CatalogViewModel internal constructor(
         val mayCreate = _uiState.value.canCreateItem
         val categories = _uiState.value.categories
         val suppliers = _uiState.value.suppliers
-        val outcome = executeCatalogCsvImport(validRows, categories, suppliers) { input ->
+        val outcome = executeCatalogCsvImport(validRows, categories, suppliers, onRowProcessed) { input ->
             val cid = actorCompanyId
             val actor = actorRole
             if (!mayCreate || cid == null || actor == null) {

@@ -3,6 +3,11 @@ package com.shoppi.feature.parties.suppliers
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +53,8 @@ import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiSearchField
 import com.shoppi.designsystem.components.ShoppiSnackbar
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
+import com.shoppi.designsystem.theme.ShoppiMotion
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -366,7 +372,13 @@ fun SuppliersScreen(
             }
         }
 
-        if (!isTablet && detailSelected) {
+        AnimatedVisibility(
+            visible = !isTablet && detailSelected,
+            enter = fadeIn(ShoppiMotion.fastEffects()) +
+                slideInHorizontally(ShoppiMotion.defaultSpatial()) { it / 8 },
+            exit = fadeOut(ShoppiMotion.fastEffects()) +
+                slideOutHorizontally(ShoppiMotion.fastSpatial()) { it / 8 },
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -598,8 +610,7 @@ private fun SupplierRow(
             supplier.phone?.let { phone ->
                 Text(
                     text = phone,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
+                    style = ShoppiMonoTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

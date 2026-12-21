@@ -20,15 +20,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import com.shoppi.database.entity.StockMovementEntity
 import com.shoppi.designsystem.components.ShoppiEmptyState
 import com.shoppi.designsystem.components.ShoppiIcons
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiSpacing
-import com.shoppi.designsystem.theme.ShoppiStockHealthy
 import com.shoppi.designsystem.theme.ShoppiStockHealthyTextColor
-import com.shoppi.designsystem.theme.ShoppiStockOut
 import com.shoppi.designsystem.theme.ShoppiStockOutTextColor
 import com.shoppi.model.Quantity
 import com.shoppi.model.stock.movementTypeLabel as coreMovementTypeLabel
@@ -135,8 +132,8 @@ internal fun MovementTimeline(
 private fun MovementRow(movement: StockMovementEntity, balanceAfterMilli: Long) {
     val positive = movement.quantityDeltaMilli > 0
     val typeColor = when (movementTypeLabel(movement.movementType)) {
-        "Received" -> ShoppiStockHealthy
-        "Shipped" -> ShoppiStockOut
+        "Received" -> MaterialTheme.colorScheme.primary
+        "Shipped" -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.primary
     }
     // Text-grade variants (M21 T3): graphical tokens fail AA as text.
@@ -168,21 +165,17 @@ private fun MovementRow(movement: StockMovementEntity, balanceAfterMilli: Long) 
             ) {
                 Text(
                     text = movementTypeLabel(movement.movementType),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
                     text = formatSignedQuantityText(movement.quantityDeltaMilli),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
+                    style = ShoppiMonoTextStyle,
                     color = deltaColor,
                 )
             }
             Text(
                 text = "Balance: " + formatQuantityTrimmed(balanceAfterMilli),
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
+                style = ShoppiMonoTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("movementBalance-" + movement.id),
             )
@@ -196,8 +189,7 @@ private fun MovementRow(movement: StockMovementEntity, balanceAfterMilli: Long) 
                     reference?.let { ref ->
                         Text(
                             text = ref,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            style = ShoppiMonoTextStyle,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -212,8 +204,7 @@ private fun MovementRow(movement: StockMovementEntity, balanceAfterMilli: Long) 
             }
             Text(
                 text = formatMovementDate(movement.createdAt),
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
+                style = ShoppiMonoTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

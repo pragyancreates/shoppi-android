@@ -1,6 +1,11 @@
 package com.shoppi.feature.parties.customers
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -24,14 +30,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +56,8 @@ import com.shoppi.designsystem.components.ShoppiPaginationFooter
 import com.shoppi.designsystem.components.ShoppiPaginationState
 import com.shoppi.designsystem.components.ShoppiSearchField
 import com.shoppi.designsystem.components.ShoppiSnackbar
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
+import com.shoppi.designsystem.theme.ShoppiMotion
 import com.shoppi.designsystem.theme.ShoppiSpacing
 
 // Matches the shell/DS medium breakpoint (ShoppiShell.kt, catalog).
@@ -134,6 +141,9 @@ fun CustomerDirectoryScreen(
     // Hoisted so phone list scroll survives the list unmounting
     // while detail is open (catalog precedent).
     val listState = rememberLazyListState()
+    // The detail moves between two compositions at 600 dp. Keep its scroll
+    // position with the selected customer, not with either presentation.
+    val detailScrollState = key(state.selectedId) { rememberScrollState() }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isTablet = maxWidth >= CustomersMediumBreakpoint
         val screenPadding = if (isTablet) {
@@ -265,11 +275,18 @@ fun CustomerDirectoryScreen(
                     purchaseHistoryLoading = state.purchaseHistoryLoading,
                     purchaseHistoryError = state.purchaseHistoryError,
                     onOpenInvoice = onOpenInvoice,
+                    scrollState = detailScrollState,
                 )
             }
         }
 
-        if (!isTablet && detailSelected) {
+        if (!isTablet) AnimatedVisibility(
+            visible = detailSelected,
+            enter = fadeIn(ShoppiMotion.fastEffects()) +
+                slideInHorizontally(ShoppiMotion.defaultSpatial()) { it / 8 },
+            exit = fadeOut(ShoppiMotion.fastEffects()) +
+                slideOutHorizontally(ShoppiMotion.fastSpatial()) { it / 8 },
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -301,6 +318,7 @@ fun CustomerDirectoryScreen(
                     purchaseHistoryLoading = state.purchaseHistoryLoading,
                     purchaseHistoryError = state.purchaseHistoryError,
                     onOpenInvoice = onOpenInvoice,
+                    scrollState = detailScrollState,
                 )
             }
         }
@@ -468,7 +486,6 @@ private fun CustomerRow(
                         Text(
                             text = summary.name,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.testTag("customerName-$partyId"),
                         )
                         if (row.similar) {
@@ -484,8 +501,7 @@ private fun CustomerRow(
                     summary.phone?.let { phone ->
                         Text(
                             text = phone,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            style = ShoppiMonoTextStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -551,9 +567,7 @@ private fun DirectoryMetricRow(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.SemiBold,
+            style = ShoppiMonoTextStyle,
             color = valueColor,
             modifier = Modifier.testTag(valueTestTag),
         )

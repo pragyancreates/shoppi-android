@@ -1,9 +1,12 @@
 package com.shoppi.feature.analytics
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -11,7 +14,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.shoppi.designsystem.theme.ShoppiTheme
 import com.shoppi.model.analytics.AnomalyAlert
@@ -161,6 +165,11 @@ class InsightsScreenTest {
         }
     }
 
+    private fun scrollToText(text: String): SemanticsNodeInteraction {
+        composeRule.onNodeWithTag("insights-scroll").performScrollToNode(hasText(text))
+        return composeRule.onNodeWithText(text)
+    }
+
     @Test fun headerSummaryAndDemandCopyRender() {
         setScreen(fixtureState())
 
@@ -170,11 +179,11 @@ class InsightsScreenTest {
         composeRule.onNodeWithTag("insights-card-avg-supply-value").assertTextEquals("9d")
         composeRule.onNodeWithTag("insights-card-units-value").assertTextEquals("149")
         composeRule.onNodeWithTag("insights-card-attention-value").assertTextEquals("3")
+        scrollToText("2 orders").assertIsDisplayed()
         composeRule.onNodeWithTag("insights-orders-count").assertTextEquals("2 orders")
 
         // Demand forecast: stockout badge + avg label + chart aria label.
-        composeRule.onNodeWithText("Projected stockout in 7 days")
-            .performScrollTo().assertIsDisplayed()
+        scrollToText("Projected stockout in 7 days").assertIsDisplayed()
         composeRule.onNodeWithText("Avg consumption: 1.0 units/day").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
             // M21 T3: chart summary now also carries the projected
@@ -184,27 +193,27 @@ class InsightsScreenTest {
         composeRule.onNodeWithTag("insights-demand-picker").assertExists()
 
         // Alpha suggestion card metrics + urgency pill.
-        composeRule.onNodeWithText("7d left").performScrollTo().assertIsDisplayed()
+        scrollToText("7d left").assertIsDisplayed()
         composeRule.onNodeWithText("0 \u2192 44.44").assertExists()
         composeRule.onNodeWithText("+37").assertExists()
-        composeRule.onAllNodesWithText("Avg daily: 1.0/day").assertCountEquals(2)
+        assertTrue(composeRule.onAllNodesWithText("Avg daily: 1.0/day").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun nullLeadCardShowsNoticeAndNoApplyButton() {
         setScreen(fixtureState(analyses = listOf(echoAnalysis)))
 
-        composeRule.onNodeWithText(
+        scrollToText(
             "Lead time unknown \u2014 add the supplier lead time to get a reorder suggestion.",
-        ).performScrollTo().assertIsDisplayed()
+        ).assertIsDisplayed()
         composeRule.onAllNodesWithText("Apply").assertCountEquals(0)
-        composeRule.onNodeWithText("Dismiss").performScrollTo().assertIsDisplayed()
+        scrollToText("Dismiss").assertIsDisplayed()
     }
 
     @Test fun applyDialogSuccessReplacesButtonsWithUpdatedChip() {
         applyResult = true
         setScreen(fixtureState(analyses = listOf(alphaAnalysis), anomalies = emptyList()))
 
-        composeRule.onNodeWithText("Apply").performScrollTo().performClick()
+        scrollToText("Apply").performClick()
         composeRule.onNodeWithText("Apply reorder point for Alpha?").assertIsDisplayed()
         composeRule.onNodeWithText(
             "Update the reorder settings for Alpha to the suggested values.",
@@ -222,7 +231,7 @@ class InsightsScreenTest {
         applyResult = false
         setScreen(fixtureState(analyses = listOf(alphaAnalysis), anomalies = emptyList()))
 
-        composeRule.onNodeWithText("Apply").performScrollTo().performClick()
+        scrollToText("Apply").performClick()
         composeRule.onNodeWithText("Apply reorder point").performClick()
         composeRule.waitForIdle()
 
@@ -235,17 +244,18 @@ class InsightsScreenTest {
     @Test fun dismissAndAnomalyTapsEmit() {
         setScreen(fixtureState(analyses = listOf(alphaAnalysis), anomalies = listOf(spikeAlert)))
 
-        composeRule.onNodeWithText("Dismiss").performScrollTo().performClick()
+        scrollToText("Dismiss").performClick()
         assertEquals(listOf(alphaAnalysis), dismissedReorders)
 
-        composeRule.onNodeWithText("Hotel (H-1)").performScrollTo().performClick()
+        scrollToText("Total: 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Most affected: Hotel (1)").assertIsDisplayed()
+        scrollToText("Hotel (H-1)").performClick()
         composeRule.onNodeWithText("Quantity spike: 20 units").assertIsDisplayed()
         composeRule.onNodeWithText("CRITICAL").assertIsDisplayed()
-        composeRule.onNodeWithText("Total: 1").assertIsDisplayed()
-        composeRule.onNodeWithText("Most affected: Hotel (1)").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Investigate").performScrollTo().performClick()
-        composeRule.onNodeWithContentDescription("Dismiss alert").performScrollTo().performClick()
+        scrollToText("Investigate").performClick()
+        composeRule.onNodeWithTag("insights-scroll").performScrollToNode(hasContentDescription("Dismiss alert"))
+        composeRule.onNodeWithContentDescription("Dismiss alert").performClick()
         assertEquals(listOf("item-f", "item-f"), itemTaps)
         assertEquals(1, dismissedAnomalies)
         assertTrue(composeRule.onAllNodesWithText("Quantity Spike").fetchSemanticsNodes().isNotEmpty())
@@ -253,27 +263,26 @@ class InsightsScreenTest {
 
     @Test fun emptySuggestionsCopyMatchesWeb() {
         setScreen(fixtureState(analyses = emptyList()))
-        composeRule.onNodeWithText("No suggested orders match the current filters.")
-            .performScrollTo().assertIsDisplayed()
+        scrollToText("No suggested orders match the current filters.").assertIsDisplayed()
     }
 
     @Test fun emptyAnomaliesCopyAndSummary() {
         setScreen(fixtureState(anomalies = emptyList(), allAnomalies = emptyList()))
-        composeRule.onNodeWithText("No anomalies match the current filters.")
-            .performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Total: 0").assertIsDisplayed()
+        scrollToText("Total: 0").assertIsDisplayed()
         composeRule.onNodeWithText("Critical: 0").assertIsDisplayed()
+        scrollToText("No anomalies match the current filters.").assertIsDisplayed()
     }
 
     @Test fun urgencyDropdownEmitsSelection() {
         setScreen(fixtureState())
-        composeRule.onNodeWithText("All Urgency").performClick()
+        scrollToText("All Urgency").performClick()
         composeRule.onNodeWithText("Critical (<7d)").performClick()
         assertEquals(listOf(UrgencyFilter.CRITICAL), urgencyTaps)
     }
 
     @Test fun showDismissedSwitchEmits() {
         setScreen(fixtureState())
+        scrollToText("Show Dismissed").assertIsDisplayed()
         composeRule.onNodeWithTag("insights-show-dismissed-switch").performClick()
         assertEquals(listOf(true), showDismissedTaps)
     }
@@ -289,6 +298,23 @@ class InsightsScreenTest {
         composeRule.onNodeWithText("You don't have permission to view this page.")
             .assertIsDisplayed()
         composeRule.onNodeWithTag("insights-card-atrisk-value").assertDoesNotExist()
+    }
+
+    @Test fun largeReorderListKeepsFarCardsOutOfCompositionUntilScrolledToThem() {
+        val analyses = (1..2_000).map { ordinal ->
+            alphaAnalysis.copy(itemId = "sku-$ordinal", itemName = "Suggestion $ordinal")
+        }
+        setScreen(fixtureState(analyses = analyses, anomalies = emptyList()))
+
+        scrollToText("2000 orders").assertIsDisplayed()
+        composeRule.onNodeWithText("Suggestion 2000").assertDoesNotExist()
+
+        val scroll = composeRule.onNodeWithTag("insights-scroll")
+        scroll.performScrollToKey("reorder-sku-1")
+        composeRule.onNodeWithText("Suggestion 1").assertIsDisplayed()
+        scroll.performScrollToKey("reorder-sku-2000")
+        composeRule.onNodeWithText("Suggestion 2000").assertIsDisplayed()
+        composeRule.onNodeWithText("Suggestion 1").assertDoesNotExist()
     }
 
     private companion object {

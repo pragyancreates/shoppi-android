@@ -2,6 +2,7 @@ package com.shoppi.designsystem.components
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,12 +14,12 @@ import com.shoppi.designsystem.theme.ShoppiSpacing
  * caller owns [selectedIndex] and reacts in [onSelect]. Content panels
  * are caller-owned (no TabsContent wrapper on Android).
  *
- * [scrollable] requests the scrollable tab-row variant explicitly for
- * strips that can overflow their width (e.g. the six Settings tabs).
- * The pre-existing rendering already uses PrimaryScrollableTabRow, so
- * the default (`scrollable = false`) keeps that exact rendering and
- * current callers/baselines render byte-identically; `true` pins the
- * same scrollable variant at the call site.
+ * [scrollable] selects the actual scrollable variant for strips that can
+ * overflow their width (e.g. the six Settings tabs). The default path keeps
+ * the pre-existing PrimaryScrollableTabRow rendering so current callers and
+ * baselines stay intact; `true` pins the legacy ScrollableTabRow explicitly
+ * (kept for its equal-width tabs; M3 1.5.0 marks it deprecated in favour of
+ * the Primary/Secondary variants, hence the local suppression).
  */
 @Composable
 fun ShoppiTabRow(
@@ -29,7 +30,8 @@ fun ShoppiTabRow(
     scrollable: Boolean = false,
 ) {
     if (scrollable) {
-        PrimaryScrollableTabRow(
+        @Suppress("DEPRECATION")
+        ScrollableTabRow(
             selectedTabIndex = selectedIndex,
             modifier = modifier.fillMaxWidth(),
             edgePadding = ShoppiSpacing.extraSmall,

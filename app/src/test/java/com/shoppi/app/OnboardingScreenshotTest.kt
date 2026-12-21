@@ -55,6 +55,28 @@ class OnboardingScreenshotTest {
     }
 
     @Test
+    fun phoneAdminSetup() {
+        captureAdminSetup(dark = false, file = "onboarding-admin-integrated-phone.png")
+    }
+
+    @Test
+    fun phoneAdminSetupDark() {
+        captureAdminSetup(dark = true, file = "onboarding-admin-integrated-phone-dark.png")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w1280dp-h800dp")
+    fun tabletAdminSetup() {
+        captureAdminSetup(dark = false, file = "onboarding-admin-integrated-tablet.png")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w1280dp-h800dp-night")
+    fun tabletAdminSetupDark() {
+        captureAdminSetup(dark = true, file = "onboarding-admin-integrated-tablet-dark.png")
+    }
+
+    @Test
     fun phoneStoreDetails() {
         compose.setContent {
             ShoppiTheme {
@@ -204,5 +226,28 @@ class OnboardingScreenshotTest {
         compose.onNodeWithText("What do you sell?").assertIsDisplayed()
         compose.onRoot().assertIsDisplayed()
         compose.onRoot().captureRoboImage("src/test/roborazzi/onboarding-types-tablet-dark.png")
+    }
+
+    private fun captureAdminSetup(dark: Boolean, file: String) {
+        compose.setContent {
+            ShoppiTheme(darkTheme = dark) {
+                OnboardingScreen(
+                    state = OnboardingUiState(
+                        step = OnboardingStep.AdminAccount,
+                        companyName = "Mahanta Electronics",
+                        adminDisplayName = "Store Admin",
+                        adminUsername = "mahanta.admin",
+                        adminEmail = "admin@example.com",
+                        adminPassword = "example-pass!x",
+                        adminPasswordConfirm = "example-pass!x",
+                    ),
+                    onEvent = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Your account").assertIsDisplayed()
+        compose.onNodeWithTag("adminDisplayNameField").assertIsDisplayed()
+        compose.onRoot().assertIsDisplayed()
+        compose.onRoot().captureRoboImage("src/test/roborazzi/$file")
     }
 }

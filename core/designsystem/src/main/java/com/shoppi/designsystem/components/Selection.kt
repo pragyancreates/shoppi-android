@@ -1,11 +1,13 @@
 package com.shoppi.designsystem.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
@@ -27,6 +29,49 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.shoppi.designsystem.theme.ShoppiSpacing
+
+/**
+ * DS wrapper over M3's plain dropdown menu (Task D10). Mirrors the subset the
+ * app uses — expanded state, dismiss callback, scheme-role colors, ShoppiShapes
+ * and 48dp items — so no feature file opens a raw menu call again.
+ * Callbacks and item tags are owned by the caller and passed through untouched.
+ */
+@Composable
+fun ShoppiDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.semantics { contentDescription = "Menu" },
+        shape = MaterialTheme.shapes.medium,
+        containerColor = MaterialTheme.colorScheme.surface,
+        content = content,
+    )
+}
+
+/** DS menu item with the shared 48dp minimum target and M3 menu-item role. */
+@Composable
+fun ShoppiDropdownMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    DropdownMenuItem(
+        text = text,
+        onClick = onClick,
+        modifier = modifier.shoppiMinTouchTarget(),
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        enabled = enabled,
+    )
+}
 
 /**
  * Material 3 exposed-dropdown field. The selected option's [optionLabel]

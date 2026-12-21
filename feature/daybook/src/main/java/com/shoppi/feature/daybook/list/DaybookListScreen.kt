@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import com.shoppi.designsystem.components.ShoppiDatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -38,8 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +51,7 @@ import androidx.paging.compose.itemKey
 import com.shoppi.data.daybook.DaybookHeader
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
+import com.shoppi.designsystem.components.shoppiListImePadding
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiChip
 import com.shoppi.designsystem.components.ShoppiEmptyState
@@ -65,6 +64,7 @@ import com.shoppi.designsystem.components.ShoppiSearchField
 import com.shoppi.designsystem.components.ShoppiSnackbar
 import com.shoppi.designsystem.components.ShoppiTextButton
 import com.shoppi.designsystem.theme.ShoppiSpacing
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.feature.daybook.csv.DaybookCsv
 import com.shoppi.model.Money
 import com.shoppi.model.daybook.DaybookEntry
@@ -536,7 +536,7 @@ fun DaybookListScreen(
             val datePickerState = rememberDatePickerState(
                 initialSelectedDateMillis = query.fromIso?.let { isoToUtcMillis(it) },
             )
-            DatePickerDialog(
+            ShoppiDatePickerDialog(
                 onDismissRequest = { showFromPicker = false },
                 confirmButton = {
                     TextButton(
@@ -569,7 +569,7 @@ fun DaybookListScreen(
             val datePickerState = rememberDatePickerState(
                 initialSelectedDateMillis = query.toIso?.let { isoToUtcMillis(it) },
             )
-            DatePickerDialog(
+            ShoppiDatePickerDialog(
                 onDismissRequest = { showToPicker = false },
                 confirmButton = {
                     TextButton(
@@ -643,9 +643,7 @@ private fun DaybookTotalsBox(
                 )
                 Text(
                     text = Money(totals.debitPaise).formatInr(),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.titleSmall.withShoppiMono(),
                     modifier = Modifier.testTag("daybookTotalsDebit"),
                 )
             }
@@ -657,9 +655,7 @@ private fun DaybookTotalsBox(
                 )
                 Text(
                     text = Money(totals.creditPaise).formatInr(),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.titleSmall.withShoppiMono(),
                     modifier = Modifier.testTag("daybookTotalsCredit"),
                 )
             }
@@ -718,6 +714,7 @@ private fun DaybookListContent(
                 verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
                 modifier = Modifier
                     .fillMaxSize()
+                    .shoppiListImePadding()
                     .testTag("daybookList"),
             ) {
                 items(
@@ -817,9 +814,7 @@ private fun DaybookRow(
                     )
                     Text(
                         text = entry.voucherNumber,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.titleSmall.withShoppiMono(),
                     )
                     if (isImported(entry)) {
                         ShoppiBadge(
@@ -831,7 +826,6 @@ private fun DaybookRow(
                 Text(
                     text = entry.partyName,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = ShoppiSpacing.extraSmall),
                 )
                 Text(
@@ -849,9 +843,8 @@ private fun DaybookRow(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = daybookDisplayDate(entry.dateIso),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Monospace,
                 )
                 Text(
                     text = "Debit",
@@ -861,9 +854,7 @@ private fun DaybookRow(
                 )
                 Text(
                     text = debitPaise(entry)?.let { Money(it).formatInr() } ?: "\u2014",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.titleSmall.withShoppiMono(),
                     textAlign = TextAlign.End,
                 )
                 Text(
@@ -874,9 +865,7 @@ private fun DaybookRow(
                 )
                 Text(
                     text = creditPaise(entry)?.let { Money(it).formatInr() } ?: "\u2014",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.titleSmall.withShoppiMono(),
                     textAlign = TextAlign.End,
                 )
             }

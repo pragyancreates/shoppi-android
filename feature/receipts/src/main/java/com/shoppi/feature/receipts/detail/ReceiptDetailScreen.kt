@@ -1,7 +1,6 @@
 package com.shoppi.feature.receipts.detail
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,12 +17,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoppi.data.receipt.ReceiptDetail
 import com.shoppi.designsystem.components.ShoppiButton
+import com.shoppi.designsystem.components.shoppiMinTouchTarget
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiConfirmDialog
 import com.shoppi.designsystem.components.ShoppiDestructiveButton
@@ -32,7 +31,10 @@ import com.shoppi.designsystem.components.ShoppiErrorState
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiTextButton
+import com.shoppi.designsystem.components.shoppiHeading
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import com.shoppi.designsystem.theme.ShoppiSpacing
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.feature.receipts.list.ReceiptMediumBreakpoint
 import com.shoppi.feature.receipts.list.formatReceiptDate
 import com.shoppi.model.Money
@@ -122,11 +124,10 @@ fun ReceiptDetailScreen(
                         )
                         Text(
                             text = detail.receiptNo,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.titleLarge.withShoppiMono(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).shoppiHeading(),
                         )
                         ShoppiButton(
                             text = "Print / Share",
@@ -150,6 +151,7 @@ fun ReceiptDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = ShoppiSpacing.medium)
+                                .shoppiPoliteLiveRegion()
                                 .testTag("receiptReverseError"),
                         ) {
                             Text(
@@ -168,7 +170,6 @@ fun ReceiptDetailScreen(
                         Text(
                             text = detail.partyName,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
                         )
                         if (!detail.partyPhone.isNullOrBlank()) {
                             Text(
@@ -188,7 +189,6 @@ fun ReceiptDetailScreen(
                         Text(
                             text = Money(detail.amountPaise).formatInr(),
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = ShoppiSpacing.small),
                         )
                         if (detail.paymentMode.isNotBlank()) {
@@ -247,13 +247,11 @@ private fun AllocationsCard(
             Text(
                 text = "Applied to",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = "Amount",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
             )
         }
         detail.allocations.forEachIndexed { index, allocation ->
@@ -270,7 +268,11 @@ private fun AllocationsCard(
                     .testTag("receiptAllocRow-" + index)
                     .then(
                         if (invoiceId != null) {
-                            Modifier.clickable { onOpenInvoice(invoiceId) }
+                            Modifier
+                                .shoppiMinTouchTarget()
+                                .clickable(onClickLabel = "Open invoice", role = Role.Button) {
+                                    onOpenInvoice(invoiceId)
+                                }
                         } else {
                             Modifier
                         },
@@ -303,13 +305,11 @@ private fun AllocationsCard(
             Text(
                 text = "Total applied",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = Money(totalApplied).formatInr(),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
             )
         }
     }
@@ -351,7 +351,6 @@ private fun DetailSectionCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = ShoppiSpacing.small),
             )
             content()

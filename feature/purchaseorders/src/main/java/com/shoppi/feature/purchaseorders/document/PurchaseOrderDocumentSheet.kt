@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.shoppi.feature.purchaseorders.document
 
 import android.content.ActivityNotFoundException
@@ -9,7 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,12 +53,18 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoppi.designsystem.components.ShoppiAdaptiveSheet
 import com.shoppi.designsystem.components.ShoppiButton
+import com.shoppi.designsystem.components.ShoppiDocumentResetButton
+import com.shoppi.designsystem.components.ShoppiDocumentPreview
+import com.shoppi.designsystem.components.ShoppiDocumentZoomState
+import com.shoppi.designsystem.components.rememberShoppiDocumentZoomState
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiErrorState
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiTextButton
+import com.shoppi.designsystem.components.rememberShoppiDocumentScale
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import com.shoppi.designsystem.theme.Geist
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import kotlinx.coroutines.CancellationException
@@ -147,31 +156,34 @@ fun PurchaseOrderDocumentSheet(
     document: PurchaseOrderDocument,
     plan: PurchaseOrderPlan,
     modifier: Modifier = Modifier,
+    zoomState: ShoppiDocumentZoomState = rememberShoppiDocumentZoomState(),
+    showResetChrome: Boolean = true,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val density = LocalDensity.current
-        val sheetWidthValue = if (maxWidth == Dp.Infinity) {
-            PurchaseOrderLayout.PAGE_WIDTH_PT
-        } else {
-            maxWidth.value
-        }
-        val scale = sheetWidthValue / PurchaseOrderLayout.PAGE_WIDTH_PT
-        val ptDp: (Float) -> Dp = { v -> with(density) { (v * scale * density.density).toDp() } }
-        // Font scale pinned to 1 (M12 convention): toSp() divides by
-        // density*fontScale, so glyph metrics match plan/PDF
-        // regardless of the user's font-size setting.
-        val ptSp: (Float) -> TextUnit = { v -> with(density) { (v * scale * density.density).toSp() } }
-        // Dynamic planned meta carried in firstHeaderHeightPt
-        // (= TITLE + meta + TABLE_HEADER, floored at the 68pt
-        // baseline): the sheet's MetaBlock minimum is this planned
-        // meta, never a fixed 68pt, so a long letterhead pushes the
-        // first-page rows to exactly the top the plan paginated from.
-        val plannedMetaHeightPt = maxOf(
-            PurchaseOrderLayout.META_HEIGHT_PT,
-            (plan.firstHeaderHeightPt -
-                PurchaseOrderLayout.TITLE_HEIGHT_PT -
-                PurchaseOrderLayout.TABLE_HEADER_HEIGHT_PT).toFloat(),
-        )
+    val canonical = rememberShoppiDocumentScale()
+    val ptDp = canonical.ptDp
+    val ptSp = canonical.ptSp
+    // D9: canonical real-sp content; fit/zoom is a UI transform only.
+    // Dynamic planned meta carried in firstHeaderHeightPt
+    // (= TITLE + meta + TABLE_HEADER, floored at the 68pt
+    // baseline): the sheet's MetaBlock minimum is this planned
+    // meta, never a fixed 68pt, so a long letterhead pushes the
+    // first-page rows to exactly the top the plan paginated from.
+    val plannedMetaHeightPt = maxOf(
+        PurchaseOrderLayout.META_HEIGHT_PT,
+        (plan.firstHeaderHeightPt -
+            PurchaseOrderLayout.TITLE_HEIGHT_PT -
+            PurchaseOrderLayout.TABLE_HEADER_HEIGHT_PT).toFloat(),
+    )
+    val pageCount = plan.pages.size.coerceAtLeast(1)
+    val contentHeight = PurchaseOrderLayout.PAGE_HEIGHT_PT.dp * pageCount + 16.dp * (pageCount - 1)
+    ShoppiDocumentPreview(
+        contentWidth = PurchaseOrderLayout.PAGE_WIDTH_PT.dp,
+        contentHeight = contentHeight,
+        modifier = modifier.fillMaxWidth(),
+        description = "Purchase order document preview",
+        zoomState = zoomState,
+        showResetChrome = showResetChrome,
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -198,7 +210,7 @@ private fun PurchaseOrderDocumentPage(
 ) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
+            .width(PurchaseOrderLayout.PAGE_WIDTH_PT.dp)
             .height(ptDp(PurchaseOrderLayout.PAGE_HEIGHT_PT))
             .background(Color.White)
             .border(1.dp, SheetEdge)
@@ -658,6 +670,8 @@ fun PurchaseOrderPreviewSheet(
     var pendingSaveFileName by rememberSaveable { mutableStateOf<String?>(null) }
     val currentDocument by rememberUpdatedState(document)
     val currentPlan by rememberUpdatedState(plan)
+    // D10: host-owned so reset chrome stays outside the scrolling document.
+    val zoomState = rememberShoppiDocumentZoomState()
 
     val writeSavedPdf: suspend (PurchaseOrderDocument, PurchaseOrderPlan, Uri) -> Unit =
         { doc, pl, uri ->
@@ -825,8 +839,9 @@ fun PurchaseOrderPreviewSheet(
                     modifier = Modifier.testTag("purchaseOrderPreviewCloseButton"),
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
+                verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
                 modifier = Modifier.padding(top = ShoppiSpacing.small),
             ) {
                 ShoppiButton(
@@ -842,7 +857,6 @@ fun PurchaseOrderPreviewSheet(
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Print,
                     modifier = Modifier
-                        .weight(1f)
                         .testTag("purchaseOrderPreviewPrintButton"),
                 )
                 ShoppiOutlinedButton(
@@ -858,8 +872,6 @@ fun PurchaseOrderPreviewSheet(
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Share,
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(start = ShoppiSpacing.small)
                         .testTag("purchaseOrderPreviewShareButton"),
                 )
                 ShoppiOutlinedButton(
@@ -875,8 +887,6 @@ fun PurchaseOrderPreviewSheet(
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Download,
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(start = ShoppiSpacing.small)
                         .testTag("purchaseOrderPreviewSaveButton"),
                 )
             }
@@ -886,6 +896,7 @@ fun PurchaseOrderPreviewSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = ShoppiSpacing.medium)
+                        .shoppiPoliteLiveRegion()
                         .testTag("purchaseOrderPreviewActionError"),
                 ) {
                     Text(
@@ -922,20 +933,31 @@ fun PurchaseOrderPreviewSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 600.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(top = ShoppiSpacing.medium),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .heightIn(max = 600.dp),
                     ) {
-                        Box(
+                        ShoppiDocumentResetButton(
+                            zoomState = zoomState,
+                            modifier = Modifier.align(Alignment.End),
+                        )
+                        Column(
                             modifier = Modifier
-                                .widthIn(max = 720.dp)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(top = ShoppiSpacing.medium),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            PurchaseOrderDocumentSheet(
-                                document = document,
-                                plan = plan,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = 720.dp)
+                                    .fillMaxWidth(),
+                            ) {
+                                PurchaseOrderDocumentSheet(
+                                    document = document,
+                                    plan = plan,
+                                    zoomState = zoomState,
+                                    showResetChrome = false,
+                                )
+                            }
                         }
                     }
                 }

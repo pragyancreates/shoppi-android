@@ -16,8 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -27,6 +25,7 @@ import com.shoppi.data.receipt.ReceiptListItem
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
 import com.shoppi.designsystem.components.ShoppiButton
+import com.shoppi.designsystem.components.shoppiListImePadding
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiEmptyState
 import com.shoppi.designsystem.components.ShoppiErrorState
@@ -36,6 +35,7 @@ import com.shoppi.designsystem.components.ShoppiPaginationFooter
 import com.shoppi.designsystem.components.ShoppiPaginationState
 import com.shoppi.designsystem.components.ShoppiSearchField
 import com.shoppi.designsystem.theme.ShoppiSpacing
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.model.Money
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -183,7 +183,7 @@ private fun ReceiptListContent(
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().shoppiListImePadding(),
             ) {
                 items(
                     count = pagingItems.itemCount,
@@ -247,9 +247,7 @@ private fun ReceiptRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = row.receiptNo,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.titleSmall.withShoppiMono(),
                 )
                 Text(
                     text = row.partyName,
@@ -265,7 +263,6 @@ private fun ReceiptRow(
                 Text(
                     text = Money(row.amountPaise).formatInr(),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
                 ShoppiBadge(
                     text = row.paymentMode,

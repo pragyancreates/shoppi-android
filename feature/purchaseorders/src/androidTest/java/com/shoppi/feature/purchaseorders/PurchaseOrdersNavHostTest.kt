@@ -8,6 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
@@ -654,6 +657,12 @@ class PurchaseOrdersNavHostTest {
         composeRule.waitForIdle()
 
         // Gated on the null role: no list UI, request unconsumed.
+        composeRule.onNodeWithText("Loading purchase orders…").assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.ProgressBarRangeInfo,
+                ProgressBarRangeInfo.Indeterminate,
+            ),
+        )
         assertTrue(
             composeRule.onAllNodesWithTag("purchaseOrdersTitle")
                 .fetchSemanticsNodes().isEmpty(),

@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -34,6 +35,7 @@ import com.shoppi.feature.invoices.list.InvoiceListScreen
 import com.shoppi.feature.invoices.list.InvoiceListViewModel
 import com.shoppi.model.auth.Role
 import kotlinx.coroutines.flow.Flow
+import com.shoppi.designsystem.theme.rememberShoppiNavTransitions
 
 private const val INVOICE_LIST_ROUTE = "list"
 private const val INVOICE_EDITOR_ROUTE = "editor/{resume}"
@@ -156,10 +158,15 @@ fun InvoicesNavHost(
         onConsumedOpenRequest()
     }
 
+    val transitions = rememberShoppiNavTransitions<NavBackStackEntry>()
     NavHost(
         navController = navController,
         startDestination = INVOICE_LIST_ROUTE,
         modifier = modifier,
+        enterTransition = transitions.enterTransition,
+        exitTransition = transitions.exitTransition,
+        popEnterTransition = transitions.popEnterTransition,
+        popExitTransition = transitions.popExitTransition,
     ) {
         composable(INVOICE_LIST_ROUTE) {
             // M21 final-review fix: the list VM is hoisted above the

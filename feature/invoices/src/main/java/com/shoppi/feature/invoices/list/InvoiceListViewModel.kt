@@ -207,6 +207,7 @@ class InvoiceListViewModel internal constructor(
     }
 
     private fun publishQuery() {
+        InvoiceListPerfTrace.publishQuery()
         val state = _uiState.value
         queryKey.value = QueryKey(
             companyId = companyId,

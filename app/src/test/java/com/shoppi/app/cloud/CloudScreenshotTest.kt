@@ -45,6 +45,12 @@ class CloudScreenshotTest {
     }
 
     @Test
+    @Config(sdk = [36], qualifiers = "w1280dp-h800dp-night")
+    fun modeChoiceTabletDark() {
+        capture(modeChoice = true, dark = true, file = "cloud-mode-choice-tablet-dark.png")
+    }
+
+    @Test
     fun signInPhone() {
         capture(modeChoice = false, dark = false, file = "cloud-sign-in-phone.png")
     }
@@ -58,6 +64,12 @@ class CloudScreenshotTest {
     @Config(sdk = [36], qualifiers = "w1280dp-h800dp")
     fun signInTablet() {
         capture(modeChoice = false, dark = false, file = "cloud-sign-in-tablet.png")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w1280dp-h800dp-night")
+    fun signInTabletDark() {
+        capture(modeChoice = false, dark = true, file = "cloud-sign-in-tablet-dark.png")
     }
 
     private fun capture(modeChoice: Boolean, dark: Boolean, file: String) {

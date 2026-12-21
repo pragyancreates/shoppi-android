@@ -19,14 +19,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import com.shoppi.database.entity.StockItemEntity
 import com.shoppi.designsystem.components.ShoppiCard
+import com.shoppi.designsystem.components.shoppiMinTouchTarget
 import com.shoppi.designsystem.components.ShoppiIconButton
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiTextField
 import com.shoppi.designsystem.theme.ShoppiSpacing
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.model.purchase.formatPurchaseOrderAmount
 import com.shoppi.scanner.BarcodeDetector
 import com.shoppi.scanner.CameraAccessProvider
@@ -290,6 +291,7 @@ private fun PickerRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled) { onClick() }
+            .shoppiMinTouchTarget()
             .padding(
                 horizontal = ShoppiSpacing.small,
                 vertical = ShoppiSpacing.medium,
@@ -303,15 +305,13 @@ private fun PickerRow(
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Text(
             text = trailing,
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.bodySmall.withShoppiMono(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

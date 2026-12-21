@@ -14,6 +14,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -25,6 +26,7 @@ import com.shoppi.feature.daybook.list.DaybookListScreen
 import com.shoppi.feature.daybook.list.DaybookListViewModel
 import com.shoppi.feature.daybook.list.DaybookPreviewSheet
 import com.shoppi.model.daybook.DaybookQuery
+import com.shoppi.designsystem.theme.rememberShoppiNavTransitions
 
 private const val DAYBOOK_LIST_ROUTE = "list"
 
@@ -140,10 +142,15 @@ fun DaybookNavHost(
         }
     }
 
+    val transitions = rememberShoppiNavTransitions<NavBackStackEntry>()
     NavHost(
         navController = navController,
         startDestination = DAYBOOK_LIST_ROUTE,
         modifier = modifier.fillMaxSize(),
+        enterTransition = transitions.enterTransition,
+        exitTransition = transitions.exitTransition,
+        popEnterTransition = transitions.popEnterTransition,
+        popExitTransition = transitions.popExitTransition,
     ) {
         composable(DAYBOOK_LIST_ROUTE) {
             DaybookListScreen(

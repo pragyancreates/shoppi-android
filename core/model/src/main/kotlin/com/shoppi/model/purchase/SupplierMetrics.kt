@@ -45,11 +45,17 @@ fun receivedSpendPaise(po: PurchaseOrder): Long =
  * receipts, regardless of status; only a received PO with no receipts
  * falls back to a single event carrying the PO total at its receipt date.
  */
-fun purchaseSpendEvents(purchaseOrders: List<PurchaseOrder>): List<PurchaseSpendEvent> {
+fun purchaseSpendEvents(
+    purchaseOrders: List<PurchaseOrder>,
+    checkCancellation: () -> Unit = {},
+): List<PurchaseSpendEvent> {
     val events = mutableListOf<PurchaseSpendEvent>()
+    var processed = 0
     for (po in purchaseOrders) {
+        if ((processed++ and 255) == 0) checkCancellation()
         if (po.receipts.isNotEmpty()) {
             for (receipt in po.receipts) {
+                if ((processed++ and 255) == 0) checkCancellation()
                 events.add(
                     PurchaseSpendEvent(
                         supplierId = po.supplierId,
@@ -80,11 +86,15 @@ fun purchaseSpendEvents(purchaseOrders: List<PurchaseOrder>): List<PurchaseSpend
 fun computeSupplierMetrics(
     suppliers: List<Pair<String, String>>,
     purchaseOrders: List<PurchaseOrder>,
+    checkCancellation: () -> Unit = {},
 ): List<SupplierMetric> {
     val metrics = mutableListOf<SupplierMetric>()
 
     for ((supplierId, supplierName) in suppliers) {
+        checkCancellation()
+        var processed = 0
         val receivedPOs = purchaseOrders.filter {
+            if ((processed++ and 255) == 0) checkCancellation()
             it.supplierId == supplierId && it.status == PurchaseOrderStatus.RECEIVED
         }
         if (receivedPOs.isEmpty()) continue
@@ -94,6 +104,7 @@ fun computeSupplierMetrics(
         // skips only unparseable date strings).
         val leadTimes = mutableListOf<Long>()
         for (po in receivedPOs) {
+            if ((processed++ and 255) == 0) checkCancellation()
             val diffMillis = po.receivedDateMillis() - po.createdAtMillis
             leadTimes.add(maxOf(1L, Math.round(diffMillis.toDouble() / MILLIS_PER_DAY)))
         }
@@ -108,6 +119,7 @@ fun computeSupplierMetrics(
         var withExpected = 0
         var onTime = 0
         for (po in receivedPOs) {
+            if ((processed++ and 255) == 0) checkCancellation()
             when (isReceivedOnTime(po.expectedDeliveryDateIso, po.receivedDateMillis())) {
                 true -> {
                     withExpected++
@@ -128,6 +140,7 @@ fun computeSupplierMetrics(
         var accurateLines = 0
         for (po in receivedPOs) {
             for (item in po.items) {
+                if ((processed++ and 255) == 0) checkCancellation()
                 totalLines++
                 if (item.quantityReceivedMilli >= item.quantityOrderedMilli) accurateLines++
             }

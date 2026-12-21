@@ -1,5 +1,10 @@
 package com.shoppi.feature.auth
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -99,7 +104,9 @@ class LoginScreenTest {
         composeRule.onNodeWithTag("signInButton").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("loginError").assertIsDisplayed()
+        val politeError = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        composeRule.onNodeWithTag("loginError").assertIsDisplayed().assert(politeError)
+        composeRule.onAllNodes(politeError, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onNodeWithText("Invalid email/username or password.").assertIsDisplayed()
         assertEquals(SessionState.Locked, sessionManager.state.value)
     }

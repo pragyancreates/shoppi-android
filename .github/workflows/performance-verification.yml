@@ -1,0 +1,127 @@
+name: Performance verification
+
+on:
+  push:
+    branches: [codex/expressive-integration, ticket/01-benchmark-harness]
+    paths:
+      - .github/workflows/performance-verification.yml
+      - scripts/performance/**
+      - scripts/run-benchmark-diagnostic.ps1
+      - scripts/install-benchmark-pair.ps1
+      - scripts/tests/**
+      - app/**
+      - benchmark/**
+      - core/**
+      - feature/**
+      - gradle/**
+      - build.gradle.kts
+      - settings.gradle.kts
+      - gradle.properties
+      - gradlew
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyzer:
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Run frame timing analyzer tests
+        working-directory: scripts/performance
+        run: python3 -m unittest -v test_analyze_frame_timing.py
+
+  powershell-guards:
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check diagnostic guard source
+        shell: pwsh
+        run: ./scripts/tests/run-benchmark-diagnostic-offline.ps1
+      - name: Check Windows PowerShell process results
+        shell: powershell
+        run: ./scripts/tests/process-exit-code-tests.ps1
+      - name: Check PowerShell Core process results
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./scripts/tests/process-exit-code-tests.ps1
+      - name: Exercise APK pair installer
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/tests/benchmark-pair-offline.ps1
+      - name: Exercise diagnostic runner
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/tests/run-benchmark-diagnostic-integration.ps1
+
+  benchmark-apks:
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK packages
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
+      - name: Build both benchmark APKs without release credentials
+        run: >-
+          ./gradlew :app:assembleBenchmark :benchmark:assembleBenchmark
+          --no-daemon --no-build-cache --no-configuration-cache
+          --max-workers=2 --console=plain
+      - name: Verify benchmark outputs and create hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_apk=app/build/outputs/apk/benchmark/app-benchmark.apk
+          test_apk=benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk
+          test -s "$app_apk"
+          test -s "$test_apk"
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$aapt" dump badging "$app_apk" | grep -F "package: name='com.shoppi.app.benchmark' "
+          "$aapt" dump badging "$test_apk" | grep -F "package: name='com.shoppi.benchmark' "
+          if "$aapt" dump permissions "$app_apk" | grep -Fq 'android.permission.INTERNET'; then
+            echo 'Benchmark target unexpectedly requests INTERNET' >&2
+            exit 1
+          fi
+          grep -Fq 'buildConfigField("String", "SUPABASE_URL", "\"\"")' app/build.gradle.kts
+          grep -Fq 'buildConfigField("String", "SUPABASE_ANON_KEY", "\"\"")' app/build.gradle.kts
+          grep -Fq 'buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")' app/build.gradle.kts
+          mkdir -p "$RUNNER_TEMP/shoppi-benchmark-apks"
+          cp "$app_apk" "$test_apk" "$RUNNER_TEMP/shoppi-benchmark-apks/"
+          cd "$RUNNER_TEMP/shoppi-benchmark-apks"
+          sha256sum app-benchmark.apk benchmark-benchmark.apk > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          target_signer=$("$apksigner" verify --print-certs app-benchmark.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          runner_signer=$("$apksigner" verify --print-certs benchmark-benchmark.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test -n "$target_signer" && test "$target_signer" = "$runner_signer"
+          printf '%s  %s\n' "$target_signer" 'shared debug signer SHA-256' > SIGNER-SHA256
+          cat SHA256SUMS
+          cat SIGNER-SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-benchmark-apks-${{ github.sha }}
+          path: ${{ runner.temp }}/shoppi-benchmark-apks/
+          if-no-files-found: error
+          retention-days: 3

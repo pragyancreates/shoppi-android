@@ -23,20 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.shoppi.designsystem.theme.Geist
-import com.shoppi.designsystem.theme.GeistMono
-import com.shoppi.designsystem.theme.ShoppiBorder
-import com.shoppi.designsystem.theme.ShoppiCard
-import com.shoppi.designsystem.theme.ShoppiDestructive
-import com.shoppi.designsystem.theme.ShoppiDestructiveForeground
-import com.shoppi.designsystem.theme.ShoppiSecondary
-import com.shoppi.designsystem.theme.ShoppiSecondaryForeground
-import com.shoppi.designsystem.theme.ShoppiStockHealthy
-import com.shoppi.designsystem.theme.ShoppiStockLow
-import com.shoppi.designsystem.theme.ShoppiStockOut
+import com.shoppi.designsystem.theme.withShoppiMono
 
 @Composable
 fun ThemePreviewScreen() {
@@ -48,10 +36,7 @@ fun ThemePreviewScreen() {
     ) {
         Text(
             text = "Shoppi",
-            fontFamily = Geist,
-            fontWeight = FontWeight.Bold,
-            fontSize = 32.sp,
-            lineHeight = 40.sp,
+            style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
         )
 
@@ -68,18 +53,18 @@ fun ThemePreviewScreen() {
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             colors = ButtonDefaults.buttonColors(
-                containerColor = ShoppiSecondary,
-                contentColor = ShoppiSecondaryForeground,
+                containerColor = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary,
             ),
         ) {
-            Text("Amber action")
+            Text("Secondary action")
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = ShoppiDestructive,
-                contentColor = ShoppiDestructiveForeground,
+                color = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
             ) {
                 Text(
                     text = "Destructive",
@@ -93,16 +78,16 @@ fun ThemePreviewScreen() {
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StockBadge(label = "In stock", color = ShoppiStockHealthy)
-            StockBadge(label = "Low stock", color = ShoppiStockLow)
-            StockBadge(label = "Out of stock", color = ShoppiStockOut)
+            StockBadge(label = "In stock", color = MaterialTheme.colorScheme.primary)
+            StockBadge(label = "Low stock", color = MaterialTheme.colorScheme.tertiary)
+            StockBadge(label = "Out of stock", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = ShoppiCard),
-            border = BorderStroke(1.dp, ShoppiBorder),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -120,10 +105,7 @@ fun ThemePreviewScreen() {
                 )
                 Text(
                     text = "₹12,34,567.50",
-                    fontFamily = GeistMono,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 16.sp,
-                    lineHeight = 24.sp,
+                    style = MaterialTheme.typography.titleMedium.withShoppiMono(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }

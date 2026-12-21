@@ -2,26 +2,30 @@ package com.shoppi.feature.settings.sections
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.shoppi.data.cloud.sync.SyncConflictKind
 import com.shoppi.data.cloud.sync.SyncReportRow
 import com.shoppi.data.cloud.sync.classifySyncConflict
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiConfirmDialog
+import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiTextButton
+import com.shoppi.designsystem.components.shoppiHeading
+import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.feature.settings.SettingsEvent
 import com.shoppi.feature.settings.SettingsSyncState
 import com.shoppi.feature.settings.SyncPendingConfirm
@@ -58,19 +62,19 @@ fun SyncReportSection(
             .testTag("syncReportSection"),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(ShoppiSpacing.large),
+            verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "Sync problems",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).shoppiHeading(),
                 )
                 ShoppiTextButton(
                     text = "Back",
@@ -86,7 +90,12 @@ fun SyncReportSection(
                     modifier = Modifier.testTag("syncReportEmpty"),
                 )
             } else {
-                state.report.forEach { row -> SyncReportRowCard(row = row, onEvent = onEvent) }
+                state.report.forEach { row ->
+                    key(row.opId) {
+                        HorizontalDivider()
+                        SyncReportRowCard(row = row, onEvent = onEvent)
+                    }
+                }
             }
         }
     }
@@ -102,20 +111,30 @@ private fun SyncReportRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("syncReportRow-${row.opId}"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
     ) {
         Text(
             text = row.title,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.shoppiHeading(),
         )
-        Text(
-            text = syncConflictHeadline(kind),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.testTag("syncRowHeadline-${row.opId}"),
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = ShoppiIcons.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+            Text(
+                text = syncConflictHeadline(kind),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("syncRowHeadline-${row.opId}"),
+            )
+        }
         if (kind == SyncConflictKind.POST_PUSH_EDIT) {
             Text(
                 text = POST_PUSH_EDIT_GUIDANCE,
@@ -146,7 +165,8 @@ private fun SyncReportRowCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
+            verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.extraSmall),
         ) {
             syncRowActions(row).forEach { action ->
                 when (action) {

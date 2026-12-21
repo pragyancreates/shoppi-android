@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -62,7 +63,7 @@ class ScannerSheetStateTest {
     private fun grantedProvider() = CameraAccessProvider { CameraAccessState.GRANTED }
 
     @Test
-    fun deniedPermanent_showsOpenSettings_andPhotoTabKeepsPicker() {
+    fun deniedPermanent_showsOpenSettings_andFallbackKeepsPickerAndManualEntry() {
         val fake = FakeBarcodeDetector()
         composeRule.setContent {
             ShoppiTheme {
@@ -81,8 +82,11 @@ class ScannerSheetStateTest {
         }
 
         composeRule.onNodeWithTag("scannerOpenSettings").assertIsDisplayed()
-        composeRule.onNodeWithTag("scannerModePhoto").performClick()
+        composeRule.onNodeWithTag("scannerPhotoFallback").performClick()
+        composeRule.onNodeWithTag("scannerModePhoto").assertIsSelected()
         composeRule.onNodeWithTag("scannerPhotoPick").assertIsDisplayed()
+        composeRule.onNodeWithTag("scannerManualField").assertExists()
+        composeRule.onNodeWithTag("scannerPreviewPlaceholder").assertDoesNotExist()
     }
 
     @Test

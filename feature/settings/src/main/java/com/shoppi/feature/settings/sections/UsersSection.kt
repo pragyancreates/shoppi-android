@@ -9,8 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -33,6 +31,8 @@ import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiConfirmDialog
 import com.shoppi.designsystem.components.ShoppiDropdownField
+import com.shoppi.designsystem.components.ShoppiDropdownMenu
+import com.shoppi.designsystem.components.ShoppiDropdownMenuItem
 import com.shoppi.designsystem.components.ShoppiIconButton
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiListItem
@@ -76,7 +76,6 @@ fun UsersSection(
                     Text(
                         text = "Store Team & Roles (${state.users.size})",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
@@ -219,12 +218,12 @@ private fun UserRow(
                     onClick = { menuExpanded = true },
                     enabled = !busy,
                 )
-                DropdownMenu(
+                ShoppiDropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
                     if (!user.isSelf) {
-                        DropdownMenuItem(
+                        ShoppiDropdownMenuItem(
                             text = { Text(text = "Change role") },
                             onClick = {
                                 menuExpanded = false
@@ -232,7 +231,7 @@ private fun UserRow(
                             },
                             enabled = !busy,
                         )
-                        DropdownMenuItem(
+                        ShoppiDropdownMenuItem(
                             text = { Text(text = if (user.isActive) "Deactivate" else "Activate") },
                             onClick = {
                                 menuExpanded = false
@@ -243,7 +242,7 @@ private fun UserRow(
                             enabled = !busy,
                         )
                     }
-                    DropdownMenuItem(
+                    ShoppiDropdownMenuItem(
                         text = { Text(text = "Reset password") },
                         onClick = {
                             menuExpanded = false
@@ -252,7 +251,7 @@ private fun UserRow(
                         enabled = !busy,
                     )
                     if (!user.isSelf) {
-                        DropdownMenuItem(
+                        ShoppiDropdownMenuItem(
                             text = { Text(text = "Remove user") },
                             onClick = {
                                 menuExpanded = false
@@ -294,7 +293,6 @@ private fun AddUserSheet(
                 Text(
                     text = "Add New Store User",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
@@ -426,7 +424,6 @@ private fun RoleChangeSheet(
                 Text(
                     text = "Change role for @${draft.username}",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
@@ -487,7 +484,6 @@ private fun ResetPasswordSheet(
                 Text(
                     text = "Reset Password for @${draft.username}",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
@@ -539,8 +535,7 @@ private fun RoleDescription(role: Role) {
                 Role.ADMIN -> "Store Admin (Full Control)"
                 Role.INVENTOR -> "Inventor (Recommended for Staff)"
             },
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.shoppi.database.entity.CategoryEntity
 import com.shoppi.model.party.SupplierLookupEntry
+import com.shoppi.designsystem.components.ShoppiAlertDialog
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiTextButton
@@ -132,7 +132,7 @@ internal fun BulkCategoryDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AlertDialog(
+    ShoppiAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
         title = { Text(text = "Category") },
@@ -164,7 +164,6 @@ internal fun BulkCategoryDialog(
         dismissButton = {
             ShoppiTextButton(text = "Cancel", onClick = onDismiss)
         },
-        shape = MaterialTheme.shapes.large,
     )
 }
 
@@ -179,7 +178,7 @@ internal fun BulkSupplierDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AlertDialog(
+    ShoppiAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
         title = { Text(text = "Supplier") },
@@ -206,7 +205,6 @@ internal fun BulkSupplierDialog(
         },
         confirmButton = {},
         dismissButton = { ShoppiTextButton(text = "Cancel", onClick = onDismiss) },
-        shape = MaterialTheme.shapes.large,
     )
 }
 
@@ -217,7 +215,7 @@ internal fun BulkStatusDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AlertDialog(
+    ShoppiAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
         title = { Text(text = "Status") },
@@ -249,6 +247,5 @@ internal fun BulkStatusDialog(
         dismissButton = {
             ShoppiTextButton(text = "Cancel", onClick = onDismiss)
         },
-        shape = MaterialTheme.shapes.large,
     )
 }

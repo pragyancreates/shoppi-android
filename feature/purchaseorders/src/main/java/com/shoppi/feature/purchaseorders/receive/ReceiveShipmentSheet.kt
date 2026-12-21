@@ -22,8 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,6 +33,7 @@ import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiSnackbar
 import com.shoppi.designsystem.components.ShoppiTextField
 import com.shoppi.designsystem.theme.ShoppiSpacing
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.model.Quantity
 import com.shoppi.model.purchase.PurchaseOrderLine
 import com.shoppi.model.purchase.ReceiveRequest
@@ -139,7 +138,6 @@ fun ReceiveShipmentSheet(
                     Text(
                         text = order.supplierName.ifEmpty { "\u2014" },
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.testTag("purchaseOrderReceiveSupplier"),
                     )
                 }
@@ -200,13 +198,10 @@ fun ReceiveShipmentSheet(
                             Text(
                                 text = "Receiving total: ",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
                             )
                             Text(
                                 text = formatPurchaseOrderAmount(request.totalPaise),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.titleMedium.withShoppiMono(),
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.testTag("purchaseOrderReceiveTotal"),
                             )
@@ -264,7 +259,6 @@ private fun ReceiveLineCard(
                     Text(
                         text = line.itemName,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
                     )
                     val subtitle = listOfNotNull(
                         line.sku?.takeIf { it.isNotBlank() },
@@ -273,8 +267,7 @@ private fun ReceiveLineCard(
                     if (subtitle.isNotEmpty()) {
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -295,8 +288,7 @@ private fun ReceiveLineCard(
                     " \u00b7 Already received " +
                     Quantity(line.quantityReceivedMilli).formatTrimmed() +
                     " \u00b7 Remaining " + Quantity(line.remainingMilli).formatTrimmed(),
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("purchaseOrderReceiveLineInfo-" + line.id),
             )
@@ -308,9 +300,7 @@ private fun ReceiveLineCard(
                 )
                 Text(
                     text = formatPurchaseOrderAmount(line.unitCostPaise),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                     modifier = Modifier.testTag("purchaseOrderReceiveUnitCost-" + line.id),
                 )
             }

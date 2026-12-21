@@ -16,13 +16,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.shoppi.designsystem.theme.GeistMono
+import com.shoppi.designsystem.theme.ShoppiChartColors
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiSpacing
 
 /** One horizontal bar (web category/spend bar datum, native form). */
@@ -46,7 +50,9 @@ private val BarMinTapHeight = 48.dp
  * hand-rolled, no chart dependency). Each row is a >=48dp tap target
  * when [onBarTap] is non-null; the container semantics carry the
  * caller-built [contentDescription] (web aria-label + headline
- * summary). Row test tags are "shoppi-bar-row-{index}".
+ * summary). Colors come from the DS green-only chart palette; negative values
+ * are hatched + signed in text, never a non-green hue. Row test tags are
+ * "shoppi-bar-row-{index}".
  */
 @Composable
 fun ShoppiBarChart(
@@ -55,7 +61,8 @@ fun ShoppiBarChart(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
-    val barColor = MaterialTheme.colorScheme.primary
+    val palette = ShoppiChartColors()
+    val barColor = palette[0]
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     Column(
         modifier = modifier.semantics { this.contentDescription = contentDescription },
@@ -67,7 +74,7 @@ fun ShoppiBarChart(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = BarMinTapHeight)
                     .testTag("shoppi-bar-row-$index")
-                    .then(if (onBarTap != null) Modifier.clickable { onBarTap(index) } else Modifier)
+                    .then(if (onBarTap != null) Modifier.clickable(role = Role.Button) { onBarTap(index) } else Modifier)
                     .padding(vertical = ShoppiSpacing.extraSmall),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
@@ -90,11 +97,32 @@ fun ShoppiBarChart(
                             size = Size(fillWidth, size.height),
                             cornerRadius = radius,
                         )
+                        if (row.rawValue < 0) {
+                            // Negative/outlier values are distinguished by hatching
+                            // and a minus sign in the value text, never by a hue.
+                            clipRect(right = fillWidth) {
+                                val step = 8.dp.toPx()
+                                var x = -size.height
+                                while (x < fillWidth) {
+                                    drawLine(
+                                        color = trackColor,
+                                        start = Offset(x, size.height),
+                                        end = Offset(x + size.height, 0f),
+                                        strokeWidth = 1.dp.toPx(),
+                                    )
+                                    x += step
+                                }
+                            }
+                        }
                     }
                 }
                 Text(
-                    text = row.valueText,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = GeistMono),
+                    text = if (row.rawValue < 0 && '-' !in row.valueText && '−' !in row.valueText) {
+                        "-${row.valueText}"
+                    } else {
+                        row.valueText
+                    },
+                    style = ShoppiMonoTextStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }

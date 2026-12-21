@@ -31,6 +31,7 @@ import com.shoppi.model.dashboard.QuickAddPresetOption
 import com.shoppi.model.dashboard.StockSummary
 import com.shoppi.model.dashboard.StockSummaryRow
 import com.shoppi.model.preset.PresetDefinition
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -43,11 +44,24 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private suspend fun awaitIgnoringCancellation(
+    gate: CompletableDeferred<PoPanelCounts>,
+): PoPanelCounts = suspendCoroutine { continuation ->
+    gate.invokeOnCompletion { cause ->
+        if (cause == null) continuation.resume(gate.getCompleted())
+        else continuation.resumeWithException(cause)
+    }
+}
 
 /**
  * DashboardViewModel state-machine pins (M18 Task 4): per-section
@@ -70,7 +84,17 @@ class DashboardViewModelTest {
     }
 
     private class FakeDashboardRepository : DashboardRepository {
+        data class PoCountsCompletion(
+            val request: Int,
+            val counts: PoPanelCounts? = null,
+            val failure: Exception? = null,
+        )
+
         val order = mutableListOf<String>()
+        var stockCollections = 0
+        var needsCollections = 0
+        var recentCollections = 0
+        var quickAddCollections = 0
         var stockFlowFactory: () -> Flow<List<StockSummaryRow>> =
             { MutableStateFlow(FIXTURE_STOCK_ROWS) }
         var needsFlowFactory: () -> Flow<NeedsAttentionData> =
@@ -81,25 +105,39 @@ class DashboardViewModelTest {
             { flowOf(FIXTURE_QUICK_ADD).onStart { order += "quickadd-subscribe" } }
         var poCountsResult: PoPanelCounts = PoPanelCounts(pendingCount = 0, overdueCount = 0)
         var poCountsGate: CompletableDeferred<Unit>? = null
+        var poCountsHandler: suspend (Int) -> PoPanelCounts = {
+            poCountsGate?.await()
+            poCountsResult
+        }
         var poCountsCalls = 0
+        val poCountsCompletions = mutableListOf<PoCountsCompletion>()
         var poTodayKeys = mutableListOf<String>()
         var ensureSeededCalls = 0
 
         override fun observeStockRows(companyId: String): Flow<List<StockSummaryRow>> =
-            stockFlowFactory()
+            stockFlowFactory().onStart { stockCollections++ }
 
         override fun observeNeedsAttention(companyId: String): Flow<NeedsAttentionData> =
-            needsFlowFactory()
+            needsFlowFactory().onStart { needsCollections++ }
 
         override suspend fun poPanelCounts(companyId: String, todayKey: String): PoPanelCounts {
             poCountsCalls++
             poTodayKeys += todayKey
-            poCountsGate?.await()
-            return poCountsResult
+            val request = poCountsCalls
+            return try {
+                poCountsHandler(request).also { counts ->
+                    poCountsCompletions += PoCountsCompletion(request = request, counts = counts)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                poCountsCompletions += PoCountsCompletion(request = request, failure = failure)
+                throw failure
+            }
         }
 
         override fun observeRecentMovements(companyId: String): Flow<List<RecentMovement>> =
-            recentFlowFactory()
+            recentFlowFactory().onStart { recentCollections++ }
 
         override suspend fun ensurePresetsSeeded(companyId: String) {
             ensureSeededCalls++
@@ -107,7 +145,7 @@ class DashboardViewModelTest {
         }
 
         override fun observeQuickAdd(companyId: String): Flow<QuickAddData> =
-            quickAddFlowFactory()
+            quickAddFlowFactory().onStart { quickAddCollections++ }
     }
 
     private class FakeNotificationRepository : NotificationRepository {
@@ -232,6 +270,7 @@ class DashboardViewModelTest {
         observeCustomPresetLabels = { flowOf(customLabels) },
         analyticsRepository = analytics,
         dismissedInsightsRepository = dismissedStore,
+        insightDispatcher = dispatcher,
     )
 
     @Test fun sectionsStartLoadingThenBecomeReady() {
@@ -396,6 +435,61 @@ class DashboardViewModelTest {
         assertThat(fake.poCountsCalls).isEqualTo(2)
     }
 
+    @Test fun refreshDoesNotRestartHealthyDashboardFlows() {
+        val fake = FakeDashboardRepository()
+        val viewModel = newViewModel(fake = fake)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(fake.stockCollections).isEqualTo(1)
+        assertThat(fake.needsCollections).isEqualTo(1)
+        assertThat(fake.recentCollections).isEqualTo(1)
+        assertThat(fake.quickAddCollections).isEqualTo(1)
+        assertThat(fake.poCountsCalls).isEqualTo(1)
+
+        // Refresh reloads the one-shot PO panel, but leaves healthy live
+        // subscriptions alone rather than re-reading/re-subscribing them.
+        viewModel.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(fake.stockCollections).isEqualTo(1)
+        assertThat(fake.needsCollections).isEqualTo(1)
+        assertThat(fake.recentCollections).isEqualTo(1)
+        assertThat(fake.quickAddCollections).isEqualTo(1)
+        assertThat(fake.poCountsCalls).isEqualTo(2)
+        assertThat(viewModel.uiState.value.metrics).isEqualTo(
+            DashboardSectionState.Ready(
+                StockSummary(total = 3, inStock = 1, lowStock = 1, outOfStock = 1),
+            ),
+        )
+    }
+
+    @Test fun refreshRestartsOnlyFailedLiveDashboardFlow() {
+        val fake = FakeDashboardRepository().apply {
+            stockFlowFactory = { flow { throw IllegalStateException("stock boom") } }
+        }
+        val viewModel = newViewModel(fake = fake)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(fake.stockCollections).isEqualTo(1)
+        assertThat(fake.needsCollections).isEqualTo(1)
+        assertThat(fake.recentCollections).isEqualTo(1)
+        assertThat(fake.quickAddCollections).isEqualTo(1)
+
+        fake.stockFlowFactory = { MutableStateFlow(FIXTURE_STOCK_ROWS) }
+        viewModel.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(fake.stockCollections).isEqualTo(2)
+        assertThat(fake.needsCollections).isEqualTo(1)
+        assertThat(fake.recentCollections).isEqualTo(1)
+        assertThat(fake.quickAddCollections).isEqualTo(1)
+        assertThat(viewModel.uiState.value.metrics).isEqualTo(
+            DashboardSectionState.Ready(
+                StockSummary(total = 3, inStock = 1, lowStock = 1, outOfStock = 1),
+            ),
+        )
+    }
+
     @Test fun resumeReloadsPoCounts() {
         val fake = FakeDashboardRepository()
         fake.poCountsResult = PoPanelCounts(pendingCount = 1, overdueCount = 0)
@@ -414,6 +508,76 @@ class DashboardViewModelTest {
         assertThat(viewModel.uiState.value.poCounts).isEqualTo(
             DashboardSectionState.Ready(PoPanelCounts(pendingCount = 2, overdueCount = 1)),
         )
+    }
+
+    @Test fun latestPoCountsRequestWinsEvenWhenCancelledReadCompletesLate() {
+        val fake = FakeDashboardRepository()
+        val oldRead = CompletableDeferred<PoPanelCounts>()
+        val newRead = CompletableDeferred<PoPanelCounts>()
+        fake.poCountsHandler = { request ->
+            val gate = if (request == 1) oldRead else newRead
+            awaitIgnoringCancellation(gate)
+        }
+        val viewModel = newViewModel(fake = fake)
+        dispatcher.scheduler.runCurrent()
+        assertThat(fake.poCountsCalls).isEqualTo(1)
+
+        // Resume supersedes the initial request. Model a repository read
+        // that ignores cancellation and returns after the newer read.
+        viewModel.onResume()
+        dispatcher.scheduler.runCurrent()
+        assertThat(fake.poCountsCalls).isEqualTo(2)
+        newRead.complete(PoPanelCounts(pendingCount = 2, overdueCount = 1))
+        dispatcher.scheduler.runCurrent()
+        val latestCounts = PoPanelCounts(pendingCount = 2, overdueCount = 1)
+        assertThat(fake.poCountsCompletions).containsExactly(
+            FakeDashboardRepository.PoCountsCompletion(request = 2, counts = latestCounts),
+        ).inOrder()
+        assertThat(viewModel.uiState.value.poCounts).isEqualTo(
+            DashboardSectionState.Ready(latestCounts),
+        )
+
+        val staleCounts = PoPanelCounts(pendingCount = 1, overdueCount = 0)
+        oldRead.complete(staleCounts)
+        dispatcher.scheduler.runCurrent()
+        assertThat(fake.poCountsCompletions).containsExactly(
+            FakeDashboardRepository.PoCountsCompletion(request = 2, counts = latestCounts),
+            FakeDashboardRepository.PoCountsCompletion(request = 1, counts = staleCounts),
+        ).inOrder()
+        assertThat(viewModel.uiState.value.poCounts).isEqualTo(
+            DashboardSectionState.Ready(PoPanelCounts(pendingCount = 2, overdueCount = 1)),
+        )
+    }
+
+    @Test fun stalePoCountsFailureCannotReplaceLatestReadyState() {
+        val fake = FakeDashboardRepository()
+        val oldRead = CompletableDeferred<PoPanelCounts>()
+        fake.poCountsHandler = { request ->
+            if (request == 1) {
+                awaitIgnoringCancellation(oldRead)
+            } else {
+                PoPanelCounts(pendingCount = 3, overdueCount = 2)
+            }
+        }
+        val viewModel = newViewModel(fake = fake)
+        dispatcher.scheduler.runCurrent()
+        viewModel.refresh()
+        dispatcher.scheduler.runCurrent()
+
+        val latestCounts = PoPanelCounts(pendingCount = 3, overdueCount = 2)
+        assertThat(fake.poCountsCompletions).containsExactly(
+            FakeDashboardRepository.PoCountsCompletion(request = 2, counts = latestCounts),
+        ).inOrder()
+        val latest = DashboardSectionState.Ready(latestCounts)
+        assertThat(viewModel.uiState.value.poCounts).isEqualTo(latest)
+        val staleFailure = IllegalStateException("stale read failed")
+        oldRead.completeExceptionally(staleFailure)
+        dispatcher.scheduler.runCurrent()
+        assertThat(fake.poCountsCompletions).containsExactly(
+            FakeDashboardRepository.PoCountsCompletion(request = 2, counts = latestCounts),
+            FakeDashboardRepository.PoCountsCompletion(request = 1, failure = staleFailure),
+        ).inOrder()
+        assertThat(viewModel.uiState.value.poCounts).isEqualTo(latest)
     }
 
     @Test fun nullRoleStartsPermissionlessAndUpdateRoleGrants() {

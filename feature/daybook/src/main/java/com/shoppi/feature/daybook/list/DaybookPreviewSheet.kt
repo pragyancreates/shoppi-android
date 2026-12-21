@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.shoppi.feature.daybook.list
 
 import android.content.ActivityNotFoundException
@@ -5,7 +7,10 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,13 +33,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoppi.designsystem.components.ShoppiAdaptiveSheet
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
+import com.shoppi.designsystem.components.ShoppiDocumentResetButton
 import com.shoppi.designsystem.components.ShoppiErrorState
+import com.shoppi.designsystem.components.rememberShoppiDocumentZoomState
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
@@ -116,6 +124,8 @@ fun DaybookPreviewSheet(
     val currentDocument by rememberUpdatedState(document)
     val currentPlan by rememberUpdatedState(plan)
     val currentFileName by rememberUpdatedState(pdfFileName)
+    // D10: host-owned so reset chrome stays outside the scrolling document.
+    val zoomState = rememberShoppiDocumentZoomState()
 
     val writeSavedPdf: suspend (DaybookDocument, DaybookPlan, Uri) -> Unit =
         { doc, pl, uri ->
@@ -281,8 +291,9 @@ fun DaybookPreviewSheet(
                     modifier = Modifier.testTag("daybookPreviewCloseButton"),
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
+                verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
                 modifier = Modifier.padding(top = ShoppiSpacing.small),
             ) {
                 ShoppiButton(
@@ -297,9 +308,7 @@ fun DaybookPreviewSheet(
                     },
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Print,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("daybookPreviewPrintButton"),
+                    modifier = Modifier.testTag("daybookPreviewPrintButton"),
                 )
                 ShoppiOutlinedButton(
                     text = "Share",
@@ -313,10 +322,7 @@ fun DaybookPreviewSheet(
                     },
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Share,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = ShoppiSpacing.small)
-                        .testTag("daybookPreviewShareButton"),
+                    modifier = Modifier.testTag("daybookPreviewShareButton"),
                 )
                 ShoppiOutlinedButton(
                     text = "Save",
@@ -330,10 +336,7 @@ fun DaybookPreviewSheet(
                     },
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Download,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = ShoppiSpacing.small)
-                        .testTag("daybookPreviewSaveButton"),
+                    modifier = Modifier.testTag("daybookPreviewSaveButton"),
                 )
             }
 
@@ -342,6 +345,7 @@ fun DaybookPreviewSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = ShoppiSpacing.medium)
+                        .shoppiPoliteLiveRegion()
                         .testTag("daybookPreviewActionError"),
                 ) {
                     Text(
@@ -378,20 +382,31 @@ fun DaybookPreviewSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 600.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(top = ShoppiSpacing.medium),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .heightIn(max = 600.dp),
                     ) {
-                        Box(
+                        ShoppiDocumentResetButton(
+                            zoomState = zoomState,
+                            modifier = Modifier.align(Alignment.End),
+                        )
+                        Column(
                             modifier = Modifier
-                                .widthIn(max = 720.dp)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(top = ShoppiSpacing.medium),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            DaybookDocumentSheet(
-                                document = document,
-                                plan = plan,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = 720.dp)
+                                    .fillMaxWidth(),
+                            ) {
+                                DaybookDocumentSheet(
+                                    document = document,
+                                    plan = plan,
+                                    zoomState = zoomState,
+                                    showResetChrome = false,
+                                )
+                            }
                         }
                     }
                 }

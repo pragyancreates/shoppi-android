@@ -24,26 +24,29 @@ class LoginScreenScreenshotTest {
 
     @Test
     fun phoneLogin() {
-        compose.setContent {
-            ShoppiTheme {
-                LoginScreen(
-                    state = LoginUiState(
-                        identifier = "user6@example.com",
-                        password = "example123x",
-                        biometricAvailable = true,
-                    ),
-                    onEvent = {},
-                )
-            }
-        }
-        compose.onRoot().assertIsDisplayed()
-        compose.onRoot().captureRoboImage("src/test/roborazzi/login-phone.png")
+        captureLogin(dark = false, file = "login-phone.png")
     }
 
     @Test
     fun phoneLoginDark() {
+        captureLogin(dark = true, file = "login-phone-dark.png")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w1280dp-h800dp")
+    fun tabletLogin() {
+        captureLogin(dark = false, file = "login-tablet-integrated.png")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w1280dp-h800dp-night")
+    fun tabletLoginDark() {
+        captureLogin(dark = true, file = "login-tablet-integrated-dark.png")
+    }
+
+    private fun captureLogin(dark: Boolean, file: String) {
         compose.setContent {
-            ShoppiTheme(darkTheme = true) {
+            ShoppiTheme(darkTheme = dark) {
                 LoginScreen(
                     state = LoginUiState(
                         identifier = "user6@example.com",
@@ -56,6 +59,6 @@ class LoginScreenScreenshotTest {
         }
         compose.onNodeWithText("user6@example.com").assertIsDisplayed()
         compose.onRoot().assertIsDisplayed()
-        compose.onRoot().captureRoboImage("src/test/roborazzi/login-phone-dark.png")
+        compose.onRoot().captureRoboImage("src/test/roborazzi/$file")
     }
 }

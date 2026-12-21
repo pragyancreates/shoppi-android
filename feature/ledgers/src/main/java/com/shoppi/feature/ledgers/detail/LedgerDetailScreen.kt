@@ -16,8 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -32,6 +30,7 @@ import com.shoppi.data.party.CustomerDebtSummary
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
 import com.shoppi.designsystem.components.ShoppiButton
+import com.shoppi.designsystem.components.shoppiHeading
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiEmptyState
 import com.shoppi.designsystem.components.ShoppiErrorState
@@ -42,6 +41,7 @@ import com.shoppi.designsystem.components.ShoppiPaginationFooter
 import com.shoppi.designsystem.components.ShoppiPaginationState
 import com.shoppi.designsystem.components.ShoppiSectionHeader
 import com.shoppi.designsystem.theme.ShoppiSpacing
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.feature.ledgers.list.LedgerMediumBreakpoint
 import com.shoppi.model.Money
 import java.time.LocalDate
@@ -227,8 +227,9 @@ private fun LedgerDetailContent(
                 Text(
                     text = summary.name,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.testTag("ledgerDetailName"),
+                    modifier = Modifier
+                        .shoppiHeading()
+                        .testTag("ledgerDetailName"),
                 )
                 summary.phone?.let { phone ->
                     Text(
@@ -486,19 +487,16 @@ private fun OutstandingRow(
             } else {
                 MaterialTheme.typography.bodyMedium
             },
-            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = formatLedgerPaise(amountPaise),
-            style = if (emphasized) {
+            style = (if (emphasized) {
                 MaterialTheme.typography.titleMedium
             } else {
                 MaterialTheme.typography.bodyLarge
-            },
-            fontFamily = FontFamily.Monospace,
-            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
+            }).withShoppiMono(),
             modifier = Modifier.testTag(amountTestTag),
         )
     }
@@ -521,9 +519,7 @@ private fun OpenInvoiceRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = invoice.invoiceNo,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.titleSmall.withShoppiMono(),
             )
             Text(
                 text = formatLedgerDate(invoice.dateIso),
@@ -565,9 +561,11 @@ private fun OpenInvoiceAmount(
         )
         Text(
             text = formatLedgerPaise(amountPaise),
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
+            style = (if (emphasized) {
+                MaterialTheme.typography.titleSmall
+            } else {
+                MaterialTheme.typography.bodyMedium
+            }).withShoppiMono(),
             modifier = Modifier.testTag(testTag),
         )
     }
@@ -603,7 +601,6 @@ private fun LedgerSaleHistoryRowView(
                 Text(
                     text = row.invoiceNo,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = formatLedgerDate(row.dateIso),
@@ -614,9 +611,7 @@ private fun LedgerSaleHistoryRowView(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = formatLedgerPaise(row.grandTotalPaise),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall.withShoppiMono(),
                 )
                 if (row.imported) {
                     ShoppiBadge(
@@ -685,7 +680,6 @@ private fun LedgerReceiptHistoryRowView(
                     Text(
                         text = row.receiptNo,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = formatLedgerDate(row.dateIso),
@@ -695,9 +689,7 @@ private fun LedgerReceiptHistoryRowView(
                 }
                 Text(
                     text = formatLedgerPaise(row.amountPaise),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall.withShoppiMono(),
                 )
             }
             if (row.paymentMode.isNotBlank()) {

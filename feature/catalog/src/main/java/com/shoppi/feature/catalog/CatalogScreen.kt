@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
@@ -51,15 +50,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,6 +66,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.shoppi.database.entity.StockItemEntity
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.feature.catalog.csv.CATALOG_CSV_BOM
 import com.shoppi.feature.catalog.csv.CATALOG_CSV_EXPORT_PREFIX
 import com.shoppi.feature.catalog.csv.CatalogCsvImportSheet
@@ -79,6 +78,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import com.shoppi.designsystem.components.ShoppiAdaptiveSheet
+import com.shoppi.designsystem.components.shoppiMinTouchTarget
+import com.shoppi.designsystem.components.shoppiBottomInsets
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
 import com.shoppi.designsystem.components.ShoppiButton
@@ -321,7 +322,7 @@ fun CatalogRoute(
                 knownCategories = state.categories.map { it.name },
                 suppliers = state.suppliers,
                 existingSkus = { viewModel.importKnownSkus() },
-                onImport = { rows -> viewModel.performCsvImport(rows) },
+                onImport = { rows, onRowProcessed -> viewModel.performCsvImport(rows, onRowProcessed) },
                 onDismiss = {
                     importOpen = false
                     viewModel.refresh()
@@ -383,11 +384,11 @@ fun CatalogScreen(
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalShoppiReducedMotion.current
-    var filtersSheetOpen by remember { mutableStateOf(false) }
+    var filtersSheetOpen by rememberSaveable { mutableStateOf(false) }
     var scanSheetOpen by remember { mutableStateOf(false) }
-    // Hoisted so phone list scroll survives the list unmounting
-    // while detail is open (Task 12 shared-element pairing).
-    val phoneListState = rememberLazyListState()
+    // Both presentations use the same item keys and anchor. Phone detail
+    // unmounts the list, and a resize swaps the list for a table or vice versa.
+    val listState = rememberLazyListState()
 
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         val sharedTransitionScope = this
@@ -531,7 +532,7 @@ fun CatalogScreen(
                     },
             )
 
-            CatalogParsedChips(state = state, onEvent = onEvent, reducedMotion = reducedMotion)
+            CatalogParsedChips(state = state, onEvent = onEvent)
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -626,8 +627,8 @@ fun CatalogScreen(
             ) {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = isTablet || state.detailItemId == null,
-                    enter = fadeIn(tween(ShoppiMotion.durationMillis(ShoppiMotion.mediumMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)),
-                    exit = fadeOut(tween(ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)),
+                    enter = fadeIn(ShoppiMotion.defaultEffects()),
+                    exit = fadeOut(ShoppiMotion.fastEffects()),
                 ) {
                     val listVisibilityScope = this
                     CatalogContent(
@@ -642,7 +643,7 @@ fun CatalogScreen(
                         allPageSelected = allPageSelected,
                         sharedTransitionScope = sharedTransitionScope,
                         listVisibilityScope = listVisibilityScope,
-                        phoneListState = phoneListState,
+                        listState = listState,
                     )
                 }
             }
@@ -658,8 +659,8 @@ fun CatalogScreen(
         if (isTablet && state.detailItemId != null) {
             AnimatedVisibility(
                 visible = true,
-                enter = fadeIn(tween(ShoppiMotion.durationMillis(ShoppiMotion.mediumMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)),
-                exit = fadeOut(tween(ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)),
+                enter = fadeIn(ShoppiMotion.defaultEffects()),
+                exit = fadeOut(ShoppiMotion.fastEffects()),
                 modifier = Modifier.weight(1f).fillMaxHeight()
                     .padding(start = ShoppiSpacing.medium, top = ShoppiSpacing.medium),
             ) {
@@ -679,10 +680,10 @@ fun CatalogScreen(
         // the motion note above the Row).
         AnimatedVisibility(
             visible = !isTablet && state.detailItemId != null,
-            enter = fadeIn(tween(ShoppiMotion.durationMillis(ShoppiMotion.mediumMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)) +
-                slideInVertically(tween(ShoppiMotion.durationMillis(ShoppiMotion.mediumMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)) { it / 8 },
-            exit = fadeOut(tween(ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)) +
-                slideOutVertically(tween(ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)) { it / 8 },
+            enter = fadeIn(ShoppiMotion.defaultEffects()) +
+                slideInVertically(ShoppiMotion.defaultSpatial()) { it / 8 },
+            exit = fadeOut(ShoppiMotion.fastEffects()) +
+                slideOutVertically(ShoppiMotion.fastSpatial()) { it / 8 },
             modifier = Modifier.align(Alignment.TopStart),
         ) {
             val detailVisibilityScope = this
@@ -716,11 +717,12 @@ fun CatalogScreen(
 
         AnimatedVisibility(
             visible = bulkBarVisible,
-            enter = slideInVertically(tween(ShoppiMotion.durationMillis(ShoppiMotion.mediumMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)) { it } +
-                fadeIn(tween(ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)),
-            exit = slideOutVertically(tween(ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)) { it } +
-                fadeOut(tween(ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion), easing = ShoppiMotion.emphasizedEasing)),
+            enter = slideInVertically(ShoppiMotion.defaultSpatial()) { it } +
+                fadeIn(ShoppiMotion.fastEffects()),
+            exit = slideOutVertically(ShoppiMotion.fastSpatial()) { it } +
+                fadeOut(ShoppiMotion.fastEffects()),
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .shoppiBottomInsets()
                 .padding(horizontal = screenPadding, vertical = ShoppiSpacing.medium),
         ) {
             BulkActionBar(
@@ -740,11 +742,12 @@ fun CatalogScreen(
             )
         }
 
-        if (!isTablet && state.canCreateItem && state.selectedItemIds.isEmpty()) {
+        if (!isTablet && state.detailItemId == null && state.canCreateItem && state.selectedItemIds.isEmpty()) {
             FloatingActionButton(
                 onClick = onNewItem,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
+                    .shoppiBottomInsets()
                     .padding(ShoppiSpacing.large)
                     .testTag("newItemFab"),
             ) {
@@ -843,7 +846,8 @@ private fun ScanCandidatesSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onPick(item.id) }
+                        .clickable(role = Role.Button) { onPick(item.id) }
+                        .shoppiMinTouchTarget()
                         .padding(
                             horizontal = ShoppiSpacing.small,
                             vertical = ShoppiSpacing.medium,
@@ -859,9 +863,7 @@ private fun ScanCandidatesSheet(
                             text = item.sku +
                                 (item.modelNo?.takeIf { it.isNotBlank() }
                                     ?.let { " \u00b7 $it" } ?: ""),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                            ),
+                            style = ShoppiMonoTextStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -969,32 +971,18 @@ private fun CatalogSortChip(
 private fun CatalogParsedChips(
     state: CatalogUiState,
     onEvent: (CatalogEvent) -> Unit,
-    reducedMotion: Boolean,
 ) {
-    val emphasized = ShoppiMotion.emphasizedEasing
     AnimatedVisibility(
         visible = state.parsedChips.isNotEmpty(),
         enter = expandVertically(
-            animationSpec = tween(
-                ShoppiMotion.durationMillis(ShoppiMotion.mediumMillis, reducedMotion),
-                easing = emphasized,
-            ),
+            animationSpec = ShoppiMotion.defaultSpatial(),
         ) + fadeIn(
-            animationSpec = tween(
-                ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion),
-                easing = emphasized,
-            ),
+            animationSpec = ShoppiMotion.fastEffects(),
         ),
         exit = shrinkVertically(
-            animationSpec = tween(
-                ShoppiMotion.durationMillis(ShoppiMotion.mediumMillis, reducedMotion),
-                easing = emphasized,
-            ),
+            animationSpec = ShoppiMotion.defaultSpatial(),
         ) + fadeOut(
-            animationSpec = tween(
-                ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion),
-                easing = emphasized,
-            ),
+            animationSpec = ShoppiMotion.fastEffects(),
         ),
     ) {
         FlowRow(
@@ -1056,7 +1044,7 @@ private fun CatalogContent(
     allPageSelected: Boolean,
     sharedTransitionScope: SharedTransitionScope,
     listVisibilityScope: AnimatedVisibilityScope,
-    phoneListState: LazyListState,
+    listState: LazyListState,
 ) {
     when (state.access) {
         CatalogAccess.LOADING -> {
@@ -1089,10 +1077,7 @@ private fun CatalogContent(
         state.visibleCount != 0
     Crossfade(
         targetState = showSkeleton,
-        animationSpec = tween(
-            ShoppiMotion.durationMillis(ShoppiMotion.mediumMillis, reducedMotion),
-            easing = ShoppiMotion.emphasizedEasing,
-        ),
+        animationSpec = ShoppiMotion.defaultEffects(),
         label = "catalogContent",
         modifier = Modifier.fillMaxSize(),
     ) { loading ->
@@ -1125,6 +1110,7 @@ private fun CatalogContent(
                     onToggleSelection = { id -> onEvent(CatalogEvent.SelectionToggled(id)) },
                     onSelectAllPage = onSelectAllPage,
                     allPageSelected = allPageSelected,
+                    listState = listState,
                 )
             }
 
@@ -1138,7 +1124,7 @@ private fun CatalogContent(
                     onToggleSelection = { id -> onEvent(CatalogEvent.SelectionToggled(id)) },
                     sharedTransitionScope = sharedTransitionScope,
                     listVisibilityScope = listVisibilityScope,
-                    phoneListState = phoneListState,
+                    phoneListState = listState,
                 )
             }
         }
@@ -1289,7 +1275,7 @@ private fun CatalogPhoneList(
         state = phoneListState,
         verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
         contentPadding = PaddingValues(vertical = ShoppiSpacing.medium),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().testTag("catalogPhoneList"),
     ) {
         items(
             count = pagingItems.itemCount,
@@ -1306,21 +1292,12 @@ private fun CatalogPhoneList(
                     sharedTransitionScope = sharedTransitionScope,
                     listVisibilityScope = listVisibilityScope,
                     modifier = Modifier.animateItem(
-                        fadeInSpec = tween(
-                            ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion),
-                            easing = ShoppiMotion.emphasizedEasing,
-                        ),
-                        fadeOutSpec = tween(
-                            ShoppiMotion.durationMillis(ShoppiMotion.fastMillis, reducedMotion),
-                            easing = ShoppiMotion.emphasizedEasing,
-                        ),
+                        fadeInSpec = ShoppiMotion.fastEffects(),
+                        fadeOutSpec = ShoppiMotion.fastEffects(),
                         placementSpec = if (reducedMotion) {
                             null
                         } else {
-                            tween(
-                                ShoppiMotion.mediumMillis,
-                                easing = ShoppiMotion.emphasizedEasing,
-                            )
+                            ShoppiMotion.defaultSpatial()
                         },
                     ),
                 )
@@ -1370,8 +1347,7 @@ private fun CatalogPhoneCard(
             ) {
                 Text(
                     text = item.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.testTag("catalogItemName-" + item.id).weight(1f)
                         .then(sharedNameModifier),
                 )
@@ -1386,13 +1362,12 @@ private fun CatalogPhoneCard(
             }
             Text(
                 text = modelDisplayText(item),
-                style = MaterialTheme.typography.bodySmall,
+                style = ShoppiMonoTextStyle,
                 color = if (item.modelNo?.trim().isNullOrEmpty()) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
                     MaterialTheme.colorScheme.primary
                 },
-                fontFamily = FontFamily.Monospace,
                 modifier = Modifier.testTag("catalogItemModel-" + item.id),
             )
             CatalogRowTags(row = row)
@@ -1405,9 +1380,8 @@ private fun CatalogPhoneCard(
                 item.hsnSac?.let { hsn ->
                     Text(
                         text = "HSN: " + hsn,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = ShoppiMonoTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Monospace,
                     )
                 }
             }
@@ -1423,15 +1397,13 @@ private fun CatalogPhoneCard(
                 ) {
                     Text(
                         text = formatStockQuantity(item.currentStockMilli) + " " + item.unit,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmall,
                     )
                     StockStatusPill(badge = row.stockBadge)
                 }
                 Text(
                     text = formatRateText(item.sellingPricePaise, item.costPricePaise),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
         }
@@ -1452,6 +1424,7 @@ private fun CatalogTable(
     onToggleSelection: (String) -> Unit,
     onSelectAllPage: () -> Unit,
     allPageSelected: Boolean,
+    listState: LazyListState,
 ) {
     ShoppiCard(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -1463,7 +1436,7 @@ private fun CatalogTable(
                 onSelectAllPage = onSelectAllPage,
             )
             HorizontalDivider()
-            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth().testTag("catalogTable")) {
                 items(
                     count = pagingItems.itemCount,
                     key = pagingItems.itemKey { row -> row.item.id },
@@ -1478,27 +1451,12 @@ private fun CatalogTable(
                                 isSelected = selectedItemIds.contains(row.item.id),
                                 onToggleSelection = onToggleSelection,
                                 modifier = Modifier.animateItem(
-                                    fadeInSpec = tween(
-                                        ShoppiMotion.durationMillis(
-                                            ShoppiMotion.fastMillis,
-                                            reducedMotion,
-                                        ),
-                                        easing = ShoppiMotion.emphasizedEasing,
-                                    ),
-                                    fadeOutSpec = tween(
-                                        ShoppiMotion.durationMillis(
-                                            ShoppiMotion.fastMillis,
-                                            reducedMotion,
-                                        ),
-                                        easing = ShoppiMotion.emphasizedEasing,
-                                    ),
+                                    fadeInSpec = ShoppiMotion.fastEffects(),
+                                    fadeOutSpec = ShoppiMotion.fastEffects(),
                                     placementSpec = if (reducedMotion) {
                                         null
                                     } else {
-                                        tween(
-                                            ShoppiMotion.mediumMillis,
-                                            easing = ShoppiMotion.emphasizedEasing,
-                                        )
+                                        ShoppiMotion.defaultSpatial()
                                     },
                                 ),
                             )
@@ -1618,8 +1576,7 @@ private fun CatalogTableRow(
         Column(modifier = Modifier.weight(2f)) {
             Text(
                 text = item.name,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.testTag("catalogItemName-" + item.id),
             )
             Text(
@@ -1630,8 +1587,7 @@ private fun CatalogTableRow(
         }
         Text(
             text = modelDisplayText(item),
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = FontFamily.Monospace,
+            style = ShoppiMonoTextStyle,
             color = if (item.modelNo?.trim().isNullOrEmpty()) {
                 MaterialTheme.colorScheme.onSurfaceVariant
             } else {
@@ -1656,16 +1612,13 @@ private fun CatalogTableRow(
         ) {
             Text(
                 text = formatStockQuantity(item.currentStockMilli),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmall,
             )
             StockStatusPill(badge = row.stockBadge)
         }
         Text(
             text = formatRateText(item.sellingPricePaise, item.costPricePaise),
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.SemiBold,
+            style = ShoppiMonoTextStyle,
             textAlign = TextAlign.End,
             modifier = Modifier
                 .weight(1f)
@@ -1673,8 +1626,7 @@ private fun CatalogTableRow(
         )
         Text(
             text = hsnDisplayText(item),
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
+            style = ShoppiMonoTextStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier

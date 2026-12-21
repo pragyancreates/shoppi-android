@@ -1,24 +1,19 @@
 package com.shoppi.designsystem.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 import kotlin.math.pow
 
 /**
- * WCAG AA normal-text contrast pin (M21 T3, spec section 6): every
- * design-system text/background token pair used on key surfaces must
- * compute to >= 4.5:1. Ratios are computed from the token colors with
- * the WCAG relative-luminance formula over the sRGB channels, so the
- * test is a pure JVM seam on the token vals (no Compose runtime).
- * The full pair table with values lives in docs/verification/phase-21.md.
- * Excluded by design (not normal-text pairs): ShoppiBrandGreen (used
- * only as 32sp bold large text, AA large floor 3:1),
- * ShoppiSidebarPrimary on ShoppiSidebarAccent (selected-nav icon only;
- * the text pairing there is SidebarForeground/SidebarAccent, pinned
- * below), and the graphical ShoppiStock* fills (dots/chart slices;
- * stock *text* uses the theme-graded variants pinned in
- * stockTextPairsPassAaBothThemes).
+ * WCAG contrast pins for the strict Material 3 Expressive palette (D1).
+ *
+ * Ratios are computed from the token colors with the WCAG relative-luminance
+ * formula over the sRGB channels, so this is a pure JVM seam on the token
+ * values (no Compose runtime, no device). Normal text pairs must reach
+ * >= 4.5:1; graphical boundaries (outline / outlineVariant) must reach
+ * >= 3:1 against every surface they can appear on. Both schemes are checked.
  */
 class ContrastPairsTest {
 
@@ -36,65 +31,120 @@ class ContrastPairsTest {
         return (maxOf(first, second) + 0.05) / (minOf(first, second) + 0.05)
     }
 
-    private fun assertAa(name: String, foreground: Color, background: Color) {
+    private fun assertRatio(name: String, foreground: Color, background: Color, minimum: Double) {
         val computed = ratio(foreground, background)
-        assertWithMessage(name + " ratio=" + "%.2f".format(computed) + ":1")
-            .that(computed).isAtLeast(4.5)
+        assertWithMessage("%s ratio=%.2f:1 (required %.2f:1)".format(name, computed, minimum))
+            .that(computed).isAtLeast(minimum)
     }
 
-    @Test
-    fun lightSchemeNormalTextPairsPassAa() {
-        assertAa("light onBackground/background", ShoppiForeground, ShoppiBackground)
-        assertAa("light onSurface/surface", ShoppiForeground, ShoppiCard)
-        assertAa("light onSurfaceVariant/surface", ShoppiMutedForeground, ShoppiCard)
-        assertAa("light onSurfaceVariant/background", ShoppiMutedForeground, ShoppiBackground)
-        assertAa("light onSurfaceVariant/surfaceVariant", ShoppiMutedForeground, ShoppiMuted)
-        assertAa("light onPrimary/primary", ShoppiPrimaryForeground, ShoppiPrimary)
-        assertAa("light onSecondary/secondary", ShoppiSecondaryForeground, ShoppiSecondary)
-        assertAa("light onPrimaryContainer/primaryContainer", ShoppiForeground, ShoppiMuted)
-        assertAa("light onError/error", ShoppiDestructiveForeground, ShoppiDestructive)
-        assertAa("light error-text/surface", ShoppiDestructive, ShoppiCard)
-        assertAa("light error-text/background", ShoppiDestructive, ShoppiBackground)
-        assertAa("light primary-text/surface", ShoppiPrimary, ShoppiCard)
-        assertAa("light primary-text/background", ShoppiPrimary, ShoppiBackground)
-        assertAa("light sidebar text/sidebar", ShoppiSidebarForeground, ShoppiSidebar)
-        assertAa("light sidebar text/sidebarAccent", ShoppiSidebarForeground, ShoppiSidebarAccent)
-    }
+    private fun textPairs(scheme: ColorScheme, schemeName: String) = listOf(
+        Triple("$schemeName onPrimary/primary", scheme.onPrimary, scheme.primary),
+        Triple("$schemeName onSecondary/secondary", scheme.onSecondary, scheme.secondary),
+        Triple("$schemeName onTertiary/tertiary", scheme.onTertiary, scheme.tertiary),
+        Triple("$schemeName onError/error", scheme.onError, scheme.error),
+        Triple("$schemeName onBackground/background", scheme.onBackground, scheme.background),
+        Triple("$schemeName onSurface/surface", scheme.onSurface, scheme.surface),
+        Triple("$schemeName onSurfaceVariant/surfaceVariant", scheme.onSurfaceVariant, scheme.surfaceVariant),
+        Triple("$schemeName onPrimaryContainer/primaryContainer", scheme.onPrimaryContainer, scheme.primaryContainer),
+        Triple("$schemeName onSecondaryContainer/secondaryContainer", scheme.onSecondaryContainer, scheme.secondaryContainer),
+        Triple("$schemeName onTertiaryContainer/tertiaryContainer", scheme.onTertiaryContainer, scheme.tertiaryContainer),
+        Triple("$schemeName onErrorContainer/errorContainer", scheme.onErrorContainer, scheme.errorContainer),
+        Triple("$schemeName inverseOnSurface/inverseSurface", scheme.inverseOnSurface, scheme.inverseSurface),
+        Triple("$schemeName onSurface/surfaceVariant", scheme.onSurface, scheme.surfaceVariant),
+        Triple("$schemeName onSurface/surfaceContainerLowest", scheme.onSurface, scheme.surfaceContainerLowest),
+        Triple("$schemeName onSurface/surfaceContainerLow", scheme.onSurface, scheme.surfaceContainerLow),
+        Triple("$schemeName onSurface/surfaceContainer", scheme.onSurface, scheme.surfaceContainer),
+        Triple("$schemeName onSurface/surfaceContainerHigh", scheme.onSurface, scheme.surfaceContainerHigh),
+        Triple("$schemeName onSurface/surfaceContainerHighest", scheme.onSurface, scheme.surfaceContainerHighest),
+        Triple("$schemeName onSurface/surfaceBright", scheme.onSurface, scheme.surfaceBright),
+        Triple("$schemeName onSurface/surfaceDim", scheme.onSurface, scheme.surfaceDim),
+        Triple("$schemeName onPrimaryFixed/primaryFixed", scheme.onPrimaryFixed, scheme.primaryFixed),
+        Triple("$schemeName onPrimaryFixed/primaryFixedDim", scheme.onPrimaryFixed, scheme.primaryFixedDim),
+        Triple("$schemeName onPrimaryFixedVariant/primaryFixed", scheme.onPrimaryFixedVariant, scheme.primaryFixed),
+        Triple("$schemeName onSecondaryFixed/secondaryFixed", scheme.onSecondaryFixed, scheme.secondaryFixed),
+        Triple("$schemeName onSecondaryFixed/secondaryFixedDim", scheme.onSecondaryFixed, scheme.secondaryFixedDim),
+        Triple("$schemeName onSecondaryFixedVariant/secondaryFixed", scheme.onSecondaryFixedVariant, scheme.secondaryFixed),
+        Triple("$schemeName onTertiaryFixed/tertiaryFixed", scheme.onTertiaryFixed, scheme.tertiaryFixed),
+        Triple("$schemeName onTertiaryFixed/tertiaryFixedDim", scheme.onTertiaryFixed, scheme.tertiaryFixedDim),
+        Triple("$schemeName onTertiaryFixedVariant/tertiaryFixed", scheme.onTertiaryFixedVariant, scheme.tertiaryFixed),
+    )
+
+    private fun boundaryPairs(scheme: ColorScheme, schemeName: String) = listOf(
+        Triple("$schemeName outline/surface", scheme.outline, scheme.surface),
+        Triple("$schemeName outline/background", scheme.outline, scheme.background),
+        Triple("$schemeName outline/surfaceVariant", scheme.outline, scheme.surfaceVariant),
+        Triple("$schemeName outline/surfaceContainerLow", scheme.outline, scheme.surfaceContainerLow),
+        Triple("$schemeName outline/surfaceContainer", scheme.outline, scheme.surfaceContainer),
+        Triple("$schemeName outline/surfaceContainerHigh", scheme.outline, scheme.surfaceContainerHigh),
+        Triple("$schemeName outline/surfaceContainerHighest", scheme.outline, scheme.surfaceContainerHighest),
+        Triple("$schemeName outlineVariant/surface", scheme.outlineVariant, scheme.surface),
+        Triple("$schemeName outlineVariant/background", scheme.outlineVariant, scheme.background),
+        Triple("$schemeName outlineVariant/surfaceVariant", scheme.outlineVariant, scheme.surfaceVariant),
+        Triple("$schemeName outlineVariant/surfaceContainerLow", scheme.outlineVariant, scheme.surfaceContainerLow),
+        Triple("$schemeName outlineVariant/surfaceContainer", scheme.outlineVariant, scheme.surfaceContainer),
+        Triple("$schemeName outlineVariant/surfaceContainerHigh", scheme.outlineVariant, scheme.surfaceContainerHigh),
+        Triple("$schemeName outlineVariant/surfaceContainerHighest", scheme.outlineVariant, scheme.surfaceContainerHighest),
+    )
 
     @Test
-    fun darkSchemeNormalTextPairsPassAa() {
-        assertAa("dark onBackground/background", ShoppiDarkOnBackground, ShoppiDarkBackground)
-        assertAa("dark onSurface/surface", ShoppiDarkOnBackground, ShoppiDarkSurface)
-        assertAa("dark onSurfaceVariant/surface", ShoppiDarkOnSurfaceVariant, ShoppiDarkSurface)
-        assertAa("dark onSurfaceVariant/surfaceVariant", ShoppiDarkOnSurfaceVariant, ShoppiDarkSurfaceVariant)
-        assertAa("dark onSurfaceVariant/background", ShoppiDarkOnSurfaceVariant, ShoppiDarkBackground)
-        assertAa("dark onPrimary/primary", ShoppiSidebar, ShoppiSidebarPrimary)
-        assertAa("dark onSecondary/secondary", ShoppiSecondaryForeground, ShoppiSecondary)
-        assertAa("dark onPrimaryContainer/primaryContainer", ShoppiDarkOnPrimaryContainer, ShoppiDarkPrimaryContainer)
-        assertAa("dark onError/error", ShoppiDarkOnError, ShoppiDarkError)
-        assertAa("dark error-text/surface", ShoppiDarkError, ShoppiDarkSurface)
-        assertAa("dark error-text/background", ShoppiDarkError, ShoppiDarkBackground)
-        assertAa("dark primary-text/surface", ShoppiSidebarPrimary, ShoppiDarkSurface)
-        assertAa("dark primary-text/background", ShoppiSidebarPrimary, ShoppiDarkBackground)
-    }
-
-    @Test
-    fun stockTextPairsPassAaBothThemes() {
-        val lightBackgrounds = listOf(ShoppiCard to "surface", ShoppiBackground to "background")
-        for ((background, label) in lightBackgrounds) {
-            assertAa("light stockHealthyText/$label", ShoppiStockHealthyTextOnLight, background)
-            assertAa("light stockLowText/$label", ShoppiStockLowTextOnLight, background)
-            assertAa("light stockOutText/$label", ShoppiStockOutTextOnLight, background)
+    fun lightScheme_textPairsPassAa() {
+        textPairs(ShoppiLightScheme, "light").forEach { (name, foreground, background) ->
+            assertRatio(name, foreground, background, 4.5)
         }
-        val darkBackgrounds = listOf(
-            ShoppiDarkSurface to "surface",
-            ShoppiDarkBackground to "background",
-            ShoppiDarkSurfaceVariant to "surfaceVariant",
+    }
+
+    @Test
+    fun darkScheme_textPairsPassAa() {
+        textPairs(ShoppiDarkScheme, "dark").forEach { (name, foreground, background) ->
+            assertRatio(name, foreground, background, 4.5)
+        }
+    }
+
+    @Test
+    fun lightScheme_boundaryPairsPassThreeToOne() {
+        boundaryPairs(ShoppiLightScheme, "light").forEach { (name, foreground, background) ->
+            assertRatio(name, foreground, background, 3.0)
+        }
+    }
+
+    @Test
+    fun darkScheme_boundaryPairsPassThreeToOne() {
+        boundaryPairs(ShoppiDarkScheme, "dark").forEach { (name, foreground, background) ->
+            assertRatio(name, foreground, background, 3.0)
+        }
+    }
+
+    @Test
+    fun stockTextPairs_passAaBothThemes() {
+        val lightStocks = listOf(
+            "healthy" to ShoppiStockHealthyTextOnLight,
+            "low" to ShoppiStockLowTextOnLight,
+            "out" to ShoppiStockOutTextOnLight,
         )
-        for ((background, label) in darkBackgrounds) {
-            assertAa("dark stockHealthyText/$label", ShoppiDarkStockHealthyText, background)
-            assertAa("dark stockLowText/$label", ShoppiDarkStockLowText, background)
-            assertAa("dark stockOutText/$label", ShoppiDarkStockOutText, background)
+        val darkStocks = listOf(
+            "healthy" to ShoppiDarkStockHealthyText,
+            "low" to ShoppiDarkStockLowText,
+            "out" to ShoppiDarkStockOutText,
+        )
+        val lightBackgrounds = listOf(
+            "surface" to ShoppiLightScheme.surface,
+            "background" to ShoppiLightScheme.background,
+            "surfaceVariant" to ShoppiLightScheme.surfaceVariant,
+        )
+        val darkBackgrounds = listOf(
+            "surface" to ShoppiDarkScheme.surface,
+            "background" to ShoppiDarkScheme.background,
+            "surfaceVariant" to ShoppiDarkScheme.surfaceVariant,
+        )
+        lightStocks.forEach { (status, text) ->
+            lightBackgrounds.forEach { (label, background) ->
+                assertRatio("light stock$status/$label", text, background, 4.5)
+            }
+        }
+        darkStocks.forEach { (status, text) ->
+            darkBackgrounds.forEach { (label, background) ->
+                assertRatio("dark stock$status/$label", text, background, 4.5)
+            }
         }
     }
 }

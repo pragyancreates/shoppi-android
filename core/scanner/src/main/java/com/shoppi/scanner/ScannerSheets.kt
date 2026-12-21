@@ -1,6 +1,7 @@
 package com.shoppi.scanner
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,12 +34,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -50,9 +55,11 @@ import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiIconButton
 import com.shoppi.designsystem.components.ShoppiIcons
+import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiTextButton
 import com.shoppi.designsystem.components.ShoppiTextField
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.model.search.MAX_SERIAL_LENGTH
 import kotlinx.coroutines.launch
@@ -60,6 +67,7 @@ import kotlinx.coroutines.launch
 // Internal copy finalized with the permission chrome (spec §6): the
 // no-camera sentence is spec-pinned verbatim.
 private const val NoCameraCopy = "No camera is available on this device."
+private const val CameraBindFailedCopy = "Could not start the camera."
 private const val RationaleTitleCopy = "Camera permission needed"
 private const val RationaleBodyCopy =
     "Shoppi uses the camera to scan barcode and serial labels on this device."
@@ -94,7 +102,7 @@ fun SingleShotScannerSheet(
     val defaultProvider = remember(context) { AndroidCameraAccessProvider(context) }
     val permission = rememberScannerPermission(cameraAccessProvider ?: defaultProvider)
 
-    var mode by remember { mutableStateOf(ScannerMode.CAMERA) }
+    var mode by rememberSaveable { mutableStateOf(ScannerMode.CAMERA) }
     var handled by remember { mutableStateOf(false) }
     var photoMessage by remember { mutableStateOf<String?>(null) }
 
@@ -131,6 +139,8 @@ fun SingleShotScannerSheet(
                     permission = permission,
                     onDetection = { emitCode(it) },
                     detectionActive = !handled,
+                    photoActionLabel = "Use a photo instead",
+                    onUsePhoto = { mode = ScannerMode.PHOTO },
                 )
                 ScannerMode.PHOTO -> PhotoPickContent(
                     detector = detector,
@@ -139,6 +149,7 @@ fun SingleShotScannerSheet(
                         emitCode(text)
                     },
                     onErrorMessage = { photoMessage = it },
+                    onStartDecode = { photoMessage = null },
                 )
             }
         }
@@ -177,8 +188,8 @@ fun SerialScanSheet(
     }
     SideEffect { controller.sync(lineSerials, quantityText) }
 
-    var mode by remember { mutableStateOf(ScannerMode.CAMERA) }
-    var manualText by remember { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf(ScannerMode.CAMERA) }
+    var manualText by rememberSaveable { mutableStateOf("") }
 
     ShoppiAdaptiveSheet(
         onDismiss = onDismiss,
@@ -212,6 +223,8 @@ fun SerialScanSheet(
                             onDetection = { controller.onDetection(it) },
                             detectionActive = !controller.atCap &&
                                 controller.detectedValue == null,
+                            photoActionLabel = "Use photo or manual entry",
+                            onUsePhoto = { mode = ScannerMode.PHOTO },
                             // The live preview stays composed under the
                             // confirm card so the production detector is
                             // not disposed/recreated on every pause.
@@ -245,6 +258,7 @@ fun SerialScanSheet(
                                 }
                             },
                             onErrorMessage = { controller.showMessage(it) },
+                            onStartDecode = { controller.showMessage(null) },
                             onManualAdd = {
                                 if (controller.addManual(manualText)) {
                                     manualText = ""
@@ -358,6 +372,7 @@ private fun ScannerModeSegmented(
         horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
     ) {
         val cameraModifier = Modifier.weight(1f).testTag("scannerModeCamera")
+            .semantics { selected = mode == ScannerMode.CAMERA }
         if (mode == ScannerMode.CAMERA) {
             ShoppiButton(
                 text = "Camera",
@@ -374,6 +389,7 @@ private fun ScannerModeSegmented(
             )
         }
         val photoModifier = Modifier.weight(1f).testTag("scannerModePhoto")
+            .semantics { selected = mode == ScannerMode.PHOTO }
         if (mode == ScannerMode.PHOTO) {
             ShoppiButton(
                 text = photoLabel,
@@ -402,7 +418,9 @@ private fun ScannerMessageText(text: String, isError: Boolean) {
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        modifier = Modifier.testTag("scannerMessage"),
+        modifier = Modifier
+            .testTag("scannerMessage")
+            .semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 
@@ -414,7 +432,8 @@ private fun ScannerCapMessage() {
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("scannerCapMessage"),
+            .testTag("scannerCapMessage")
+            .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Text(
             text = ScannerCopy.capReached,
@@ -430,6 +449,8 @@ private fun CameraModeContent(
     permission: ScannerPermissionUi,
     onDetection: (String) -> Unit,
     detectionActive: Boolean,
+    photoActionLabel: String,
+    onUsePhoto: () -> Unit,
     pausedContent: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -439,6 +460,8 @@ private fun CameraModeContent(
             onDetection = onDetection,
             detectionActive = detectionActive,
             pausedContent = pausedContent,
+            photoActionLabel = photoActionLabel,
+            onUsePhoto = onUsePhoto,
         )
         CameraAccessState.UNAVAILABLE -> Box(
             modifier = Modifier
@@ -451,6 +474,7 @@ private fun CameraModeContent(
                 text = NoCameraCopy,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         CameraAccessState.NOT_REQUESTED,
@@ -512,6 +536,7 @@ private fun CameraModeContent(
                 text = PermanentCopy,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             ShoppiOutlinedButton(
                 text = "Open settings",
@@ -532,6 +557,19 @@ private fun CameraModeContent(
             )
         }
     }
+    if (permission.state != CameraAccessState.GRANTED) {
+        ScannerPhotoFallbackButton(photoActionLabel, onUsePhoto)
+    }
+}
+
+@Composable
+private fun ScannerPhotoFallbackButton(label: String, onClick: () -> Unit) {
+    ShoppiOutlinedButton(
+        text = label,
+        onClick = onClick,
+        leadingIcon = ShoppiIcons.PhotoLibrary,
+        modifier = Modifier.fillMaxWidth().testTag("scannerPhotoFallback"),
+    )
 }
 
 private val ScannerPreviewHeight = 240.dp
@@ -548,19 +586,22 @@ private fun LiveCameraPreview(
     detector: BarcodeDetector?,
     onDetection: (String) -> Unit,
     detectionActive: Boolean,
+    photoActionLabel: String,
+    onUsePhoto: () -> Unit,
     pausedContent: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var torchOn by remember { mutableStateOf(false) }
+    var bindFailed by remember(detector, lifecycleOwner) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val previewView = remember(detector) {
         if (detector == null) PreviewView(context) else null
     }
-    val prodDetector = remember(detector, previewView) {
+    val prodDetector = remember(detector, previewView, lifecycleOwner) {
         if (detector == null && previewView != null) {
-            MlKitBarcodeDetector.create(context, lifecycleOwner, previewView)
+            MlKitBarcodeDetector.create(context, lifecycleOwner, previewView) { bindFailed = true }
         } else {
             null
         }
@@ -582,6 +623,12 @@ private fun LiveCameraPreview(
 
     if (pausedContent != null) {
         pausedContent()
+        return
+    }
+
+    if (bindFailed) {
+        ScannerMessageText(CameraBindFailedCopy, isError = true)
+        ScannerPhotoFallbackButton(photoActionLabel, onUsePhoto)
         return
     }
 
@@ -651,21 +698,27 @@ private fun PhotoPickContent(
     detector: BarcodeDetector?,
     onDecoded: (String) -> Unit,
     onErrorMessage: (String) -> Unit,
+    onStartDecode: () -> Unit,
 ) {
     val context = LocalContext.current
     val stillDetector = rememberStillDetector(detector)
     val scope = rememberCoroutineScope()
+    var decoding by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                when (val outcome = decodePhoto(uri, context.contentResolver, stillDetector)) {
-                    is PhotoDecodeOutcome.Decoded -> onDecoded(outcome.text)
-                    PhotoDecodeOutcome.NoBarcode ->
-                        onErrorMessage(ScannerCopy.photoNoBarcode)
-                    is PhotoDecodeOutcome.Rejected ->
-                        onErrorMessage(outcome.message)
+                onStartDecode()
+                decoding = true
+                try {
+                    when (val outcome = decodePhoto(uri, context.contentResolver, stillDetector)) {
+                        is PhotoDecodeOutcome.Decoded -> onDecoded(outcome.text)
+                        PhotoDecodeOutcome.NoBarcode -> onErrorMessage(ScannerCopy.photoNoBarcode)
+                        is PhotoDecodeOutcome.Rejected -> onErrorMessage(outcome.message)
+                    }
+                } finally {
+                    decoding = false
                 }
             }
         }
@@ -678,18 +731,24 @@ private fun PhotoPickContent(
         )
         ShoppiOutlinedButton(
             text = "Choose a photo",
+            enabled = !decoding,
             onClick = {
-                picker.launch(
-                    PickVisualMediaRequest(
-                        ActivityResultContracts.PickVisualMedia.ImageOnly,
-                    ),
-                )
+                try {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                } catch (_: ActivityNotFoundException) {
+                    onErrorMessage("No photo picker is available on this device.")
+                } catch (_: SecurityException) {
+                    onErrorMessage("Could not open the photo picker.")
+                }
             },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("scannerPhotoPick"),
             leadingIcon = ShoppiIcons.PhotoLibrary,
         )
+        if (decoding) {
+            ShoppiLoadingState(message = "Reading photo…", modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 
@@ -700,6 +759,7 @@ private fun SerialPhotoManualContent(
     onManualTextChange: (String) -> Unit,
     onDecoded: (String) -> Unit,
     onErrorMessage: (String) -> Unit,
+    onStartDecode: () -> Unit,
     onManualAdd: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium)) {
@@ -713,6 +773,7 @@ private fun SerialPhotoManualContent(
             detector = detector,
             onDecoded = onDecoded,
             onErrorMessage = onErrorMessage,
+            onStartDecode = onStartDecode,
         )
         ShoppiTextField(
             value = manualText,
@@ -755,10 +816,10 @@ private fun ScannerConfirmCard(
             )
             Text(
                 text = detectedValue,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = FontFamily.Monospace,
-                ),
-                modifier = Modifier.testTag("scannerDetectedValue"),
+                style = ShoppiMonoTextStyle,
+                modifier = Modifier
+                    .testTag("scannerDetectedValue")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
             ShoppiButton(
                 text = "Use as serial",
@@ -815,9 +876,7 @@ private fun ScannerCapturedChips(
                 ) {
                     Text(
                         text = serial,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
+                        style = ShoppiMonoTextStyle,
                         modifier = Modifier
                             .weight(1f)
                             .padding(start = ShoppiSpacing.medium),

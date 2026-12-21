@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -23,15 +24,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,21 +46,29 @@ import com.shoppi.data.clock.Clock
 import com.shoppi.data.notification.NotificationRepository
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
+import com.shoppi.designsystem.components.shoppiListImePadding
 import com.shoppi.designsystem.components.ShoppiErrorState
 import com.shoppi.designsystem.components.ShoppiIconButton
 import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiTabRow
 import com.shoppi.designsystem.components.ShoppiTextButton
+import com.shoppi.designsystem.components.shoppiHeading
+import com.shoppi.designsystem.components.shoppiMinTouchTarget
 import com.shoppi.designsystem.theme.ShoppiLayout
-import com.shoppi.designsystem.theme.ShoppiSecondary
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.model.dashboard.Notification
 import com.shoppi.model.dashboard.NotificationReferenceType
 import com.shoppi.model.dashboard.NotificationType
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 // DS medium breakpoint (Dialogs.kt ShoppiAdaptiveSheet precedent).
 private val MediumBreakpoint = 600.dp
+
+// Relative-time buckets are minute-granular (formatRelativeTime), so a UI-local
+// minute tick keeps the visible times and row descriptions current.
+private const val RelativeTimeTickMillis = 60_000L
 
 /**
  * Notification center host (M18 spec 5.7): creates the
@@ -145,7 +157,8 @@ fun NotificationsHost(
  * mark-all (hidden at 0), the four filter tabs, rows with type icon /
  * title / 2-line message / relative time / unread dot / dismiss, and
  * the single "No notifications" empty state for every tab. Row tap
- * and dismiss leave through the callbacks.
+ * and dismiss leave through the callbacks. Relative times refresh on a
+ * UI-local minute tick; [nowMillis] remains the host/VM data source.
  */
 @Composable
 fun NotificationsScreen(
@@ -159,6 +172,18 @@ fun NotificationsScreen(
     nowMillis: Long,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
+    // UI state only: the VM clock is untouched. The effect is scoped to this
+    // composition and cancels itself on dispose (or when the host's nowMillis
+    // changes), and there is no animation to honour reduced-motion here.
+    var tickNowMillis by remember { mutableLongStateOf(nowMillis) }
+    LaunchedEffect(nowMillis) {
+        tickNowMillis = nowMillis
+        while (isActive) {
+            delay(RelativeTimeTickMillis)
+            tickNowMillis += RelativeTimeTickMillis
+        }
+    }
     Column(modifier = modifier.testTag("notifications-screen")) {
         Row(
             modifier = Modifier
@@ -166,7 +191,7 @@ fun NotificationsScreen(
                 .padding(horizontal = ShoppiSpacing.large, vertical = ShoppiSpacing.small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = "Notifications", style = MaterialTheme.typography.titleMedium)
+            Text(text = "Notifications", style = MaterialTheme.typography.titleMedium, modifier = Modifier.shoppiHeading())
             if (state.unreadCount > 0) {
                 Spacer(modifier = Modifier.width(ShoppiSpacing.small))
                 ShoppiBadge(
@@ -204,6 +229,7 @@ fun NotificationsScreen(
                 modifier = Modifier.fillMaxSize().testTag("notifications-loading"),
             )
         } else if (state.loadError) {
+            // The shared error state owns the only live region for this failure.
             ShoppiErrorState(
                 title = "Failed to load notifications",
                 message = "Your notifications could not be loaded. Please try again.",
@@ -233,11 +259,14 @@ fun NotificationsScreen(
                 )
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().shoppiListImePadding(),
+            ) {
                 items(state.notifications, key = { it.id }) { notification ->
                     NotificationRow(
                         notification = notification,
-                        nowMillis = nowMillis,
+                        nowMillis = tickNowMillis,
                         onClick = { onNotificationTap(notification) },
                         onDismiss = { onDismiss(notification.id) },
                     )
@@ -265,7 +294,7 @@ private fun NotificationRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val (icon, tint) = when (notification.type) {
-        NotificationType.LOW_STOCK -> ShoppiIcons.Inventory2 to ShoppiSecondary
+        NotificationType.LOW_STOCK -> ShoppiIcons.Inventory2 to scheme.secondary
         NotificationType.ZERO_STOCK -> ShoppiIcons.Error to scheme.error
         NotificationType.PO_REMINDER -> ShoppiIcons.Assignment to scheme.primary
         NotificationType.PO_OVERDUE -> ShoppiIcons.Assignment to scheme.error
@@ -281,9 +310,13 @@ private fun NotificationRow(
             .fillMaxWidth()
             .background(container)
             .clickable(onClick = onClick)
-            .padding(horizontal = ShoppiSpacing.large, vertical = ShoppiSpacing.medium)
+            .shoppiMinTouchTarget()
+            .padding(horizontal = ShoppiSpacing.large, vertical = ShoppiSpacing.small)
             .testTag("notification-row-" + notification.id)
-            .semantics { contentDescription = notification.title },
+            .semantics {
+                // Clickable already merges the title, message and time text.
+                stateDescription = if (notification.isRead) "Read" else "Unread"
+            },
         verticalAlignment = Alignment.Top,
     ) {
         Box(
@@ -331,7 +364,7 @@ private fun NotificationRow(
         }
         ShoppiIconButton(
             icon = ShoppiIcons.Close,
-            contentDescription = "Dismiss notification",
+            contentDescription = "Dismiss notification: ${notification.title}",
             onClick = onDismiss,
             modifier = Modifier.testTag("notification-dismiss-" + notification.id),
         )

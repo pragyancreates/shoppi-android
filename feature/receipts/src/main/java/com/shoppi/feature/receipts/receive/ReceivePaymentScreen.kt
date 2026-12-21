@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import com.shoppi.designsystem.components.ShoppiDatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,8 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.shoppi.data.party.CustomerDebtSummary
 import com.shoppi.designsystem.components.ShoppiButton
+import com.shoppi.designsystem.components.shoppiListImePadding
+import com.shoppi.designsystem.components.shoppiHeading
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiDropdownField
 import com.shoppi.designsystem.components.ShoppiListItem
@@ -34,6 +39,7 @@ import com.shoppi.designsystem.components.ShoppiSearchField
 import com.shoppi.designsystem.components.ShoppiSectionHeader
 import com.shoppi.designsystem.components.ShoppiTextButton
 import com.shoppi.designsystem.components.ShoppiTextField
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.model.Money
 import com.shoppi.model.receipt.DebtKind
@@ -43,6 +49,13 @@ import java.time.LocalDate
 internal val RECEIVE_PAYMENT_MODES: List<String> = listOf("Cash", "UPI", "Bank Transfer")
 
 private const val MS_PER_DAY = 86_400_000L
+private val PaymentContentMaxWidth = 560.dp
+
+private fun Modifier.paymentContentWidth(): Modifier = this
+    .fillMaxWidth()
+    .wrapContentWidth(Alignment.CenterHorizontally)
+    .widthIn(max = PaymentContentMaxWidth)
+    .fillMaxWidth()
 
 /**
  * Receive-payment form screen (M13 spec section 7; web
@@ -84,12 +97,15 @@ fun ReceivePaymentScreen(
     Column(
         verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
         modifier = modifier
+            .paymentContentWidth()
+            .shoppiListImePadding()
             .verticalScroll(rememberScrollState())
             .padding(ShoppiSpacing.large),
     ) {
         Text(
             text = "Receive payment",
             style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.shoppiHeading(),
         )
 
         // ---- Customer ----
@@ -199,7 +215,9 @@ fun ReceivePaymentScreen(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.testTag("receiveErrorText"),
+                modifier = Modifier
+                    .shoppiPoliteLiveRegion()
+                    .testTag("receiveErrorText"),
             )
         }
 
@@ -266,7 +284,7 @@ fun ReceivePaymentScreen(
         val datePickerState = rememberDatePickerState(
             initialSelectedDateMillis = isoToUtcMillis(state.dateIso),
         )
-        DatePickerDialog(
+        ShoppiDatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
@@ -356,6 +374,7 @@ private fun SavedReceiptPanel(
     Column(
         verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
         modifier = modifier
+            .paymentContentWidth()
             .verticalScroll(rememberScrollState())
             .padding(ShoppiSpacing.large)
             .testTag("savedReceiptPanel"),
@@ -363,6 +382,7 @@ private fun SavedReceiptPanel(
         Text(
             text = "Receipt saved",
             style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.shoppiHeading(),
         )
         ShoppiCard(modifier = Modifier.fillMaxWidth()) {
             Column(

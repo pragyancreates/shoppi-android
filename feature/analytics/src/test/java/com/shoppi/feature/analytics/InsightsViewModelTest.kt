@@ -158,6 +158,7 @@ class InsightsViewModelTest {
             repository = repo,
             dismissedStore = store,
             clock = FakeClock(NOW),
+            computationDispatcher = dispatcher,
         )
         vm.updateCompany(COMPANY, actorUserId)
         vm.updateRole(Role.ADMIN)
@@ -214,27 +215,34 @@ class InsightsViewModelTest {
     @Test fun urgencyBucketsPinBoundaries() {
         val vm = newViewModel()
         vm.setUrgencyFilter(UrgencyFilter.CRITICAL)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.analyses.map { it.itemId })
             .containsExactly("item-e", "item-b").inOrder()
         vm.setUrgencyFilter(UrgencyFilter.MODERATE)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.analyses.map { it.itemId })
             .containsExactly("item-a", "item-g").inOrder()
         vm.setUrgencyFilter(UrgencyFilter.LOW)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.analyses.map { it.itemId })
             .containsExactly("item-c", "item-d").inOrder()
         vm.setUrgencyFilter(UrgencyFilter.ALL)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.analyses).hasSize(6)
     }
 
     @Test fun confidenceFilterPins() {
         val vm = newViewModel()
         vm.setConfidenceFilter(ConfidenceFilter.HIGH)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.analyses.map { it.itemId })
             .containsExactly("item-a", "item-d").inOrder()
         vm.setConfidenceFilter(ConfidenceFilter.MEDIUM)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.analyses.map { it.itemId })
             .containsExactly("item-b").inOrder()
         vm.setConfidenceFilter(ConfidenceFilter.LOW)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.analyses.map { it.itemId })
             .containsExactly("item-e", "item-g", "item-c").inOrder()
     }
@@ -242,11 +250,13 @@ class InsightsViewModelTest {
     @Test fun deltaSortDescendingPins() {
         val vm = newViewModel()
         vm.setSortBy(InsightsSort.DELTA)
+        dispatcher.scheduler.advanceUntilIdle()
         // |suggested-current|: a 44440, g 24446, d 5000, b 4446, c 446, e 0.
         assertThat(vm.uiState.value.analyses.map { it.itemId }).containsExactly(
             "item-a", "item-g", "item-d", "item-b", "item-c", "item-e",
         ).inOrder()
         vm.setSortBy(InsightsSort.STOCKOUT)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.analyses.map { it.itemId }).containsExactly(
             "item-e", "item-b", "item-a", "item-g", "item-c", "item-d",
         ).inOrder()
@@ -256,6 +266,7 @@ class InsightsViewModelTest {
         val vm = newViewModel()
         vm.setUrgencyFilter(UrgencyFilter.CRITICAL)
         vm.setConfidenceFilter(ConfidenceFilter.HIGH)
+        dispatcher.scheduler.advanceUntilIdle()
         val state = vm.uiState.value
         assertThat(state.analyses).isEmpty()
         assertThat(state.forecastSummary?.atRiskCount).isEqualTo(5)
@@ -269,6 +280,7 @@ class InsightsViewModelTest {
         assertThat(state.demandSeries?.avgDailyMilli).isEqualTo(1_000.0)
 
         vm.selectForecastItem("item-c")
+        dispatcher.scheduler.advanceUntilIdle()
         state = vm.uiState.value
         assertThat(state.selectedForecastItemId).isEqualTo("item-c")
         assertThat(state.demandSeries?.stockoutDay).isEqualTo(15)
@@ -277,16 +289,20 @@ class InsightsViewModelTest {
     @Test fun anomalySeverityAndTypeFiltersPin() {
         val vm = newViewModel()
         vm.setAnomalySeverityFilter(AnomalySeverityFilter.CRITICAL)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.anomalies.map { it.type })
             .containsExactly(AnomalyType.QUANTITY_SPIKE)
         vm.setAnomalySeverityFilter(AnomalySeverityFilter.WARNING)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.anomalies.map { it.type })
             .containsExactly(AnomalyType.FREQUENT_ADJUSTMENTS)
         vm.setAnomalySeverityFilter(AnomalySeverityFilter.ALL)
         vm.setAnomalyTypeFilter(AnomalyTypeFilter.FREQUENT_ADJUSTMENTS)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.anomalies.map { it.itemId })
             .containsExactly("item-d")
         vm.setAnomalyTypeFilter(AnomalyTypeFilter.ALL)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.anomalies).hasSize(2)
         assertThat(vm.uiState.value.anomalies.first().severity)
             .isEqualTo(AnomalySeverity.CRITICAL)
@@ -311,6 +327,7 @@ class InsightsViewModelTest {
         assertThat(state.forecastSummary?.atRiskCount).isEqualTo(5)
 
         vm.setShowDismissed(true)
+        dispatcher.scheduler.advanceUntilIdle()
         state = vm.uiState.value
         assertThat(state.analyses.map { it.itemId }).contains("item-b")
         assertThat(state.anomalies.map { it.itemId }).contains("item-d")

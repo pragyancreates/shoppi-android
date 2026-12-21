@@ -11,7 +11,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -19,6 +18,7 @@ import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiTextButton
 import com.shoppi.designsystem.components.ShoppiTextField
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import com.shoppi.feature.settings.ReorderField
 import com.shoppi.feature.settings.SettingsEvent
 import com.shoppi.feature.settings.SettingsSaveState
@@ -48,7 +48,6 @@ fun ReorderDefaultsSection(
                 Text(
                     text = "Reorder Defaults",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
@@ -120,7 +119,9 @@ fun ReorderDefaultsSection(
                     text = saveError.message,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("reorderSaveError"),
+                    modifier = Modifier
+                        .shoppiPoliteLiveRegion()
+                        .testTag("reorderSaveError"),
                 )
             }
 

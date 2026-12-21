@@ -28,12 +28,17 @@ import com.shoppi.model.analytics.reorderDismissKey
 import com.shoppi.model.auth.Permission
 import com.shoppi.model.auth.Role
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 
 private const val DAY_MS = 86_400_000L
@@ -152,6 +157,7 @@ class InsightsViewModel(
     private val repository: AnalyticsRepository,
     private val dismissedStore: DismissedInsightsRepository,
     private val clock: Clock,
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(InsightsUiState())
@@ -161,6 +167,8 @@ class InsightsViewModel(
     private var suppliersJob: Job? = null
     private var movementsJob: Job? = null
     private var undoExpiryJob: Job? = null
+    private var recomputeJob: Job? = null
+    @Volatile private var recomputeRevision = 0L
 
     private var companyId: String? = null
     private var actorUserId: String? = null
@@ -239,9 +247,23 @@ class InsightsViewModel(
     /** Applies a late-arriving role (host null-role gate oscillation). */
     fun updateRole(role: Role) {
         actorRole = role
+        val canView = RolePermissions.allows(role, Permission.VIEW_ANALYTICS)
+        if (!canView) {
+            recomputeRevision++
+            recomputeJob?.cancel()
+        }
         _uiState.value = _uiState.value.copy(
-            canViewAnalytics = RolePermissions.allows(role, Permission.VIEW_ANALYTICS),
+            canViewAnalytics = canView,
+            analyses = if (canView) _uiState.value.analyses else emptyList(),
+            anomalies = if (canView) _uiState.value.anomalies else emptyList(),
+            allAnomalies = if (canView) _uiState.value.allAnomalies else emptyList(),
+            activeItems = if (canView) _uiState.value.activeItems else emptyList(),
+            itemsById = if (canView) _uiState.value.itemsById else emptyMap(),
+            forecastSummary = if (canView) _uiState.value.forecastSummary else null,
+            demandSeries = if (canView) _uiState.value.demandSeries else null,
+            selectedForecastItemId = if (canView) _uiState.value.selectedForecastItemId else null,
         )
+        if (canView) recompute()
     }
 
     fun setUrgencyFilter(filter: UrgencyFilter) {
@@ -690,25 +712,36 @@ class InsightsViewModel(
         abs((analysis.suggestedReorderPointMilli ?: analysis.currentReorderPointMilli) -
             analysis.currentReorderPointMilli)
 
-    /**
-     * Re-derives analyses, anomalies, forecast summary and the demand
-     * series from the cached sources and current filters/dismissals —
-     * synchronously, so no stale-filter state ever renders.
-     */
+    /** Snapshot inputs on Main, derive away from it, and publish only the latest revision. */
     private fun recompute() {
         val current = _uiState.value
+        if (!current.canViewAnalytics) return
+        val revision = ++recomputeRevision
+        recomputeJob?.cancel()
+        // Repository emissions are immutable snapshots. Capture their references to
+        // avoid duplicating the 50k-row movement history while analysis is pending.
+        val items = rawItems
+        val suppliers = rawSuppliers
+        val movements = rawMovements
+        val dismissedReorders = dismissedReorderKeys.toSet()
+        val dismissedAnomalies = dismissedAnomalyKeys.toSet()
+        val itemsReady = itemsLoaded
+        val suppliersReady = suppliersLoaded
+        val movementsReady = movementsLoaded
+        val itemsError = itemsFailed
+        val suppliersError = suppliersFailed
+        val movementsError = movementsFailed
         val now = clock.nowMillis()
-        val ready = itemsLoaded && suppliersLoaded && movementsLoaded
-
-        val activeItems = if (itemsLoaded) {
-            rawItems.filter { it.status == "active" }
-                .sortedBy { it.name.lowercase() }
-        } else {
-            emptyList()
-        }
-        val leadTimeBySupplierId = rawSuppliers.associate { it.partyId to it.leadTimeDays }
-        val allAnalyses = if (ready) {
-            analyzeAllItems(
+        _uiState.value = current.copy(isLoading = true)
+        recomputeJob = viewModelScope.launch(computationDispatcher) {
+            val computationContext = coroutineContext
+            val checkCancellation = { computationContext.ensureActive() }
+            val ready = itemsReady && suppliersReady && movementsReady
+            val activeItems = if (itemsReady) {
+                items.filter { it.status == "active" }.sortedBy { it.name.lowercase() }
+            } else emptyList()
+            val leadTimes = suppliers.associate { it.partyId to it.leadTimeDays }
+            val allAnalyses = if (ready) analyzeAllItems(
                 items = activeItems.map { item ->
                     ReorderItemInput(
                         id = item.id,
@@ -720,81 +753,72 @@ class InsightsViewModel(
                         supplierId = item.supplierId,
                     )
                 },
-                movements = rawMovements,
-                leadTimeBySupplierId = leadTimeBySupplierId,
+                movements = movements,
+                leadTimeBySupplierId = leadTimes,
                 nowMillis = now,
-            )
-        } else {
-            emptyList()
-        }
-
-        val confidenceLevel = current.confidenceFilter.level
-        var filteredAnalyses = allAnalyses
-            .filter { analysis ->
-                current.showDismissed || reorderDismissKey(analysis) !in dismissedReorderKeys
+                checkCancellation = checkCancellation,
+            ) else emptyList()
+            val confidenceLevel = current.confidenceFilter.level
+            var filteredAnalyses = allAnalyses
+                .filter { current.showDismissed || reorderDismissKey(it) !in dismissedReorders }
+                .filter { matchesUrgency(it, current.urgencyFilter) }
+                .filter { confidenceLevel == null || it.confidence == confidenceLevel }
+            if (current.sortBy == InsightsSort.DELTA) {
+                filteredAnalyses = filteredAnalyses.sortedByDescending { deltaMilli(it) }
             }
-            .filter { analysis -> matchesUrgency(analysis, current.urgencyFilter) }
-            .filter { analysis ->
-                confidenceLevel == null || analysis.confidence == confidenceLevel
-            }
-        if (current.sortBy == InsightsSort.DELTA) {
-            filteredAnalyses = filteredAnalyses.sortedByDescending { deltaMilli(it) }
-        }
-
-        val anomalyCutoff = now - ANOMALY_WINDOW_DAYS * DAY_MS
-        val allAnomalies = if (movementsLoaded) {
-            analyzeMovements(
-                movements = rawMovements.filter { it.createdAtMillis >= anomalyCutoff },
+            coroutineContext.ensureActive()
+            val anomalyCutoff = now - ANOMALY_WINDOW_DAYS * DAY_MS
+            val allAnomalies = if (movementsReady) analyzeMovements(
+                movements.filter { it.createdAtMillis >= anomalyCutoff },
                 nowMillis = now,
-            )
-        } else {
-            emptyList()
-        }
-        val filteredAnomalies = allAnomalies
-            .filter { alert ->
-                current.showDismissed || anomalyDismissKey(alert) !in dismissedAnomalyKeys
+                checkCancellation = checkCancellation,
+            ) else emptyList()
+            val filteredAnomalies = allAnomalies
+                .filter { current.showDismissed || anomalyDismissKey(it) !in dismissedAnomalies }
+                .filter { alert ->
+                    when (current.anomalySeverityFilter) {
+                        AnomalySeverityFilter.ALL -> true
+                        AnomalySeverityFilter.CRITICAL ->
+                            alert.severity == AnomalySeverity.CRITICAL
+                        AnomalySeverityFilter.WARNING ->
+                            alert.severity == AnomalySeverity.WARNING
+                    }
+                }
+                .filter { alert ->
+                    val type = current.anomalyTypeFilter.type
+                    type == null || alert.type == type
+                }
+            val selectedItem = activeItems.firstOrNull { it.id == current.selectedForecastItemId }
+                ?: activeItems.firstOrNull()
+            val demand = if (movementsReady) {
+                selectedItem?.let { demandSeries(it, movements, now) }
+            } else {
+                null
             }
-            .filter { alert ->
-                when (current.anomalySeverityFilter) {
-                    AnomalySeverityFilter.ALL -> true
-                    AnomalySeverityFilter.CRITICAL ->
-                        alert.severity == AnomalySeverity.CRITICAL
-                    AnomalySeverityFilter.WARNING ->
-                        alert.severity == AnomalySeverity.WARNING
+            val result = current.copy(
+                isLoading = !ready,
+                hasError = itemsError || suppliersError || movementsError,
+                forecastSummary = if (ready) forecastSummary(allAnalyses) else null,
+                analyses = filteredAnalyses,
+                anomalies = filteredAnomalies,
+                allAnomalies = allAnomalies,
+                activeItems = activeItems,
+                itemsById = if (itemsReady) items.associateBy { it.id } else emptyMap(),
+                selectedForecastItemId = selectedItem?.id,
+                demandSeries = demand,
+                dismissedReorderKeys = dismissedReorders,
+                dismissedAnomalyKeys = dismissedAnomalies,
+                appliedReorderKeys = current.appliedReorderKeys.filter { key ->
+                    allAnalyses.any { reorderApplyKey(it) == key }
+                }.toSet(),
+            )
+            coroutineContext.ensureActive()
+            withContext(Dispatchers.Main.immediate) {
+                if (revision == recomputeRevision && _uiState.value.canViewAnalytics) {
+                    _uiState.value = result
                 }
             }
-            .filter { alert ->
-                val type = current.anomalyTypeFilter.type
-                type == null || alert.type == type
-            }
-
-        val selectedItem = activeItems.firstOrNull { it.id == current.selectedForecastItemId }
-            ?: activeItems.firstOrNull()
-        val demand = if (movementsLoaded) {
-            selectedItem?.let { demandSeries(it, rawMovements, now) }
-        } else {
-            null
         }
-
-        _uiState.value = current.copy(
-            isLoading = !ready,
-            hasError = itemsFailed || suppliersFailed || movementsFailed,
-            forecastSummary = if (ready) forecastSummary(allAnalyses) else null,
-            analyses = filteredAnalyses,
-            anomalies = filteredAnomalies,
-            allAnomalies = allAnomalies,
-            activeItems = activeItems,
-            itemsById = if (itemsLoaded) rawItems.associateBy { it.id } else emptyMap(),
-            selectedForecastItemId = selectedItem?.id,
-            demandSeries = demand,
-            dismissedReorderKeys = dismissedReorderKeys,
-            dismissedAnomalyKeys = dismissedAnomalyKeys,
-            // A changed suggestion (or a dismissed/filtered-out item) drops
-            // the stale applied key so no card stays dimmed after recompute.
-            appliedReorderKeys = current.appliedReorderKeys.filter { key ->
-                allAnalyses.any { reorderApplyKey(it) == key }
-            }.toSet(),
-        )
     }
 
     private companion object {

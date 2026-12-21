@@ -7,7 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -110,6 +111,7 @@ sealed interface ShoppiPaginationState {
  * message + Retry button on [ShoppiPaginationState.Error], and a quiet
  * end label at [ShoppiPaginationState.EndReached].
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ShoppiPaginationFooter(
     state: ShoppiPaginationState,
@@ -123,7 +125,7 @@ fun ShoppiPaginationFooter(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
             ) {
-                CircularProgressIndicator(
+                CircularWavyProgressIndicator(
                     modifier = Modifier
                         .size(ShoppiSpacing.extraLarge)
                         .semantics {

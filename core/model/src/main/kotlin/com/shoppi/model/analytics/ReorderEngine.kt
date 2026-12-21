@@ -116,7 +116,10 @@ fun calculateReorderPoint(
     nowMillis: Long,
 ): Long {
     val daily = dailyConsumptionBuckets(movements, nowMillis)
-    val avg = mean(daily)
+    return reorderPointForBuckets(daily, mean(daily), leadTimeDays)
+}
+
+private fun reorderPointForBuckets(daily: LongArray, avg: Double, leadTimeDays: Int): Long {
     val sd = populationStdDev(daily, avg)
     val safetyStock = 1.5 * sd * sqrt(maxOf(leadTimeDays, 1).toDouble())
     return ceil(avg * leadTimeDays + safetyStock).toLong()
@@ -154,11 +157,10 @@ private fun confidenceFor(
 
 private fun analyzeItem(
     item: ReorderItemInput,
-    movements: List<ReorderMovementInput>,
+    itemMovements: List<ReorderMovementInput>,
     leadTimeBySupplierId: Map<String, Int?>,
     nowMillis: Long,
 ): ReorderAnalysis {
-    val itemMovements = movements.filter { it.itemId == item.id }
     // Unknown lead time stays unknown: no default is fabricated, and the
     // lead-time-dependent suggestions below are null rather than guesses.
     val leadTimeDays = item.supplierId?.let { leadTimeBySupplierId[it] }
@@ -167,7 +169,7 @@ private fun analyzeItem(
     val avgDailyConsumption = mean(daily)
 
     val suggestedReorderPoint = leadTimeDays?.let {
-        calculateReorderPoint(itemMovements, it, nowMillis)
+        reorderPointForBuckets(daily, avgDailyConsumption, it)
     }
     val suggestedReorderQuantity = leadTimeDays?.let {
         calculateReorderQuantity(avgDailyConsumption, it)
@@ -203,8 +205,26 @@ fun analyzeAllItems(
     movements: List<ReorderMovementInput>,
     leadTimeBySupplierId: Map<String, Int?>,
     nowMillis: Long,
-): List<ReorderAnalysis> =
-    items
-        .filter { it.status == "active" }
-        .map { analyzeItem(it, movements, leadTimeBySupplierId, nowMillis) }
-        .sortedBy { it.daysUntilStockout ?: Int.MAX_VALUE }
+    checkCancellation: () -> Unit = {},
+): List<ReorderAnalysis> {
+    val activeItems = ArrayList<ReorderItemInput>()
+    val historyByItem = HashMap<String, MutableList<ReorderMovementInput>>()
+    items.forEach { item ->
+        checkCancellation()
+        if (item.status == "active") {
+            activeItems += item
+            historyByItem.getOrPut(item.id) { ArrayList() }
+        }
+    }
+    if (activeItems.isEmpty()) return emptyList()
+    movements.forEachIndexed { index, movement ->
+        if ((index and 1023) == 0) checkCancellation()
+        historyByItem[movement.itemId]?.add(movement)
+    }
+    val analyses = activeItems.map { item ->
+        checkCancellation()
+        analyzeItem(item, historyByItem.getValue(item.id), leadTimeBySupplierId, nowMillis)
+    }
+    checkCancellation()
+    return analyses.sortedBy { it.daysUntilStockout ?: Int.MAX_VALUE }
+}

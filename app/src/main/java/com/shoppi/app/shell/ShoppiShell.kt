@@ -1,10 +1,11 @@
 
 package com.shoppi.app.shell
 
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import android.os.Build
+import android.os.Trace
+import com.shoppi.app.BuildConfig
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Transition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,8 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -29,8 +28,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +49,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -75,13 +76,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
 import androidx.compose.runtime.LaunchedEffect
 import com.shoppi.data.user.RolePermissions
+import com.shoppi.designsystem.components.ShoppiDropdownMenu
+import com.shoppi.designsystem.components.ShoppiDropdownMenuItem
 import com.shoppi.designsystem.components.ShoppiIcons
+import com.shoppi.designsystem.components.shoppiScreenInsets
 import com.shoppi.designsystem.theme.ShoppiLayout
-import com.shoppi.designsystem.theme.ShoppiMotion
-import com.shoppi.designsystem.theme.ShoppiSidebar
-import com.shoppi.designsystem.theme.ShoppiSidebarAccent
-import com.shoppi.designsystem.theme.ShoppiSidebarForeground
-import com.shoppi.designsystem.theme.ShoppiSidebarPrimary
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.model.auth.Permission
 import com.shoppi.model.auth.Role
@@ -95,9 +94,12 @@ import com.shoppi.scanner.BarcodeDetector
 import com.shoppi.scanner.CameraAccessProvider
 import com.shoppi.scanner.SingleShotScannerSheet
 import kotlinx.coroutines.launch
+import com.shoppi.designsystem.theme.rememberShoppiNavTransitions
+import java.util.concurrent.atomic.AtomicInteger
 
 private val MediumBreakpoint = 600.dp
 private val ExpandedBreakpoint = 840.dp
+private val navigationTraceCookie = AtomicInteger()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -224,10 +226,23 @@ fun ShoppiShell(
     val scope = rememberCoroutineScope()
 
     fun navigateTo(destination: ShellDestination) {
-        navController.navigate(destination) {
-            launchSingleTop = true
-            restoreState = true
-            popUpTo(navController.graph.startDestinationId) { saveState = true }
+        if (BuildConfig.BUILD_TYPE == "benchmark") {
+            Trace.beginSection("Shoppi.navigateTo.dispatch")
+            try {
+                navController.navigate(destination) {
+                    launchSingleTop = true
+                    restoreState = true
+                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                }
+            } finally {
+                Trace.endSection()
+            }
+        } else {
+            navController.navigate(destination) {
+                launchSingleTop = true
+                restoreState = true
+                popUpTo(navController.graph.startDestinationId) { saveState = true }
+            }
         }
     }
 
@@ -537,7 +552,7 @@ fun ShoppiShell(
                     .width(ShoppiLayout.drawerWidth)
                     .fillMaxHeight()
                     .background(MaterialTheme.colorScheme.surface)
-                    .windowInsetsPadding(WindowInsets.statusBars),
+                    .shoppiScreenInsets(),
             ) {
                 Text(
                     text = "Shoppi",
@@ -562,7 +577,7 @@ fun ShoppiShell(
                 isMedium -> {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
+                        modifier = Modifier.shoppiScreenInsets(),
                     ) {
                         Column(
                             modifier = Modifier
@@ -586,13 +601,13 @@ fun ShoppiShell(
                         modifier = Modifier
                             .width(ShoppiLayout.sidebarWidth)
                             .fillMaxHeight()
-                            .background(ShoppiSidebar)
-                            .windowInsetsPadding(WindowInsets.systemBars),
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .shoppiScreenInsets(),
                     ) {
                         Text(
                             text = "Shoppi",
                             style = MaterialTheme.typography.titleLarge,
-                            color = ShoppiSidebarForeground,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(ShoppiSpacing.large),
                         )
                         GroupedDestinationList(
@@ -605,9 +620,9 @@ fun ShoppiShell(
                 }
                 else -> {
                     NavigationRail(
-                        containerColor = ShoppiSidebar,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.width(ShoppiLayout.collapsedRailWidth)
-                            .windowInsetsPadding(WindowInsets.statusBars),
+                            .shoppiScreenInsets(),
                     ) {
                         Column(
                             modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()),
@@ -621,16 +636,16 @@ fun ShoppiShell(
                                             iconFor(destination),
                                             contentDescription = destination.label,
                                             tint = if (currentDestination == destination) {
-                                                ShoppiSidebarPrimary
+                                                MaterialTheme.colorScheme.onSecondaryContainer
                                             } else {
-                                                ShoppiSidebarForeground
+                                                MaterialTheme.colorScheme.onSurfaceVariant
                                             },
                                         )
                                     },
                                     colors = NavigationRailItemDefaults.colors(
-                                        indicatorColor = ShoppiSidebarAccent,
-                                        selectedTextColor = ShoppiSidebarForeground,
-                                        unselectedTextColor = ShoppiSidebarForeground,
+                                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     ),
                                     label = { Text(destination.label) },
                                 )
@@ -891,11 +906,11 @@ private fun ShellTopBar(
                     IconButton(onClick = { overflowExpanded = true }) {
                         Icon(ShoppiIcons.MoreVert, contentDescription = "More actions")
                     }
-                    DropdownMenu(
+                    ShoppiDropdownMenu(
                         expanded = overflowExpanded,
                         onDismissRequest = { overflowExpanded = false },
                     ) {
-                        DropdownMenuItem(
+                        ShoppiDropdownMenuItem(
                             text = { Text("Scan barcode") },
                             leadingIcon = {
                                 Icon(ShoppiIcons.QrCodeScanner, contentDescription = null)
@@ -906,7 +921,7 @@ private fun ShellTopBar(
                             },
                         )
                         if (newItemVisible) {
-                            DropdownMenuItem(
+                            ShoppiDropdownMenuItem(
                                 text = { Text("New Item") },
                                 leadingIcon = {
                                     Icon(ShoppiIcons.Add, contentDescription = null)
@@ -935,8 +950,8 @@ private fun ShellTopBar(
                         }
                     }
                 }
-                DropdownMenu(expanded = profileExpanded, onDismissRequest = { profileExpanded = false }) {
-                    DropdownMenuItem(
+                ShoppiDropdownMenu(expanded = profileExpanded, onDismissRequest = { profileExpanded = false }) {
+                    ShoppiDropdownMenuItem(
                         text = {
                             Column {
                                 Text(displayName)
@@ -949,7 +964,7 @@ private fun ShellTopBar(
                     if (settingsVisible) {
                         // Web UserAccountMenu.tsx profile entry; the
                         // sidebar destination label stays "Settings".
-                        DropdownMenuItem(
+                        ShoppiDropdownMenuItem(
                             text = { Text("Company Settings") },
                             leadingIcon = { Icon(ShoppiIcons.Settings, contentDescription = null) },
                             onClick = {
@@ -958,7 +973,7 @@ private fun ShellTopBar(
                             },
                         )
                     }
-                    DropdownMenuItem(
+                    ShoppiDropdownMenuItem(
                         text = { Text("Lock now") },
                         leadingIcon = { Icon(ShoppiIcons.Lock, contentDescription = null) },
                         onClick = {
@@ -986,7 +1001,11 @@ private fun GroupedDestinationList(
             Text(
                 text = groupEntry.group.label,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (darkSidebar) ShoppiSidebarForeground else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (darkSidebar) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 modifier = Modifier.padding(horizontal = ShoppiSpacing.medium, vertical = ShoppiSpacing.small),
             )
             groupEntry.destinations.forEach { destination ->
@@ -997,12 +1016,12 @@ private fun GroupedDestinationList(
                         onClick = { onNavigate(destination) },
                         icon = { Icon(iconFor(destination), contentDescription = null) },
                         colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = ShoppiSidebarAccent,
-                            selectedTextColor = ShoppiSidebarForeground,
-                            selectedIconColor = ShoppiSidebarPrimary,
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             unselectedContainerColor = Color.Transparent,
-                            unselectedTextColor = ShoppiSidebarForeground,
-                            unselectedIconColor = ShoppiSidebarForeground,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
                         modifier = Modifier.padding(vertical = ShoppiSpacing.extraSmall),
                     )
@@ -1020,6 +1039,59 @@ private fun GroupedDestinationList(
             }
         }
     }
+}
+
+@Composable
+private fun NavigationTransitionTrace(
+    entry: NavBackStackEntry,
+    transition: Transition<EnterExitState>,
+    label: String,
+) {
+    LaunchedEffect(entry, transition) {
+        var cookie: Int? = null
+        try {
+            snapshotFlow {
+                Triple(transition.currentState, transition.targetState, transition.isRunning)
+            }.collect { (current, target, running) ->
+                if (cookie == null && current != EnterExitState.Visible &&
+                    target == EnterExitState.Visible
+                ) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val nextCookie = navigationTraceCookie.incrementAndGet()
+                        cookie = nextCookie
+                        Trace.beginAsyncSection(label, nextCookie)
+                    } else {
+                        navigationTraceMarker("$label.attempt")
+                        cookie = 0
+                    }
+                }
+                val settledVisible = current == EnterExitState.Visible &&
+                    target == EnterExitState.Visible && !running
+                val cancelled = cookie != null && target != EnterExitState.Visible
+                if (cookie != null && (settledVisible || cancelled)) {
+                    val outcomeLabel = if (settledVisible) "$label.settled" else "$label.interrupted"
+                    navigationTraceMarker(outcomeLabel)
+                    val activeCookie = cookie
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && activeCookie != null) {
+                        Trace.endAsyncSection(label, activeCookie)
+                    }
+                    cookie = null
+                }
+            }
+        } finally {
+            cookie?.let { activeCookie ->
+                navigationTraceMarker("$label.interrupted")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Trace.endAsyncSection(label, activeCookie)
+                }
+            }
+        }
+    }
+}
+
+private fun navigationTraceMarker(label: String) {
+    Trace.beginSection(label)
+    Trace.endSection()
 }
 
 @Composable
@@ -1080,38 +1152,19 @@ private fun ShellNavHost(
     modifier: Modifier = Modifier,
 ) {
     val roleLoaded = currentUserRole != null
+    val transitions = rememberShoppiNavTransitions<NavBackStackEntry>()
+    val enterTransition = transitions.enterTransition
+    val exitTransition = transitions.exitTransition
+    val popEnterTransition = transitions.popEnterTransition
+    val popExitTransition = transitions.popExitTransition
     NavHost(
         navController = navController,
         startDestination = ShellDestination.Dashboard,
         modifier = modifier,
-        enterTransition = {
-            fadeIn(animationSpec = tween(ShoppiMotion.mediumMillis, easing = ShoppiMotion.emphasizedEasing)) +
-                slideIntoContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Left,
-                    animationSpec = tween(ShoppiMotion.mediumMillis, easing = ShoppiMotion.emphasizedEasing),
-                )
-        },
-        exitTransition = {
-            fadeOut(animationSpec = tween(ShoppiMotion.mediumMillis, easing = ShoppiMotion.emphasizedEasing)) +
-                slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Left,
-                    animationSpec = tween(ShoppiMotion.mediumMillis, easing = ShoppiMotion.emphasizedEasing),
-                )
-        },
-        popEnterTransition = {
-            fadeIn(animationSpec = tween(ShoppiMotion.mediumMillis, easing = ShoppiMotion.emphasizedEasing)) +
-                slideIntoContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Right,
-                    animationSpec = tween(ShoppiMotion.mediumMillis, easing = ShoppiMotion.emphasizedEasing),
-                )
-        },
-        popExitTransition = {
-            fadeOut(animationSpec = tween(ShoppiMotion.mediumMillis, easing = ShoppiMotion.emphasizedEasing)) +
-                slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Right,
-                    animationSpec = tween(ShoppiMotion.mediumMillis, easing = ShoppiMotion.emphasizedEasing),
-                )
-        },
+        enterTransition = { enterTransition(this) },
+        exitTransition = { exitTransition(this) },
+        popEnterTransition = { popEnterTransition(this) },
+        popExitTransition = { popExitTransition(this) },
     ) {
         // Deep links are shoppi://<destination> (manifest scheme on
         // MainActivity). Permission-gated destinations render only
@@ -1120,7 +1173,10 @@ private fun ShellNavHost(
         // placeholder is never composed.
         composable<ShellDestination.Dashboard>(
             deepLinks = listOf(navDeepLink { uriPattern = "shoppi://dashboard" }),
-        ) {
+        ) { entry ->
+            if (BuildConfig.BUILD_TYPE == "benchmark") {
+                NavigationTransitionTrace(entry, transition, "Shoppi.navigation.dashboard")
+            }
             // Real dashboard when the host supplies it (MainActivity,
             // M18 Task 8); the placeholder remains the default for
             // previews/tests that render the shell alone. Dashboard
@@ -1156,7 +1212,10 @@ private fun ShellNavHost(
                 // pattern as the catalog/supplier links).
                 navDeepLink { uriPattern = "shoppi://invoices?invoice={invoiceId}" },
             ),
-        ) {
+        ) { entry ->
+            if (BuildConfig.BUILD_TYPE == "benchmark") {
+                NavigationTransitionTrace(entry, transition, "Shoppi.navigation.invoice")
+            }
             GatedDestination(
                 ShellDestination.CreateInvoice,
                 visibleDestinations,

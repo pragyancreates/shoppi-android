@@ -30,8 +30,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,6 +38,8 @@ import com.shoppi.data.dashboard.NeedsAttentionItem
 import com.shoppi.data.dashboard.PoPanelCounts
 import com.shoppi.data.dashboard.RecentMovement
 import com.shoppi.designsystem.components.ShoppiBadge
+import com.shoppi.designsystem.components.shoppiMinTouchTarget
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import com.shoppi.designsystem.components.ShoppiBadgeTone
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiCard
@@ -47,8 +47,8 @@ import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiSkeleton
 import com.shoppi.designsystem.components.ShoppiTextButton
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiSpacing
-import com.shoppi.designsystem.theme.ShoppiStockLow
 import com.shoppi.designsystem.theme.ShoppiStockLowTextColor
 import com.shoppi.feature.analytics.AnomalyAlertCard
 import com.shoppi.feature.analytics.ReorderSuggestionCard
@@ -91,7 +91,9 @@ internal fun DashboardGreetingHeader(greeting: String, modifier: Modifier = Modi
 internal fun DashboardErrorBanner(onRetry: () -> Unit, modifier: Modifier = Modifier) {
     ShoppiCard(modifier = modifier) {
         Column(
-            modifier = Modifier.padding(ShoppiSpacing.large),
+            modifier = Modifier
+                .padding(ShoppiSpacing.large)
+                .shoppiPoliteLiveRegion(),
             verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
         ) {
             Text(
@@ -165,7 +167,7 @@ internal fun DashboardMetricCards(
                                     modifier = Modifier.size(ShoppiSpacing.large),
                                     tint = when (def.tag) {
                                         "metric-in" -> MaterialTheme.colorScheme.primary
-                                        "metric-low" -> ShoppiStockLow
+                                        "metric-low" -> MaterialTheme.colorScheme.tertiary
                                         "metric-out" -> MaterialTheme.colorScheme.error
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     },
@@ -369,7 +371,11 @@ private fun NeedsStockGroup(
             imageVector = if (isOut) ShoppiIcons.Error else ShoppiIcons.Info,
             contentDescription = null,
             modifier = Modifier.size(ShoppiSpacing.large),
-            tint = if (isOut) MaterialTheme.colorScheme.error else ShoppiStockLow,
+            tint = if (isOut) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.tertiary
+            },
         )
         Spacer(modifier = Modifier.width(ShoppiSpacing.small))
         Text(
@@ -412,13 +418,20 @@ private fun NeedsAttentionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            modifier = Modifier.weight(1f).clickable { onItemTap(item.id) }.testTag("needs-row-" + item.id),
+            modifier = Modifier.weight(1f)
+                .clickable { onItemTap(item.id) }
+                .shoppiMinTouchTarget()
+                .testTag("needs-row-" + item.id),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier.size(ShoppiSpacing.small)
                     .background(
-                        color = if (isOut) MaterialTheme.colorScheme.error else ShoppiStockLow,
+                        color = if (isOut) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.tertiary
+                        },
                         shape = CircleShape,
                     ),
             )
@@ -432,7 +445,7 @@ private fun NeedsAttentionRow(
                 )
                 Text(
                     text = item.sku,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    style = ShoppiMonoTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -443,7 +456,7 @@ private fun NeedsAttentionRow(
                 Text(
                     text = formatQuantityMilli(item.stockMilli) + " left \u00b7 reorder at " +
                         formatQuantityMilli(item.reorderMilli),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelMedium,
                     color = ShoppiStockLowTextColor(),
                 )
             }
@@ -704,10 +717,7 @@ private fun ActivityRow(movement: RecentMovement, modifier: Modifier = Modifier)
         Spacer(modifier = Modifier.width(ShoppiSpacing.small))
         Text(
             text = qtyText,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = ShoppiMonoTextStyle,
             color = qtyColor,
         )
     }

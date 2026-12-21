@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -157,6 +160,31 @@ class NotificationsScreenTest {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test
+    fun loadFailureHasOnePoliteRegionAndAnIndependentRetryAction() {
+        var retries = 0
+        composeRule.setContent {
+            ShoppiTheme {
+                NotificationsScreen(
+                    state = NotificationsUiState(isLoading = false, loadError = true),
+                    onTabSelected = {},
+                    onMarkAllRead = {},
+                    onDismiss = {},
+                    onNotificationTap = {},
+                    onOpenPreferences = {},
+                    onRetry = { retries++ },
+                    nowMillis = NOW,
+                )
+            }
+        }
+        composeRule.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+            useUnmergedTree = true,
+        ).assertCountEquals(1)
+        composeRule.onNodeWithText("Retry").performClick()
+        composeRule.runOnIdle { assertEquals(1, retries) }
     }
 
     @Test

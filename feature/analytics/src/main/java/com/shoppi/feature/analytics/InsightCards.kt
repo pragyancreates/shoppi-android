@@ -1,7 +1,6 @@
 package com.shoppi.feature.analytics
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,13 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
+import com.shoppi.designsystem.components.ShoppiAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,7 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.unit.dp
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
@@ -33,6 +33,7 @@ import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiIconButton
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
+import com.shoppi.designsystem.components.ShoppiTextLink
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.model.analytics.AnomalyAlert
 import com.shoppi.model.analytics.AnomalySeverity
@@ -141,7 +142,6 @@ fun ReorderSuggestionCard(
                     Text(
                         text = analysis.itemName,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -273,7 +273,13 @@ fun ReorderSuggestionCard(
     }
 
     if (confirmOpen) {
-        AlertDialog(
+        val container = LocalPinnableContainer.current
+        DisposableEffect(container) {
+            // Keep the confirmation and its write alive if a lazy row leaves the viewport.
+            val handle = container?.pin()
+            onDispose { handle?.release() }
+        }
+        ShoppiAlertDialog(
             onDismissRequest = {
                 // Web dialog stays put while the write is in flight.
                 if (!applying) confirmOpen = false
@@ -309,8 +315,7 @@ fun ReorderSuggestionCard(
                                     (analysis.suggestedReorderPointMilli?.let {
                                         formatQuantityMilli(it)
                                     } ?: "—"),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium,
                             )
                         }
                         Row(
@@ -327,8 +332,7 @@ fun ReorderSuggestionCard(
                                     (analysis.suggestedReorderQuantityMilli?.let {
                                         formatQuantityMilli(it)
                                     } ?: "—"),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium,
                             )
                         }
                     }
@@ -365,7 +369,6 @@ fun ReorderSuggestionCard(
                     Text(text = "Cancel")
                 }
             },
-            shape = MaterialTheme.shapes.large,
         )
     }
 }
@@ -388,8 +391,7 @@ private fun InsightMetric(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall,
             color = valueColor,
         )
     }
@@ -462,7 +464,6 @@ fun AnomalyAlertCard(
                     Text(
                         text = alert.title,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     ShoppiBadge(
@@ -483,13 +484,7 @@ fun AnomalyAlertCard(
                             append('(').append(itemSku).append(')')
                         }
                     }
-                    Text(
-                        text = linkText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clickable { onItemTap() },
-                    )
+                    ShoppiTextLink(text = linkText, onClick = onItemTap)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

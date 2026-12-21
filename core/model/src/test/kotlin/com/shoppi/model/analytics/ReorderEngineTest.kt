@@ -72,6 +72,29 @@ class ReorderEngineTest {
     ): ReorderAnalysis =
         analyzeAllItems(listOf(item), movements, leadBySupplier, nowMillis).single()
 
+    @Test fun readsSharedHistoryOnceAndPreservesOrderedResults() {
+        val items = listOf(item("b"), item("a"), item("missing"), item("inactive", status = "inactive"))
+        val movements = shipped("a", 2_000, 0..89) + shipped("b", 2_000, 0..89) +
+            shipped("inactive", 10_000, 0..89)
+        var reads = 0
+        val countedHistory = object : AbstractList<ReorderMovementInput>() {
+            override val size: Int get() = movements.size
+            override fun get(index: Int): ReorderMovementInput {
+                reads++
+                return movements[index]
+            }
+        }
+
+        val results = analyzeAllItems(items, countedHistory, mapOf("s1" to 7), nowMillis)
+
+        assertThat(reads).isEqualTo(movements.size)
+        assertThat(results).containsExactly(
+            analyzeSingle(items[0], movements.filter { it.itemId == "b" }),
+            analyzeSingle(items[1], movements.filter { it.itemId == "a" }),
+            analyzeSingle(items[2], emptyList()),
+        ).inOrder()
+    }
+
     // (a) 90 days x 2 units shipped, stock 20 units, lead 7:
     // mean 2_000, sd 0 -> point ceil(2_000*7)=14_000; qty ceil(2_000*37)=74_000;
     // daysUntil floor(20_000/2_000)=10; oldest 89d -> HIGH.

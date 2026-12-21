@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -17,26 +18,39 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.shoppi.designsystem.theme.GeistMono
+import com.shoppi.designsystem.theme.ShoppiChartColors
+import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.model.catalog.StockStatus
 
 /**
  * One donut slice; [percentText] is pre-formatted by the caller (web label).
  * [colorIndex] keys the hue by slice identity (web binds color by status
- * name), never by position in the filtered slice list.
+ * name), never by position in the filtered slice list. [outlier] is an
+ * explicit caller marker (e.g. NEGATIVE stock status); it is deliberately
+ * independent of [colorIndex], because other callers key hue by position and
+ * an index-3 slice is then an ordinary positive category.
  */
 data class DonutSlice(
     val label: String,
     val value: Double,
     val percentText: String,
     val colorIndex: Int,
+    val outlier: Boolean = false,
 )
+
+/**
+ * The only signals that may dash a donut arc and its legend marker: an
+ * explicit caller outlier flag or a genuinely negative value. A color index
+ * is never a signal — it is only a palette key.
+ */
+internal fun isDonutOutlier(slice: DonutSlice): Boolean = slice.outlier || slice.value < 0
 
 /**
  * Stable donut color keys for stock-status slices (web STATUS_LABELS order:
@@ -56,12 +70,12 @@ private const val DonutGapDegrees = 2f
 
 /**
  * Canvas donut with center total and a text legend (M19 spec 5.8, Dv1).
- * Slice colors cycle a scheme-role palette whose first three entries
- * are the web stock-status hues (healthy green / low amber / out red
- * via primary / secondary / error roles). The container semantics
- * carry the caller-built [contentDescription] (web aria-label +
- * headline summary); [centerText] is formatted by the caller.
- * headline summary); [centerText] is formatted by the caller.
+ * Slice colors come from the DS green-only chart palette and stay keyed by
+ * status identity. Only slices explicitly flagged by the caller or carrying a
+ * negative value get a dashed arc, legend marker and text sign; a palette index is never
+ * an outlier signal. No amber/red hue is ever used. The container semantics carry the caller-built
+ * [contentDescription] (web aria-label + headline summary); [centerText] is
+ * formatted by the caller.
  */
 @Composable
 fun ShoppiDonutChart(
@@ -71,22 +85,11 @@ fun ShoppiDonutChart(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val palette = listOf(
-        scheme.primary,
-        scheme.secondary,
-        scheme.error,
-        scheme.tertiary,
-        scheme.onSurfaceVariant,
-        scheme.outline,
-    )
+    val palette = ShoppiChartColors()
     val trackColor = scheme.surfaceVariant
     val total = slices.sumOf { it.value }
 
-    Row(
-        modifier = modifier.semantics { this.contentDescription = contentDescription },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.large),
-    ) {
+    val plot: @Composable () -> Unit = {
         Box(modifier = Modifier.size(DonutSize), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.size(DonutSize)) {
                 val strokeWidth = DonutStroke.toPx()
@@ -108,6 +111,7 @@ fun ShoppiDonutChart(
                         val sweep = (360.0 * slice.value / total).toFloat()
                         val inset = if (sweep > DonutGapDegrees * 2f) DonutGapDegrees else 0f
                         if (sweep > 0f) {
+                            val isOutlier = isDonutOutlier(slice)
                             drawArc(
                                 color = palette[slice.colorIndex.mod(palette.size)],
                                 startAngle = startAngle + inset,
@@ -115,7 +119,16 @@ fun ShoppiDonutChart(
                                 useCenter = false,
                                 topLeft = arcTopLeft,
                                 size = arcSize,
-                                style = Stroke(width = strokeWidth),
+                                style = Stroke(
+                                    width = strokeWidth,
+                                    pathEffect = if (isOutlier) {
+                                        PathEffect.dashPathEffect(
+                                            floatArrayOf(6.dp.toPx(), 4.dp.toPx()),
+                                        )
+                                    } else {
+                                        null
+                                    },
+                                ),
                             )
                         }
                         startAngle += sweep
@@ -124,34 +137,71 @@ fun ShoppiDonutChart(
             }
             Text(
                 text = centerText,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontFamily = GeistMono,
-                    fontWeight = FontWeight.Bold,
-                ),
+                style = ShoppiMonoTextStyle,
                 color = scheme.onSurface,
             )
         }
+    }
+    val legend: @Composable (Modifier) -> Unit = { legendModifier ->
         Column(
             verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
-            modifier = Modifier.weight(1f),
+            modifier = legendModifier,
         ) {
             slices.forEach { slice ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(ShoppiSpacing.medium)
-                            .clip(CircleShape)
-                            .background(palette[slice.colorIndex.mod(palette.size)]),
-                    )
+                    if (isDonutOutlier(slice)) {
+                        Canvas(modifier = Modifier.size(ShoppiSpacing.medium)) {
+                            drawLine(
+                                color = scheme.onSurface,
+                                start = Offset(0f, center.y),
+                                end = Offset(size.width, center.y),
+                                strokeWidth = 4.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(
+                                    floatArrayOf(6.dp.toPx(), 4.dp.toPx()),
+                                ),
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(ShoppiSpacing.medium)
+                                .clip(CircleShape)
+                                .background(palette[slice.colorIndex.mod(palette.size)]),
+                        )
+                    }
                     Text(
-                        text = "${slice.label} ${slice.percentText}",
+                        text = if (isDonutOutlier(slice)) {
+                            "− ${slice.label} ${slice.percentText}"
+                        } else {
+                            "${slice.label} ${slice.percentText}"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurface,
                     )
                 }
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.semantics { this.contentDescription = contentDescription }) {
+        if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.5f) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
+            ) {
+                plot()
+                legend(Modifier.align(Alignment.Start))
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.large),
+            ) {
+                plot()
+                legend(Modifier.weight(1f))
             }
         }
     }

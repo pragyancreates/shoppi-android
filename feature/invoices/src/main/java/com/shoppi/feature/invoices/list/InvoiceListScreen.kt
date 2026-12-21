@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -29,6 +28,7 @@ import com.shoppi.data.invoice.PaymentStatus
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
 import com.shoppi.designsystem.components.ShoppiButton
+import com.shoppi.designsystem.components.shoppiListImePadding
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiChip
 import com.shoppi.designsystem.components.ShoppiEmptyState
@@ -296,7 +296,7 @@ private fun InvoiceListContent(
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().shoppiListImePadding(),
             ) {
                 items(
                     count = pagingItems.itemCount,
@@ -361,7 +361,6 @@ private fun InvoiceRow(
                 Text(
                     text = row.invoiceNo,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = row.buyerName,
@@ -377,7 +376,6 @@ private fun InvoiceRow(
                 Text(
                     text = Money(row.grandTotalPaise).formatInr(),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
                 if (row.balanceDuePaise > 0L) {
                     Text(

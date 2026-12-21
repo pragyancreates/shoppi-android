@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.SnackbarDuration
@@ -67,6 +66,7 @@ import com.shoppi.app.shell.LedgersOpenRequest
 import com.shoppi.app.shell.PurchaseOrdersOpenRequest
 import com.shoppi.app.shell.PurchaseOrderCreateRequest
 import com.shoppi.app.shell.ShoppiShell
+import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiSnackbar
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.designsystem.theme.ShoppiTheme
@@ -404,7 +404,7 @@ private fun ShoppiStart(
                     .background(MaterialTheme.colorScheme.background),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                ShoppiLoadingState(message = "Opening Shoppi")
             }
         }
 
@@ -809,7 +809,7 @@ private fun HomeShell(
                 .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading your store")
         }
     }
 }
@@ -1236,7 +1236,7 @@ internal fun CustomersHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading customers")
         }
     } else {
         Box(
@@ -1310,7 +1310,7 @@ internal fun SuppliersHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading suppliers")
         }
     } else {
         Box(
@@ -1398,7 +1398,7 @@ internal fun InvoicesHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading invoices")
         }
     } else {
         Box(
@@ -1472,7 +1472,7 @@ internal fun ReceiptsHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading receipts")
         }
     } else {
         Box(
@@ -1550,7 +1550,7 @@ internal fun LedgersHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading ledgers")
         }
     } else {
         Box(
@@ -1614,7 +1614,7 @@ internal fun DaybookHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading daybook")
         }
     } else {
         Box(
@@ -1691,7 +1691,7 @@ internal fun PurchaseOrdersHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading purchase orders")
         }
     } else {
         Box(
@@ -1795,7 +1795,7 @@ internal fun DashboardHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading dashboard")
         }
     } else {
         Box(
@@ -1859,7 +1859,7 @@ internal fun NotificationsHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading notifications")
         }
     } else {
         Box(
@@ -1927,7 +1927,7 @@ internal fun SearchHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading search")
         }
     } else {
         Box(
@@ -2023,7 +2023,7 @@ internal fun AnalyticsHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading analytics")
         }
     } else {
         Box(
@@ -2114,7 +2114,7 @@ internal fun InsightsHost(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading insights")
         }
     } else {
         Box(

@@ -125,6 +125,7 @@ class AnalyticsViewModelTest {
     ): AnalyticsViewModel = AnalyticsViewModel(
         repository = fake,
         clock = FakeClock(nowMillis),
+        computationDispatcher = StandardTestDispatcher(dispatcher.scheduler),
     )
 
     private fun readyItems(vm: AnalyticsViewModel): List<AnalyticsItemLite> =
@@ -276,6 +277,7 @@ class AnalyticsViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         vm.setCategoryFilter("cat-1")
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(readyItems(vm).map { it.id })
             .containsExactly("item-1", "item-2").inOrder()
         assertThat(vm.uiState.value.cards).isEqualTo(
@@ -285,6 +287,7 @@ class AnalyticsViewModelTest {
         )
 
         vm.setSupplierFilter("sup-1")
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(readyItems(vm).map { it.id }).containsExactly("item-1")
         assertThat(vm.uiState.value.cards).isEqualTo(
             AnalyticsSectionState.Ready(
@@ -293,6 +296,7 @@ class AnalyticsViewModelTest {
         )
 
         vm.setCategoryFilter(null)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(readyItems(vm).map { it.id })
             .containsExactly("item-1", "item-3").inOrder()
         assertThat(vm.uiState.value.cards).isEqualTo(
@@ -314,11 +318,13 @@ class AnalyticsViewModelTest {
             .containsExactly("m-now", "m-boundary", "m-null").inOrder()
 
         vm.setCategoryFilter("cat-1")
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(readyMovements(vm).map { it.id })
             .containsExactly("m-now", "m-boundary").inOrder()
 
         vm.setCategoryFilter(null)
         vm.setSupplierFilter("sup-1")
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(readyMovements(vm).map { it.id }).containsExactly("m-now")
     }
 
@@ -341,9 +347,25 @@ class AnalyticsViewModelTest {
         assertThat(vm.uiState.value.filters).isEqualTo(
             AnalyticsFilters(categoryId = null, supplierId = null, days = 90),
         )
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(readyMovements(vm).map { it.id }).containsExactly(
             "m-now", "m-boundary", "m-expired", "m-45d", "m-null",
         ).inOrder()
+    }
+
+    @Test fun rapidStockFiltersClearStaleResultsAndKeepTheLatestTab() {
+        val vm = newViewModel()
+        vm.updateCompany(COMPANY)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        vm.setCategoryFilter("cat-1")
+        assertThat(vm.uiState.value.items).isEqualTo(AnalyticsSectionState.Loading)
+        vm.setCategoryFilter("cat-2")
+        vm.selectTab(AnalyticsTab.SUPPLIERS)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(readyItems(vm).map { it.id }).containsExactly("item-3", "item-4").inOrder()
+        assertThat(vm.uiState.value.tab).isEqualTo(AnalyticsTab.SUPPLIERS)
     }
 
     @Test fun pendingItemsKeepCardsLoadingWhileOtherSectionsReady() {
@@ -413,6 +435,29 @@ class AnalyticsViewModelTest {
             .containsExactly("sup-1" to 1, "sup-2" to 1).inOrder()
         assertThat(readySupplierSpend(vm).map { it.supplierId })
             .containsExactly("sup-1", "sup-2").inOrder()
+    }
+
+    @Test fun companySwitchDropsPendingSupplierRefresh() {
+        val fake = FakeAnalyticsRepository()
+        fake.purchaseOrdersFactory = { fixturePurchaseOrders() }
+        val vm = newViewModel(fake)
+        vm.updateCompany(COMPANY)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(readySupplierMetrics(vm)).isNotEmpty()
+
+        val olderRefresh = CompletableDeferred<List<PurchaseOrder>>()
+        fake.purchaseOrdersFactory = { olderRefresh.await() }
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        fake.purchaseOrdersFactory = { emptyList() }
+        vm.updateCompany("other-company")
+        assertThat(vm.uiState.value.supplierMetrics).isEqualTo(AnalyticsSectionState.Loading)
+        olderRefresh.complete(fixturePurchaseOrders())
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(readySupplierMetrics(vm)).isEmpty()
+        assertThat(readySupplierSpend(vm)).isEmpty()
+        assertThat(readyCostTrend(vm)).isEmpty()
     }
 
     @Test fun categoriesErrorStaysIndependentOfCards() {
@@ -608,6 +653,7 @@ class AnalyticsViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         vm.setCategoryFilter("cat-1")
+        dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(readyByCategory(vm)).containsExactly(
             CategoryCount(categoryId = "cat-1", name = "Audio", count = 2),
@@ -682,9 +728,19 @@ class AnalyticsViewModelTest {
         ).inOrder()
     }
 
-    @Test fun supplierSectionsIgnoreFiltersAndDaysExceptCostByCategory() {
+    @Test fun stockFiltersDoNotReadPurchaseOrdersButStillUpdateCostByCategory() {
         val fake = FakeAnalyticsRepository()
-        fake.purchaseOrdersFactory = { fixturePurchaseOrders() }
+        val orders = fixturePurchaseOrders()
+        var orderReads = 0
+        fake.purchaseOrdersFactory = {
+            object : AbstractList<PurchaseOrder>() {
+                override val size: Int get() = orders.size
+                override fun get(index: Int): PurchaseOrder {
+                    orderReads++
+                    return orders[index]
+                }
+            }
+        }
         val vm = newViewModel(fake)
         vm.updateCompany(COMPANY)
         dispatcher.scheduler.advanceUntilIdle()
@@ -692,12 +748,15 @@ class AnalyticsViewModelTest {
         val metricsBefore = readySupplierMetrics(vm)
         val spendBefore = readySupplierSpend(vm)
         val trendBefore = readyCostTrend(vm)
+        assertThat(orderReads).isGreaterThan(0)
+        orderReads = 0
 
         vm.setCategoryFilter("cat-1")
         vm.setSupplierFilter("sup-2")
         vm.setDayRange(365)
         dispatcher.scheduler.advanceUntilIdle()
 
+        assertThat(orderReads).isEqualTo(0)
         assertThat(readySupplierMetrics(vm)).isEqualTo(metricsBefore)
         assertThat(readySupplierSpend(vm)).isEqualTo(spendBefore)
         assertThat(readyCostTrend(vm)).isEqualTo(trendBefore)
@@ -706,6 +765,11 @@ class AnalyticsViewModelTest {
         assertThat(readyCostByCategory(vm)).containsExactly(
             CategoryCost(categoryId = "cat-1", name = "Audio", valuePaise = 50_000),
         )
+
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(orderReads).isGreaterThan(0)
+        assertThat(readySupplierMetrics(vm)).isEqualTo(metricsBefore)
     }
 
     @Test fun exportEmptyStockTabYieldsErrorState() {

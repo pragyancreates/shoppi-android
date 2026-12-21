@@ -15,7 +15,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import com.shoppi.designsystem.components.ShoppiDatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,8 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +45,7 @@ import com.shoppi.data.purchase.PurchaseOrderStats
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
 import com.shoppi.designsystem.components.ShoppiButton
+import com.shoppi.designsystem.components.shoppiListImePadding
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiChip
 import com.shoppi.designsystem.components.ShoppiDropdownField
@@ -59,6 +58,7 @@ import com.shoppi.designsystem.components.ShoppiPaginationState
 import com.shoppi.designsystem.components.ShoppiIcons
 import com.shoppi.designsystem.components.ShoppiTextButton
 import com.shoppi.designsystem.theme.ShoppiSpacing
+import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.model.purchase.PurchaseOrderFilters
 import com.shoppi.model.purchase.PurchaseOrderStatus
 import com.shoppi.model.purchase.activePurchaseOrderFilterCount
@@ -367,7 +367,7 @@ fun PurchaseOrdersListScreen(
                 initialSelectedDateMillis =
                     filters.dateFromIso?.let { isoToUtcMillis(it) },
             )
-            DatePickerDialog(
+            ShoppiDatePickerDialog(
                 onDismissRequest = { showFromPicker = false },
                 confirmButton = {
                     TextButton(
@@ -406,7 +406,7 @@ fun PurchaseOrdersListScreen(
                 initialSelectedDateMillis =
                     filters.dateToIso?.let { isoToUtcMillis(it) },
             )
-            DatePickerDialog(
+            ShoppiDatePickerDialog(
                 onDismissRequest = { showToPicker = false },
                 confirmButton = {
                     TextButton(
@@ -523,18 +523,15 @@ private fun PurchaseOrdersStatPill(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.titleMedium.withShoppiMono(),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag(valueTag),
             )
             if (subTag != null) {
                 Text(
                     text = subValue ?: "\u2014",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -545,9 +542,8 @@ private fun PurchaseOrdersStatPill(
                 // (web POSummaryStats invisible `—` line).
                 Text(
                     text = "\u2014",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.withShoppiMono(),
                     color = Color.Transparent,
-                    fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -623,6 +619,7 @@ private fun PurchaseOrdersListContent(
                 verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
                 modifier = Modifier
                     .fillMaxSize()
+                    .shoppiListImePadding()
                     .testTag("purchaseOrdersList"),
             ) {
                 items(
@@ -695,9 +692,7 @@ private fun PurchaseOrderRow(
             ) {
                 Text(
                     text = item.poNumber,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.titleSmall.withShoppiMono(),
                 )
                 ShoppiBadge(
                     text = item.status.label,
@@ -714,9 +709,7 @@ private fun PurchaseOrderRow(
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = formatPurchaseOrderAmount(item.totalCostPaise),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.titleSmall.withShoppiMono(),
                     textAlign = TextAlign.End,
                 )
             }

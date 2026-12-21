@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.shoppi.data.catalog.ItemInput
 import com.shoppi.data.catalog.ItemResult
 import com.shoppi.database.entity.CategoryEntity
@@ -32,8 +32,11 @@ import com.shoppi.designsystem.components.ShoppiAdaptiveSheet
 import com.shoppi.designsystem.components.ShoppiButton
 import com.shoppi.designsystem.components.ShoppiDropdownField
 import com.shoppi.designsystem.components.ShoppiIcons
+import com.shoppi.designsystem.components.ShoppiLinearProgress
+import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiOutlinedButton
 import com.shoppi.designsystem.components.ShoppiTextButton
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.model.Money
 import com.shoppi.model.Quantity
@@ -42,8 +45,12 @@ import com.shoppi.model.party.resolveSupplierId
 import com.shoppi.model.catalog.CsvEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
@@ -101,6 +108,24 @@ val CATALOG_CSV_IMPORT_FIELDS: List<CsvImportFieldDef> = listOf(
 
 /** Web handleFile size gate: 5 * 1024 * 1024 bytes. */
 const val CATALOG_CSV_MAX_BYTES: Long = 5L * 1024 * 1024
+
+/** Returns null on overflow and consumes at most one byte past the limit. */
+internal suspend fun InputStream.readCatalogCsvBytes(limit: Int): ByteArray? {
+    val coroutine = kotlin.coroutines.coroutineContext
+    val buffer = ByteArray(8192)
+    val output = ByteArrayOutputStream()
+    while (output.size() < limit) {
+        coroutine.ensureActive()
+        val count = read(buffer, 0, minOf(buffer.size, limit - output.size()))
+        coroutine.ensureActive()
+        if (count < 0) return output.toByteArray()
+        output.write(buffer, 0, count)
+    }
+    coroutine.ensureActive()
+    val overflow = read() != -1
+    coroutine.ensureActive()
+    return if (overflow) null else output.toByteArray()
+}
 
 /** Web item-create default GST for the preset-less path (18%). */
 internal const val CATALOG_CSV_DEFAULT_GST_PERCENT = 18
@@ -361,11 +386,13 @@ fun buildCatalogImportInput(
  * "Row <n>: <name|sku|Row>: <message>" with n counting valid rows
  * only; category warnings (preview-only in web) are also recorded
  * as reasons so an Uncategorized landing is visible in the result.
+ * [onRowProcessed] reports completed attempts, successful or not, in order.
  */
 suspend fun executeCatalogCsvImport(
     validatedRows: List<ValidatedCsvRow>,
     categories: List<CategoryEntity>,
     suppliers: List<SupplierLookupEntry> = emptyList(),
+    onRowProcessed: (Int) -> Unit = {},
     createItem: suspend (ItemInput) -> ItemResult,
 ): CsvImportOutcome {
     val validRows = validatedRows.filter { it.errors.isEmpty() }
@@ -404,6 +431,7 @@ suspend fun executeCatalogCsvImport(
                 reasons += "Row ${index + 1}: $label: ${result.message}"
             }
         }
+        onRowProcessed(index + 1)
     }
     return CsvImportOutcome(created = created, failed = failed, reasons = reasons)
 }
@@ -480,7 +508,7 @@ fun CatalogCsvImportSheet(
     knownCategories: List<String>,
     suppliers: List<SupplierLookupEntry> = emptyList(),
     existingSkus: suspend () -> List<String>,
-    onImport: suspend (List<ValidatedCsvRow>) -> CsvImportOutcome,
+    onImport: suspend (List<ValidatedCsvRow>, (Int) -> Unit) -> CsvImportOutcome,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -488,58 +516,52 @@ fun CatalogCsvImportSheet(
     val scope = rememberCoroutineScope()
     val wizardState = remember { mutableStateOf(CatalogCsvWizardState()) }
     var wizard by wizardState
+    var processedRows by remember { mutableStateOf<Int?>(null) }
+    var importingRows by remember { mutableStateOf(0) }
+    var intakeJob by remember { mutableStateOf<Job?>(null) }
 
     val openDocument = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                var displayName: String? = null
-                var sizeBytes = -1L
-                try {
-                    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                            if (nameIndex >= 0) displayName = cursor.getString(nameIndex)
-                            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                            if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
-                                sizeBytes = cursor.getLong(sizeIndex)
-                            }
+            intakeJob?.cancel()
+            intakeJob = scope.launch {
+                val current = wizard
+                wizard = try {
+                    withContext(Dispatchers.IO) {
+                        val resolver = context.contentResolver
+                        val displayName = try {
+                            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                                ?.use { cursor ->
+                                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                    if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+                                }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            null // Provider metadata is optional.
+                        }
+                        val fileName = displayName.orEmpty()
+                        val gateError = csvImportFileError(displayName, 0)
+                        if (gateError != null) {
+                            return@withContext current.copy(fileName = fileName, fileError = gateError)
+                        }
+                        val stream = resolver.openInputStream(uri)
+                            ?: return@withContext current.copy(fileError = "Failed to read file.")
+                        val bytes = stream.use { it.readCatalogCsvBytes(CATALOG_CSV_MAX_BYTES.toInt()) }
+                            ?: return@withContext current.copy(
+                                fileName = fileName,
+                                fileError = "File exceeds 5 MB limit.",
+                            )
+                        withContext(Dispatchers.Default) {
+                            loadCatalogCsvText(current, fileName, bytes.toString(Charsets.UTF_8))
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    // Metadata is best-effort; the read below still gates.
+                    current.copy(fileError = "Failed to read file.")
                 }
-                val gateError = csvImportFileError(
-                    displayName,
-                    if (sizeBytes >= 0) sizeBytes else 0L,
-                )
-                if (gateError != null) {
-                    wizard = wizard.copy(fileName = displayName ?: "", fileError = gateError)
-                    return@launch
-                }
-                val bytes = try {
-                    withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    }
-                } catch (e: Exception) {
-                    null
-                }
-                if (bytes == null) {
-                    wizard = wizard.copy(fileError = "Failed to read file.")
-                    return@launch
-                }
-                // Unknown-size providers: enforce the same 5MB gate on bytes.
-                val byteGate = csvImportFileError(displayName, bytes.size.toLong())
-                if (byteGate != null) {
-                    wizard = wizard.copy(
-                        fileName = displayName ?: "",
-                        fileError = byteGate,
-                    )
-                    return@launch
-                }
-                val text = bytes.toString(Charsets.UTF_8)
-                wizard = loadCatalogCsvText(wizard, displayName ?: "", text)
             }
         }
     }
@@ -557,17 +579,18 @@ fun CatalogCsvImportSheet(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.testTag("csvImportTitle"),
             )
-            Text(
-                text = when (wizard.step) {
-                    CsvImportStep.SOURCE -> "Upload a CSV file to import."
-                    CsvImportStep.MAPPING -> "Map CSV columns to fields."
-                    CsvImportStep.PREVIEW -> "Review validation results before importing."
-                    CsvImportStep.RESULT ->
-                        if (wizard.importing) "Importing rows…" else "Import complete."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!wizard.importing) {
+                Text(
+                    text = when (wizard.step) {
+                        CsvImportStep.SOURCE -> "Upload a CSV file to import."
+                        CsvImportStep.MAPPING -> "Map CSV columns to fields."
+                        CsvImportStep.PREVIEW -> "Review validation results before importing."
+                        CsvImportStep.RESULT -> "Import complete."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             when (wizard.step) {
                 CsvImportStep.SOURCE -> {
@@ -591,7 +614,7 @@ fun CatalogCsvImportSheet(
                             text = error,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("csvFileError"),
+                            modifier = Modifier.testTag("csvFileError").shoppiPoliteLiveRegion(),
                         )
                     }
                 }
@@ -662,15 +685,17 @@ fun CatalogCsvImportSheet(
                             enabled = wizard.unmappedRequired.isEmpty(),
                             onClick = {
                                 scope.launch {
-                                    val mapped = mapCsvRows(
-                                        wizard.headers, wizard.rows, wizard.mapping,
-                                    )
-                                    val validated = validateCsvRows(
-                                        mappedRows = mapped,
-                                        existingSkus = existingSkus(),
-                                        knownCategories = knownCategories,
-                                        suppliers = suppliers,
-                                    )
+                                    val current = wizard
+                                    val skus = existingSkus()
+                                    val validated = withContext(Dispatchers.Default) {
+                                        validateCsvRows(
+                                            mappedRows = mapCsvRows(current.headers, current.rows, current.mapping),
+                                            existingSkus = skus,
+                                            knownCategories = knownCategories,
+                                            suppliers = suppliers,
+                                        )
+                                    }
+                                    if (wizard !== current) return@launch
                                     wizard = wizard.copy(
                                         validated = validated,
                                         step = CsvImportStep.PREVIEW,
@@ -689,8 +714,7 @@ fun CatalogCsvImportSheet(
                     ) {
                         Text(
                             text = "${wizard.validCount} valid",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.testTag("csvValidCount"),
                         )
                         if (wizard.errorCount > 0) {
@@ -792,13 +816,15 @@ fun CatalogCsvImportSheet(
                                 },
                                 onClick = {
                                     val rowsToImport = wizard.validRows
+                                    importingRows = rowsToImport.size
+                                    processedRows = null
                                     wizard = wizard.copy(
                                         step = CsvImportStep.RESULT,
                                         importing = true,
                                         outcome = null,
                                     )
                                     scope.launch {
-                                        val outcome = onImport(rowsToImport)
+                                        val outcome = onImport(rowsToImport) { processedRows = it }
                                         wizard = wizard.copy(importing = false, outcome = outcome)
                                     }
                                 },
@@ -810,16 +836,7 @@ fun CatalogCsvImportSheet(
 
                 CsvImportStep.RESULT -> {
                     if (wizard.importing) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
-                        ) {
-                            CircularProgressIndicator()
-                            Text(
-                                text = "Importing…",
-                                modifier = Modifier.testTag("csvImportingText"),
-                            )
-                        }
+                        CatalogCsvImportProgress(processedRows, importingRows)
                     } else {
                         val outcome = wizard.outcome
                         if (outcome != null) {
@@ -871,6 +888,24 @@ fun CatalogCsvImportSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun CatalogCsvImportProgress(processed: Int?, total: Int) {
+    val modifier = Modifier.fillMaxWidth().testTag("csvImportingText")
+    val label = "Importing rows…"
+    if (processed == null || total <= 0) {
+        ShoppiLoadingState(message = label, modifier = modifier)
+    } else {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small)) {
+            Text("$label $processed of $total processed", style = MaterialTheme.typography.bodyMedium)
+            ShoppiLinearProgress(
+                progress = { processed.toFloat() / total },
+                modifier = Modifier.fillMaxWidth().testTag("csvImportProgress")
+                    .semantics { contentDescription = "CSV rows processed" },
+            )
         }
     }
 }

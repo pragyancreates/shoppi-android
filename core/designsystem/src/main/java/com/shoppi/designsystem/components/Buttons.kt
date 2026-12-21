@@ -11,11 +11,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.shoppi.designsystem.theme.ShoppiPill
 import com.shoppi.designsystem.theme.ShoppiSpacing
 
-private val ShoppiMinTouchTarget = ShoppiSpacing.extraLarge * 2
+// 24dp * 2 = 48dp, the M3 minimum interactive target. Kept as a DS-owned
+// token so every button in the family shares one touch-target contract.
+val ShoppiMinTouchTarget = ShoppiSpacing.extraLarge * 2
 
+/**
+ * Filled button (expressive pill). State layers, elevation and colors stay
+ * on Material 3 defaults so light/dark schemes drive every visual.
+ */
 @Composable
 fun ShoppiButton(
     text: String,
@@ -23,12 +32,19 @@ fun ShoppiButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
 ) {
     Button(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minHeight = ShoppiMinTouchTarget),
         enabled = enabled,
-        shape = MaterialTheme.shapes.small,
+        shape = shape ?: ShoppiPill,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor ?: Color.Unspecified,
+            contentColor = contentColor ?: Color.Unspecified,
+        ),
     ) {
         if (leadingIcon != null) {
             Icon(imageVector = leadingIcon, contentDescription = null)
@@ -37,6 +53,7 @@ fun ShoppiButton(
     }
 }
 
+/** Outlined button (expressive pill, scheme-driven state layer/outline). */
 @Composable
 fun ShoppiOutlinedButton(
     text: String,
@@ -44,12 +61,13 @@ fun ShoppiOutlinedButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
+    shape: Shape? = null,
 ) {
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minHeight = ShoppiMinTouchTarget),
         enabled = enabled,
-        shape = MaterialTheme.shapes.small,
+        shape = shape ?: ShoppiPill,
     ) {
         if (leadingIcon != null) {
             Icon(imageVector = leadingIcon, contentDescription = null)
@@ -58,6 +76,7 @@ fun ShoppiOutlinedButton(
     }
 }
 
+/** Text button (expressive pill, scheme-driven state layer). */
 @Composable
 fun ShoppiTextButton(
     text: String,
@@ -69,13 +88,13 @@ fun ShoppiTextButton(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minHeight = ShoppiMinTouchTarget),
         enabled = enabled,
-        shape = MaterialTheme.shapes.small,
+        shape = ShoppiPill,
     ) {
         Text(text = text)
     }
 }
 
-/** Destructive action styled from the scheme's error-container roles. */
+/** Destructive action styled from the scheme's green-dark error roles. */
 @Composable
 fun ShoppiDestructiveButton(
     text: String,
@@ -88,7 +107,7 @@ fun ShoppiDestructiveButton(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minHeight = ShoppiMinTouchTarget),
         enabled = enabled,
-        shape = MaterialTheme.shapes.small,
+        shape = ShoppiPill,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -101,6 +120,7 @@ fun ShoppiDestructiveButton(
     }
 }
 
+/** Icon-only button; M3's interactive size already reserves 48dp. */
 @Composable
 fun ShoppiIconButton(
     icon: ImageVector,
@@ -111,7 +131,10 @@ fun ShoppiIconButton(
 ) {
     IconButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.defaultMinSize(
+            minWidth = ShoppiMinTouchTarget,
+            minHeight = ShoppiMinTouchTarget,
+        ),
         enabled = enabled,
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription)

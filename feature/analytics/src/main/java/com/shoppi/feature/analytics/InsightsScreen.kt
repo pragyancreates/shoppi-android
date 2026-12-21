@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,8 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -27,13 +32,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shoppi.designsystem.components.ShoppiBadge
 import com.shoppi.designsystem.components.ShoppiBadgeTone
@@ -116,122 +120,143 @@ fun InsightsScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val screenWidth = maxWidth
         val expanded = screenWidth >= ExpandedBreakpoint
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    horizontal = if (expanded) {
-                        ShoppiSpacing.screenHorizontalTablet
-                    } else {
-                        ShoppiSpacing.screenHorizontalPhone
-                    },
-                    vertical = ShoppiSpacing.large,
-                ),
-            verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.large),
+        val columns = when {
+            screenWidth >= ThreeColumnBreakpoint -> 3
+            screenWidth >= TwoColumnBreakpoint -> 2
+            else -> 1
+        }
+        // Keep the larger space between sections and the medium space between result rows.
+        val sectionInset = ShoppiSpacing.large - ShoppiSpacing.medium
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.fillMaxSize().testTag("insights-scroll"),
+            contentPadding = PaddingValues(
+                horizontal = if (expanded) {
+                    ShoppiSpacing.screenHorizontalTablet
+                } else {
+                    ShoppiSpacing.screenHorizontalPhone
+                },
+                vertical = ShoppiSpacing.large,
+            ),
+            verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
+            horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
-            ) {
-                Icon(
-                    imageVector = ShoppiIcons.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(ShoppiSpacing.extraLarge),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(text = "AI insights", style = MaterialTheme.typography.headlineSmall)
-                ShoppiBadge(text = "Beta", tone = ShoppiBadgeTone.Neutral)
+            fullWidthItem("title", 0.dp) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
+                ) {
+                    Icon(
+                        imageVector = ShoppiIcons.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(ShoppiSpacing.extraLarge),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(text = "AI insights", style = MaterialTheme.typography.headlineSmall)
+                    ShoppiBadge(text = "Beta", tone = ShoppiBadgeTone.Neutral)
+                }
             }
 
             if (!state.canViewAnalytics) {
-                ShoppiEmptyState(
-                    title = "Access denied",
-                    message = "You don't have permission to view this page.",
-                    icon = ShoppiIcons.Lock,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                if (state.hasError) {
-                    InsightsErrorBanner(
-                        onRetry = onRetry,
+                fullWidthItem("access-denied", sectionInset) {
+                    ShoppiEmptyState(
+                        title = "Access denied",
+                        message = "You don't have permission to view this page.",
+                        icon = ShoppiIcons.Lock,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-
-                InsightsForecastSummary(state = state, expanded = expanded)
-
-                InsightsReorderFilters(
-                    state = state,
-                    onUrgencySelected = onUrgencySelected,
-                    onConfidenceSelected = onConfidenceSelected,
-                    onSortSelected = onSortSelected,
-                    onShowDismissedChange = onShowDismissedChange,
-                )
-
-                InsightsDemandForecast(
-                    state = state,
-                    expanded = expanded,
-                    onForecastItemSelected = onForecastItemSelected,
-                )
-
-                val columns = when {
-                    screenWidth >= ThreeColumnBreakpoint -> 3
-                    screenWidth >= TwoColumnBreakpoint -> 2
-                    else -> 1
+            } else {
+                if (state.hasError) {
+                    fullWidthItem("error", sectionInset) {
+                        InsightsErrorBanner(onRetry = onRetry, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                fullWidthItem("forecast-summary", sectionInset) {
+                    InsightsForecastSummary(state = state, expanded = expanded)
+                }
+                fullWidthItem("reorder-filters", sectionInset) {
+                    InsightsReorderFilters(
+                        state = state,
+                        onUrgencySelected = onUrgencySelected,
+                        onConfidenceSelected = onConfidenceSelected,
+                        onSortSelected = onSortSelected,
+                        onShowDismissedChange = onShowDismissedChange,
+                    )
+                }
+                if (state.isLoading || state.activeItems.isNotEmpty()) {
+                    fullWidthItem("demand-forecast", sectionInset) {
+                        InsightsDemandForecast(
+                            state = state,
+                            expanded = expanded,
+                            onForecastItemSelected = onForecastItemSelected,
+                        )
+                    }
                 }
                 when {
                     state.isLoading -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium)) {
-                            repeat(2) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium)) {
-                                    repeat(columns) {
-                                        ShoppiSkeleton(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(170.dp),
-                                        )
-                                    }
-                                }
-                            }
+                        items(count = 2 * columns, key = { "reorder-loading-$it" }) { index ->
+                            ShoppiSkeleton(
+                                modifier = Modifier
+                                    .padding(top = if (index < columns) sectionInset else 0.dp)
+                                    .fillMaxWidth()
+                                    .height(170.dp),
+                            )
                         }
                     }
                     state.analyses.isEmpty() -> {
-                        InsightsEmptyBox(
-                            message = "No suggested orders match the current filters.",
-                        )
+                        fullWidthItem("reorder-empty", sectionInset) {
+                            InsightsEmptyBox(message = "No suggested orders match the current filters.")
+                        }
                     }
                     else -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium)) {
-                            state.analyses.chunked(columns).forEach { rowItems ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium)) {
-                                    rowItems.forEach { analysis ->
-                                        key(analysis.itemId) {
-                                            ReorderSuggestionCard(
-                                                analysis = analysis,
-                                                applied = reorderApplyKey(analysis) in state.appliedReorderKeys,
-                                                onApply = { onApply(analysis) },
-                                                onDismiss = { onDismissReorder(analysis) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                    }
-                                    repeat(columns - rowItems.size) {
-                                        Box(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
+                        itemsIndexed(
+                            items = state.analyses,
+                            key = { _, analysis -> "reorder-${analysis.itemId}" },
+                            contentType = { _, _ -> "reorder" },
+                        ) { index, analysis ->
+                            ReorderSuggestionCard(
+                                analysis = analysis,
+                                applied = reorderApplyKey(analysis) in state.appliedReorderKeys,
+                                onApply = { onApply(analysis) },
+                                onDismiss = { onDismissReorder(analysis) },
+                                modifier = Modifier.padding(top = if (index < columns) sectionInset else 0.dp),
+                            )
                         }
                     }
                 }
 
-                InsightsAnomalySection(
-                    state = state,
-                    onAnomalySeveritySelected = onAnomalySeveritySelected,
-                    onAnomalyTypeSelected = onAnomalyTypeSelected,
-                    onDismissAnomaly = onDismissAnomaly,
-                    onItemTap = onItemTap,
-                )
+                fullWidthItem("anomaly-controls", sectionInset) {
+                    InsightsAnomalyControls(state, onAnomalySeveritySelected, onAnomalyTypeSelected)
+                }
+                when {
+                    state.isLoading -> repeat(3) { index ->
+                        fullWidthItem("anomaly-loading-$index", 0.dp) {
+                            ShoppiSkeleton(modifier = Modifier.fillMaxWidth().height(110.dp))
+                        }
+                    }
+                    state.anomalies.isEmpty() -> {
+                        fullWidthItem("anomaly-empty", 0.dp) {
+                            InsightsEmptyBox(message = "No anomalies match the current filters.")
+                        }
+                    }
+                    else -> items(
+                        items = state.anomalies,
+                        key = { alert -> "anomaly-${alert.type.wire}-${alert.movementId}" },
+                        contentType = { "anomaly" },
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) { alert ->
+                        val item = state.itemsById[alert.itemId]
+                        AnomalyAlertCard(
+                            alert = alert,
+                            itemName = item?.name,
+                            itemSku = item?.sku,
+                            onDismiss = { onDismissAnomaly(alert) },
+                            onItemTap = { onItemTap(alert.itemId) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
         }
         SnackbarHost(
@@ -349,7 +374,6 @@ private fun InsightsForecastSummary(state: InsightsUiState, expanded: Boolean) {
                                 Text(
                                     text = cell.value,
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
                                     modifier = Modifier.testTag(cell.tag),
                                 )
                                 Text(
@@ -491,7 +515,6 @@ private fun InsightsDemandForecast(
                 Text(
                     text = "Demand Forecast",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 ShoppiDropdownField(
@@ -523,9 +546,11 @@ private fun InsightsDemandForecast(
                 // projected stockout the badge above already derives.
                 val stockoutSuffix = stockoutDay?.takeIf { it <= 90 }
                     ?.let { ", projected stockout in $it days" } ?: ""
+                val reorderPoint = selectedItem.reorderPointMilli / 1000f
+                val reorderPointLabel = "Reorder Point: ${formatQuantityMilli(selectedItem.reorderPointMilli)}"
                 val chartLabel = "Demand Forecast \u2014 ${selectedItem.name} \u2014 " +
                     "Avg consumption: ${formatAvgDailyOneDecimal(demand.avgDailyMilli)} units/day" +
-                    stockoutSuffix
+                    stockoutSuffix + ", $reorderPointLabel"
                 ShoppiLineChart(
                     series = listOf(
                         LineSeries(
@@ -548,23 +573,30 @@ private fun InsightsDemandForecast(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(if (expanded) 280.dp else 220.dp),
-                    referenceLineY = selectedItem.reorderPointMilli / 1000f,
-                    referenceLineLabel = "Reorder Point",
+                    referenceLineY = reorderPoint,
+                    referenceLineLabel = reorderPointLabel,
                 )
             }
         }
     }
 }
 
-/** Anomaly Detection section: header, summary line, filters, cards. */
+private fun LazyGridScope.fullWidthItem(
+    key: String,
+    topInset: Dp,
+    content: @Composable () -> Unit,
+) {
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) {
+        Box(Modifier.fillMaxWidth().padding(top = topInset)) { content() }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InsightsAnomalySection(
+private fun InsightsAnomalyControls(
     state: InsightsUiState,
     onAnomalySeveritySelected: (AnomalySeverityFilter) -> Unit,
     onAnomalyTypeSelected: (AnomalyTypeFilter) -> Unit,
-    onDismissAnomaly: (AnomalyAlert) -> Unit,
-    onItemTap: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.medium)) {
         Row(
@@ -580,7 +612,6 @@ private fun InsightsAnomalySection(
             Text(
                 text = "Anomaly Detection",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
             )
             ShoppiBadge(
                 text = state.allAnomalies.size.toString(),
@@ -638,36 +669,6 @@ private fun InsightsAnomalySection(
                     .width(FilterFieldWidth)
                     .testTag("insights-anomaly-filter-type"),
             )
-        }
-
-        when {
-            state.isLoading -> {
-                repeat(3) {
-                    ShoppiSkeleton(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(110.dp),
-                    )
-                }
-            }
-            state.anomalies.isEmpty() -> {
-                InsightsEmptyBox(message = "No anomalies match the current filters.")
-            }
-            else -> {
-                state.anomalies.forEach { alert ->
-                    val item = state.itemsById[alert.itemId]
-                    key(alert.type.wire + "-" + alert.movementId) {
-                        AnomalyAlertCard(
-                            alert = alert,
-                            itemName = item?.name,
-                            itemSku = item?.sku,
-                            onDismiss = { onDismissAnomaly(alert) },
-                            onItemTap = { onItemTap(alert.itemId) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
         }
     }
 }

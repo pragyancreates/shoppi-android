@@ -8,8 +8,11 @@ import com.shoppi.feature.catalog.catTv
 import com.shoppi.feature.catalog.testCategories
 import com.shoppi.feature.catalog.testItem
 import com.shoppi.model.party.SupplierLookupEntry
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.io.ByteArrayInputStream
 
 /**
  * Pure CSV import/export logic pins (web CSVImportSheet.tsx
@@ -21,6 +24,41 @@ import org.junit.Test
  * unmapped/blank Reorder Point -> settings default (null input).
  */
 class CatalogCsvImportTest {
+
+    @Test
+    fun streamAcceptsLimitAndStopsAfterOneOverflowByte() = runTest {
+        val limit = CATALOG_CSV_MAX_BYTES.toInt()
+        val payload = ByteArray(limit + 10)
+        for (size in (limit - 1)..limit) {
+            val input = ByteArrayInputStream(payload, 0, size)
+            assertThat(input.readCatalogCsvBytes(limit)?.size).isEqualTo(size)
+        }
+        val oversized = ByteArrayInputStream(payload)
+        assertThat(oversized.readCatalogCsvBytes(limit)).isNull()
+        assertThat(oversized.available()).isEqualTo(9)
+    }
+
+    @Test
+    fun cancelledStreamStopsAfterTheInFlightChunk() = runTest {
+        var reads = 0
+        var returned = false
+        val reader = launch {
+            val readerJob = coroutineContext.job
+            val input = object : ByteArrayInputStream(ByteArray(16_384)) {
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    reads++
+                    return super.read(buffer, offset, length).also { readerJob.cancel() }
+                }
+            }
+            input.use { it.readCatalogCsvBytes(16_384) }
+            returned = true
+        }
+        reader.join()
+
+        assertThat(reader.isCancelled).isTrue()
+        assertThat(reads).isEqualTo(1)
+        assertThat(returned).isFalse()
+    }
 
     @Test
     fun importFieldsMatchWebCatalogSetMinusDeviations() {
@@ -207,11 +245,18 @@ class CatalogCsvImportTest {
             ),
         )
 
-        val outcome = executeCatalogCsvImport(valid, testCategories, createItem = createItem)
+        val progress = mutableListOf<Pair<Int, Int>>()
+        val outcome = executeCatalogCsvImport(
+            valid,
+            testCategories,
+            onRowProcessed = { count -> progress += count to created.size },
+            createItem = createItem,
+        )
 
         assertThat(outcome.created).isEqualTo(2)
         assertThat(outcome.failed).isEqualTo(1)
         assertThat(created.map { it.sku }).containsExactly("K1", "U1", "BAD-1").inOrder()
+        assertThat(progress).containsExactly(1 to 1, 2 to 2, 3 to 3).inOrder()
         // Known category: CI exact-name live match.
         assertThat(created[0].categoryId).isEqualTo(catTv.id)
         // Unknown category: null -> repository falls back to Uncategorized.
@@ -281,14 +326,16 @@ class CatalogCsvImportTest {
             ),
         )
         var propagated = false
+        val progress = mutableListOf<Int>()
         try {
-            executeCatalogCsvImport(valid, testCategories) {
+            executeCatalogCsvImport(valid, testCategories, onRowProcessed = { progress += it }) {
                 throw kotlinx.coroutines.CancellationException("stop")
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             propagated = true
         }
         assertThat(propagated).isTrue()
+        assertThat(progress).isEmpty()
     }
 
     @Test

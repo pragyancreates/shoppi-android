@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -30,6 +30,7 @@ import com.shoppi.data.clock.WallClock
 import com.shoppi.data.party.PartyRepository
 import com.shoppi.data.purchase.PurchaseOrderRepository
 import com.shoppi.data.settings.CompanySettingsRepository
+import com.shoppi.designsystem.components.ShoppiLoadingState
 import com.shoppi.designsystem.components.ShoppiSnackbar
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.feature.purchaseorders.detail.PurchaseOrderDetailSheet
@@ -53,6 +54,7 @@ import com.shoppi.scanner.BarcodeDetector
 import com.shoppi.scanner.CameraAccessProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import com.shoppi.designsystem.theme.rememberShoppiNavTransitions
 
 private const val PURCHASE_ORDERS_LIST_ROUTE = "list"
 
@@ -242,7 +244,7 @@ fun PurchaseOrdersNavHost(
             modifier = modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            ShoppiLoadingState(message = "Loading purchase orders…")
         }
         return
     }
@@ -404,10 +406,15 @@ fun PurchaseOrdersNavHost(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
+        val transitions = rememberShoppiNavTransitions<NavBackStackEntry>()
         NavHost(
             navController = navController,
             startDestination = PURCHASE_ORDERS_LIST_ROUTE,
             modifier = Modifier.fillMaxSize(),
+            enterTransition = transitions.enterTransition,
+            exitTransition = transitions.exitTransition,
+            popEnterTransition = transitions.popEnterTransition,
+            popExitTransition = transitions.popExitTransition,
         ) {
             composable(PURCHASE_ORDERS_LIST_ROUTE) {
                 val uiState by listViewModel.uiState.collectAsStateWithLifecycle()

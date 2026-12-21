@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.shoppi.feature.invoices.document
 
 import android.content.ActivityNotFoundException
@@ -5,7 +7,10 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,11 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import com.shoppi.designsystem.components.shoppiPoliteLiveRegion
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shoppi.designsystem.components.ShoppiButton
+import com.shoppi.designsystem.components.ShoppiDocumentResetButton
+import com.shoppi.designsystem.components.rememberShoppiDocumentZoomState
 import com.shoppi.designsystem.components.ShoppiCard
 import com.shoppi.designsystem.components.ShoppiEmptyState
 import com.shoppi.designsystem.components.ShoppiErrorState
@@ -96,6 +104,9 @@ fun InvoiceDocumentScreen(
     var pendingSaveInvoiceNo by rememberSaveable { mutableStateOf<String?>(null) }
     val currentDocument by rememberUpdatedState(document)
     val currentPlan by rememberUpdatedState(plan)
+    // D10: host-owned so the reset button can live in fixed chrome outside
+    // the verticalScroll (visible on every page of a multi-page document).
+    val zoomState = rememberShoppiDocumentZoomState()
 
     val writeSavedPdf: suspend (InvoiceDocument, InvoiceLayoutPlan, Uri) -> Unit =
         { doc, pl, uri ->
@@ -266,8 +277,9 @@ fun InvoiceDocumentScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
+                verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = screenPadding),
@@ -281,9 +293,7 @@ fun InvoiceDocumentScreen(
                     },
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Print,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("documentPrintButton"),
+                    modifier = Modifier.testTag("documentPrintButton"),
                 )
                 ShoppiOutlinedButton(
                     text = "Share",
@@ -294,10 +304,7 @@ fun InvoiceDocumentScreen(
                     },
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Share,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = ShoppiSpacing.small)
-                        .testTag("documentShareButton"),
+                    modifier = Modifier.testTag("documentShareButton"),
                 )
                 ShoppiOutlinedButton(
                     text = "Save",
@@ -308,10 +315,7 @@ fun InvoiceDocumentScreen(
                     },
                     enabled = actionsEnabled,
                     leadingIcon = ShoppiIcons.Download,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = ShoppiSpacing.small)
-                        .testTag("documentSaveButton"),
+                    modifier = Modifier.testTag("documentSaveButton"),
                 )
             }
 
@@ -321,6 +325,7 @@ fun InvoiceDocumentScreen(
                         .fillMaxWidth()
                         .padding(horizontal = screenPadding)
                         .padding(top = ShoppiSpacing.medium)
+                        .shoppiPoliteLiveRegion()
                         .testTag("documentActionError"),
                 ) {
                     Text(
@@ -362,22 +367,32 @@ fun InvoiceDocumentScreen(
                     )
                 }
                 else -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(ShoppiSpacing.medium),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        ShoppiDocumentResetButton(
+                            zoomState = zoomState,
                             modifier = Modifier
-                                .widthIn(max = 720.dp)
-                                .fillMaxWidth(),
+                                .align(Alignment.End)
+                                .padding(horizontal = ShoppiSpacing.medium),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(ShoppiSpacing.medium),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            InvoiceDocumentSheet(
-                                document = document,
-                                plan = plan,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = 720.dp)
+                                    .fillMaxWidth(),
+                            ) {
+                                InvoiceDocumentSheet(
+                                    document = document,
+                                    plan = plan,
+                                    zoomState = zoomState,
+                                    showResetChrome = false,
+                                )
+                            }
                         }
                     }
                 }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +28,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.shoppi.designsystem.components.ShoppiDocumentPreview
+import com.shoppi.designsystem.components.ShoppiDocumentZoomState
+import com.shoppi.designsystem.components.rememberShoppiDocumentZoomState
+import com.shoppi.designsystem.components.rememberShoppiDocumentScale
 import com.shoppi.designsystem.theme.Geist
 import com.shoppi.model.Money
 import com.shoppi.model.daybook.daybookDisplayDate
@@ -130,31 +133,34 @@ fun DaybookDocumentSheet(
     document: DaybookDocument,
     plan: DaybookPlan,
     modifier: Modifier = Modifier,
+    zoomState: ShoppiDocumentZoomState = rememberShoppiDocumentZoomState(),
+    showResetChrome: Boolean = true,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val density = LocalDensity.current
-        val sheetWidthValue = if (maxWidth == Dp.Infinity) {
-            DaybookLayout.PAGE_WIDTH_PT
-        } else {
-            maxWidth.value
-        }
-        val scale = sheetWidthValue / DaybookLayout.PAGE_WIDTH_PT
-        val ptDp: (Float) -> Dp = { v -> with(density) { (v * scale * density.density).toDp() } }
-        // Font scale pinned to 1 (M12 convention): toSp() divides by
-        // density*fontScale, so glyph metrics match plan/PDF
-        // regardless of the user's font-size setting.
-        val ptSp: (Float) -> TextUnit = { v -> with(density) { (v * scale * density.density).toSp() } }
-        // Dynamic planned meta carried in firstHeaderHeightPt
-        // (= TITLE + meta + TABLE_HEADER, floored at the 68pt
-        // baseline): the sheet's MetaBlock minimum is this planned
-        // meta, never a fixed 68pt, so a long letterhead pushes the
-        // first-page rows to exactly the top the plan paginated from.
-        val plannedMetaHeightPt = maxOf(
-            DaybookLayout.META_HEIGHT_PT,
-            plan.firstHeaderHeightPt -
-                DaybookLayout.TITLE_HEIGHT_PT -
-                DaybookLayout.TABLE_HEADER_HEIGHT_PT,
-        )
+    val canonical = rememberShoppiDocumentScale()
+    val ptDp = canonical.ptDp
+    val ptSp = canonical.ptSp
+    // D9: canonical real-sp content; fit/zoom is a UI transform only.
+    // Dynamic planned meta carried in firstHeaderHeightPt
+    // (= TITLE + meta + TABLE_HEADER, floored at the 68pt
+    // baseline): the sheet's MetaBlock minimum is this planned
+    // meta, never a fixed 68pt, so a long letterhead pushes the
+    // first-page rows to exactly the top the plan paginated from.
+    val plannedMetaHeightPt = maxOf(
+        DaybookLayout.META_HEIGHT_PT,
+        plan.firstHeaderHeightPt -
+            DaybookLayout.TITLE_HEIGHT_PT -
+            DaybookLayout.TABLE_HEADER_HEIGHT_PT,
+    )
+    val pageCount = plan.pages.size.coerceAtLeast(1)
+    val contentHeight = DaybookLayout.PAGE_HEIGHT_PT.dp * pageCount + 16.dp * (pageCount - 1)
+    ShoppiDocumentPreview(
+        contentWidth = DaybookLayout.PAGE_WIDTH_PT.dp,
+        contentHeight = contentHeight,
+        modifier = modifier.fillMaxWidth(),
+        description = "Daybook document preview",
+        zoomState = zoomState,
+        showResetChrome = showResetChrome,
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -176,7 +182,7 @@ private fun DaybookDocumentPage(
 ) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
+            .width(DaybookLayout.PAGE_WIDTH_PT.dp)
             .height(ptDp(DaybookLayout.PAGE_HEIGHT_PT))
             .background(Color.White)
             .border(1.dp, SheetEdge)
