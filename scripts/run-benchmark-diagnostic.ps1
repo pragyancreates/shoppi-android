@@ -7,8 +7,9 @@
 #>
 param(
 [ValidateSet('diagnostic','navigationFrames')][string]$Mode = 'diagnostic',
-[ValidateSet('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors','warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames')][string]$Method,
+[ValidateSet('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors','warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames','coldDashboardReadyFrames','dashboardInvoicePingPongFrames','invoiceSearchFrames','invoiceKeyboardFrames','invoiceFlingFrames','supplierReferenceFrames')][string]$Method,
     [Parameter(Mandatory)][ValidatePattern('^\d{4}-\d{2}-\d{2}$')][string]$Anchor,
+    [ValidateSet('SMOKE','BASELINE','ITEMS_ISOLATION','MOVEMENTS_ISOLATION','POPULATED','ANALYTICS_OFF')][string]$Fixture = 'BASELINE',
     [ValidatePattern('^[A-Za-z0-9_.:-]+$')][string]$Serial = '',
     [ValidateRange(1,86400)][int]$TimeoutSeconds = 180,
     [string]$TestApk = (Join-Path (Split-Path $PSScriptRoot -Parent) 'benchmark\build\outputs\apk\benchmark\benchmark-benchmark.apk'),
@@ -19,8 +20,18 @@ $ErrorActionPreference = 'Stop'
 if ($Mode -ceq 'diagnostic' -and $Method -notin @('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors')) {
     throw 'Diagnostic mode accepts only the four selector diagnostics.'
 }
-if ($Mode -ceq 'navigationFrames' -and $Method -notin @('warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames')) {
-    throw 'Navigation frame mode accepts only the two warm directional TabNavigationBenchmark methods.'
+$invoiceMethods = @('invoiceSearchFrames','invoiceKeyboardFrames','invoiceFlingFrames')
+if ($Mode -ceq 'navigationFrames' -and $Method -notin ($invoiceMethods + @('warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames','coldDashboardReadyFrames','dashboardInvoicePingPongFrames','supplierReferenceFrames'))) {
+    throw 'Navigation frame mode accepts only approved frame methods.'
+}
+if ($Method -in $invoiceMethods -and $Fixture -ne 'POPULATED') {
+    throw 'Invoice journey requires POPULATED.'
+}
+if ($Method -eq 'supplierReferenceFrames' -and $Fixture -ne 'BASELINE') {
+    throw 'Supplier reference requires BASELINE.'
+}
+if ($Fixture -eq 'ANALYTICS_OFF' -and $Method -notin @('warmInvoiceToDashboardFrames','dashboardInvoicePingPongFrames')) {
+    throw 'Analytics control requires J2 or J4.'
 }
 $repo = Split-Path $PSScriptRoot -Parent
 $logDir = Join-Path $repo 'benchmark\build\device-test-logs'
@@ -76,7 +87,7 @@ try {
     $pendingWritten = $true
     $class = if ($Mode -ceq 'navigationFrames') { "com.shoppi.benchmark.TabNavigationBenchmark#$Method" } else { "com.shoppi.benchmark.WorkloadSelectorDiagnostics#$Method" }
     $argsList = $deviceArgs + @('shell','am','instrument','-w','-r','-e','class',$class,'-e','benchmarkAnchor',$Anchor)
-    if ($Mode -ceq 'navigationFrames') { $argsList += @('-e','benchmarkFixture','BASELINE','-e','benchmarkIterations','5') }
+    if ($Mode -ceq 'navigationFrames') { $argsList += @('-e','benchmarkFixture',$Fixture,'-e','benchmarkIterations','5') }
     $argsList += @('com.shoppi.benchmark/androidx.test.runner.AndroidJUnitRunner')
     $onStarted = {
         param($processId,$startedTicks)
@@ -87,6 +98,16 @@ try {
     $exitCode=Invoke-BoundedProcess $script:adb $argsList $TimeoutSeconds $out $err 'Instrumentation adb' $onStarted
     if ($exitCode -ne 0) { throw "Instrumentation failed ($exitCode); see $out and $err." }
     $text = (Get-Content -Raw -LiteralPath $out) + "`n" + (Get-Content -Raw -LiteralPath $err)
+    if ($Mode -ceq 'navigationFrames') {
+        # AndroidX sends trace paths and multiline metric reports with status 2.
+        # Consume only complete metadata bundles, never JUnit or error records.
+        $keyPattern = '(?:additionalTestOutputFile_[\w.-]+|android\.studio\.(?:v[23])?display\.benchmark(?:\.outputDirPath)?|frame_(?:count|duration_cpu_millis|overrun_millis)_[a-z0-9]+)'
+        $metadata = '(?m)^(?:INSTRUMENTATION_STATUS: ' + $keyPattern + '=[^\r\n]*\r?\n(?:(?!INSTRUMENTATION_|FAILURES!!!|OK \()[^\r\n]*\r?\n)*)+INSTRUMENTATION_STATUS_CODE: 2\r?\n'
+        if ($text -match '(?im)FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED') {
+            throw "Instrumentation reported failure; see $out and $err."
+        }
+        $text = [regex]::Replace($text, $metadata, '')
+    }
     $codes = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_CODE:\s*(-?\d+)\s*$'))
     $class = if ($Mode -ceq 'navigationFrames') { "com.shoppi.benchmark.TabNavigationBenchmark" } else { "com.shoppi.benchmark.WorkloadSelectorDiagnostics" }
     $identity = [regex]::Escape($class) + '(?:\r?\n)INSTRUMENTATION_STATUS: current=1(?:\r?\n)INSTRUMENTATION_STATUS: id=AndroidJUnitRunner(?:\r?\n)INSTRUMENTATION_STATUS: numtests=1(?:\r?\n)INSTRUMENTATION_STATUS: stream=[^\r\n]*(?:\r?\n' + [regex]::Escape($class) + ':)?(?:\r?\n)INSTRUMENTATION_STATUS: test=' + [regex]::Escape($Method)

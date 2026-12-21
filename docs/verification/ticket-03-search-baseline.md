@@ -1,0 +1,154 @@
+# Ticket 03 — search and scrolling · 2026-12-21
+
+**Open.** The pinned preflight and authorized successor are separate.
+Samsung SM-J810G `5db0e007` (API 29). Read-only preflight:
+`pm path` followed by `sha256sum` on each returned APK path matched
+[Ticket 02's 415c66e pair](https://github.com/pragyancreates/shoppi-android/blob/ec06555/docs/verification/ticket-02-navigation-baseline.md#j2-isolation-reruns--415c66ec4019d776783e21399c8ec4668bd9f6b0):
+target `ba3a79add2ecab57bae3657d8b3204a943f22e3260176af7315cc0a1233e2880`,
+runner `4e6ed51b5e1551144fd3b7965af87de242a67c7fb7e5549897411d1d0986f823`.
+Neither matches Android `350404318cc911be3d1e1008f37f55a0ddaa62e5`.
+No installation, product change or settings change.
+
+## Independent eligibility checks
+
+Host `1e8e53c1fb336a61249d637930ed26661c161969`, `scripts/run-benchmark-diagnostic.ps1:9–10`,
+allows four diagnostics and two directional frame methods. Inspection of
+the pinned Android sources gives these separate blockers:
+
+| Journey | Evidence | Accepted samples |
+|---|---|---|
+| J5 | `WorkloadBenchmark.invoiceLineTyping` targets an editor suggestion. No list focus/IME segment, six keystrokes or verified final invoice row. | 0/5 |
+| J6 | `catalogBeyondTwentyPages` scrolls catalog products. No five-page invoice fling, detail return, restored anchor or refresh checks. | 0/5 |
+| J7 | `BenchmarkFixture` seeds the admin. No denied `VIEW_ANALYTICS` role or ten-cycle denied J4 in `TabNavigationBenchmark`. | 0/5 per control |
+
+No journeys attempted; no failed samples, warmups, frame distributions,
+overrun shares, automation timings, fallback or settled heap/GC values here.
+Suppliers reference separately missing: no composed-node count or first paint.
+
+## Attribution limits
+
+`InvoiceListPerfTrace.publishQuery` and `InvoiceRepository.kt:1422–1435`
+provide publication, attempt, returned-row and outcome probes. No trace
+connects these to an input string or transition here. Returned rows cannot
+establish rows scanned. The query to explain is `InvoiceDao.listForListQuery`
+(nullable status/pattern, header LIKE and line EXISTS, descending date/id),
+distinct from global search. No device `sqlite3` executable on PATH or
+guarded plan export. No runtime query plan claimed.
+
+The linked 415c66e J2 runs report CPU p95 48.580 ms (2,000 items /
+2,000 movements) and 95.101 ms (200 / 50,000). Both counts changed;
+neither is permission-off. Keep these outside pinned results.
+
+All hypotheses remain untested here: H1 lacks CPU overlap with transitions;
+H2 lacks RenderThread attribution; H3 lacks matched denied-role composition
+traces; H4 lacks cycle 1/10 heap and GC correlation; H5 lacks shell
+recomposition counts; H6 lacks IME layout segments; H7 lacks matched
+compilation modes. See [navigation audit](../audit/performance-2026-12-20/navigation.md).
+
+## Successor protocol (owner approved separately)
+
+Base `ec06555`, web `d722949cc40852b50b463e843f49600ef3fd2cfd`.
+No changes to business rules, visible content or animation. The query text
+used by Room is shared with the benchmark's `EXPLAIN QUERY PLAN`. Logs
+contain plan details and counts, excluding bind values. No local PC tests
+or builds. [Skipped jobs](https://github.com/pragyancreates/shoppi-android/actions/runs/50756943089)
+excluded. The J5 guard test failed parameter validation in
+[job 156627318597](https://github.com/pragyancreates/shoppi-android/actions/runs/50757125068/job/156627318597)
+before the new method was allowed; the overall run was cancelled.
+
+`20b5d138adc72f3515bef704c36ef164b918de1f`:
+[performance](https://github.com/pragyancreates/shoppi-android/actions/runs/50757771856)
+and [JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/50757792951)
+passed. Idle checked; removed only the prior synthetic pair, then verified
+fresh installation with the guarded installer. Target SHA-256
+`4f77321212c2c305e740dea8cad3d67f22f844ca2a17834d87724f6d8e407b2f`,
+runner `242c75618d8f8b4f712b253a23c914f9fba9e3c2737f547ed5fb61ec5cbf6288`.
+Do not use this build for J7: the off fixture omitted large documents.
+
+Device preflight: USB power, 100%, 24.3 °C battery, thermal status 0,
+720×1480 / 280 dpi / 60 Hz, portrait, night mode on, Samsung keyboard.
+Window and transition scales 1.0; animator setting unset. No changes.
+Anchor 2026-12-21. AndroidX `CompilationMode.None`, five requested samples.
+Only API 29 CPU duration is available. No frame-overrun share can be
+derived from CPU duration. Runner wall times include polling/input.
+
+- J5/J6 use POPULATED (1,000 invoices). Suppliers uses BASELINE. Each series
+  discards two full journeys, then samples first actions in five fresh app
+  processes after login and verified setup. These are not repeated in-process
+  warm interactions. J5 sends six hardware key events with the IME visible;
+  keyboard opening is its own measurement. The unique match is `BINV-0042`.
+- J6 verifies progress on each of five fling gestures and the selected row
+  after back. A gesture is not a database page. Unchanged and edited returns
+  must be distinguished; only unchanged returns are exercised here.
+- Both `Role.ADMIN` and `Role.INVENTOR` have `VIEW_ANALYTICS`. J7 simulates
+  denial at the benchmark Dashboard permission mapping, leaving the role,
+  navigation and other permissions intact. The Dashboard readiness tag
+  checks the effective permission. This control tests the Dashboard gate
+  only. It cannot establish the behavior of a real restricted account.
+
+## Samsung successor evidence — 853404f
+
+`853404f986e3921eb122ffe1fc5d778c36a1e77e` passed
+[performance verification](https://github.com/pragyancreates/shoppi-android/actions/runs/50759864467)
+and [JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/50759886446).
+Guarded fresh install: target `237b5d35aad4ce7157c9d4747651e154fb2b61b072f267ad47e3785fcf274365`,
+runner `332acb72a8ad3f460f752eab4c46edc7e4bb25f02f5f24c33267f071ab09f50a`.
+Battery 24.8 °C at install, thermal status 0. Earlier `20b5d13` typing
+diagnostic excluded because the IME readiness check changed.
+
+AndroidX interpolated percentiles of pooled CPU durations within each cell, in milliseconds
+with three decimals. Links contain the individual frame values.
+
+| J5 | Frames per run | p50 / p90 / p95 / p99 (ms) | Automation-inclusive ms, in order |
+|---|---|---|---|
+| [Keyboard](search-853404f/J5-ime.json) | 21,21,23,22,22 | 10.831 / 16.523 / 22.216 / 25.247 | [1484,1768,1425,1464,1439](search-853404f/J5-ime.txt) |
+| [Typing](search-853404f/J5.json) | 34,34,34,30,30 | 17.140 / 55.078 / 103.550 / 125.492 | [5331,5293,5110,3639,3674](search-853404f/J5.txt) |
+
+Last key through verified row and field: 2529,2494,2061,1527,1537 ms,
+included in typing. Between each `begin=sample-search` and `end=sample-search`:
+six publications, ten successful `loadAll` calls, fetched
+1000,1000,1000,1000,999,999,99,99,10,1 (6207 total), returned
+25 × 8,10,1 (211 total). These are materialized result rows, including
+repeats. SQLite page reads and time attributable to SQL remain unknown.
+
+Both [query plans](search-853404f/J5.txt) use
+`index_invoices_company_id_invoice_date_invoice_no` on company ID,
+a correlated scalar subquery using `index_invoice_lines_invoice_id_position`
+on invoice ID, and a temporary B-tree for the last ordering term.
+The filtered plan shows no additional search-key constraint. Step 28
+can compare fetched rows per page and sort work against this evidence.
+
+## Failed attempts and remaining checks
+
+- [J6](search-853404f/J6.txt), guard `85f89284`: first discard failed
+  on Back acknowledgement. Two additional 1000-row fetches followed
+  `detail-return`. Anchor restoration was never established. `920daea`
+  checks detail disappearance, settled list and row displacement instead.
+- [Suppliers](search-853404f/Suppliers.txt), guard `008dde71`: first
+  discard failed with `Drawer row did not settle: Suppliers`. No content
+  measurement. The runner now attempts to reveal an offscreen destination
+  in the scrollable drawer. The cause remains unconfirmed. For Ticket 55,
+  retain `contentNodes` (attached active layout nodes), `supplierRows` and
+  `firstContentDrawNs` separately. The latter measures composition start
+  through content draw, excluding drawer navigation and node traversal.
+- J7 has no measured pairs. Alternate BASELINE and ANALYTICS_OFF on one
+  verified build for `warmInvoiceToDashboardFrames` and
+  `dashboardInvoicePingPongFrames`. Require five iterations per cell,
+  verified Dashboard permission and ten fixed-settle heap samples per
+  J4 iteration. Keep [J2 isolation](ticket-02-navigation-baseline.md)
+  separate: its two fixtures change both item and movement counts.
+- J6 unchanged and edited returns, Suppliers, J7, and matched fixture
+  reruns are **deferred — pending device availability**. The edited case
+  still needs a locally editable invoice fixture. H1–H7 remain open under
+  the discriminators above: repeated materialization alone cannot establish
+  H1 overlap, and separate IME timing cannot establish H6 layout counts.
+  No fallback aggregates. Step 2 remains open.
+
+`920daeab37feeee9abb9ca5857832b25a3f43cbc` passed
+[performance](https://github.com/pragyancreates/shoppi-android/actions/runs/50763554469)
+and [JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/50763585522).
+The reconciled `9ec61f6a0f8c3bc171759cb07bd3d84385ed59af` passed
+[JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/50779612842);
+its only differences from `920daea` are workflow commentary and agent rules.
+`d29b35d` adds the phone pause. These results predate the drawer and
+evidence checks in this branch.

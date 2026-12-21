@@ -29,7 +29,7 @@ function New-Fixture([string]$Name, [hashtable]$Scenario) {
     "@echo off`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$fake`" %*`r`nexit /b %errorlevel%" | Set-Content -LiteralPath $shim -Encoding ASCII
     return @{ Root=$root; Bin=(Split-Path $shim); Local=(Join-Path $root 'local'); Test=$testApk; Target=$targetApk; Scenario=$scenarioPath; Marker=$scenario.TimeoutMarker; FailureMarker=$scenario.FailureMarker }
 }
-function Invoke-Guard($Fixture, [int]$Timeout = 5, [string]$Mode = 'diagnostic', [string]$Method = 'catalogPagingSelector') {
+function Invoke-Guard($Fixture, [int]$Timeout = 5, [string]$Mode = 'diagnostic', [string]$Method = 'catalogPagingSelector', [string]$BenchmarkFixture = 'BASELINE') {
     $oldPath=$env:PATH; $oldLocal=$env:LOCALAPPDATA; $oldScenario=$env:FAKE_ADB_SCENARIO
     $oldTest=$env:FAKE_TEST_APK; $oldTarget=$env:FAKE_TARGET_APK
     try {
@@ -38,7 +38,7 @@ function Invoke-Guard($Fixture, [int]$Timeout = 5, [string]$Mode = 'diagnostic',
         $env:FAKE_TEST_APK=$Fixture.Test; $env:FAKE_TARGET_APK=$Fixture.Target
         $previousPreference = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
-        $result = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -Mode $Mode -Method $Method -Anchor 2026-12-19 -Serial fake-device -TimeoutSeconds $Timeout -TestApk $Fixture.Test -TargetApk $Fixture.Target 2>&1
+        $result = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -Mode $Mode -Method $Method -Anchor 2026-12-19 -Fixture $BenchmarkFixture -Serial fake-device -TimeoutSeconds $Timeout -TestApk $Fixture.Test -TargetApk $Fixture.Target 2>&1
         $ErrorActionPreference = $previousPreference
         return @{ Code=$LASTEXITCODE; Output=($result -join "`n") }
     } finally { $env:PATH=$oldPath; $env:LOCALAPPDATA=$oldLocal; $env:FAKE_ADB_SCENARIO=$oldScenario; $env:FAKE_TEST_APK=$oldTest; $env:FAKE_TARGET_APK=$oldTarget }
@@ -64,10 +64,46 @@ Case 'navigation frame mode' {
     Assert-True ($logs.Count -gt 0) 'raw navigation instrumentation output was not preserved'
 }
 
+$fixture = New-Fixture 'j4-items-isolation' @{ Status='idle' }
+Case 'J4 accepts explicit isolation fixture and ten-cycle method' {
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'dashboardInvoicePingPongFrames' 'ITEMS_ISOLATION'
+    Assert-True ($r.Code -eq 0) "J4 invocation failed: $($r.Output)"
+    $argsLog = Get-Content -Raw ($fixture.Scenario + '.args')
+    Assert-True ($argsLog -match 'dashboardInvoicePingPongFrames' -and
+        $argsLog -match 'benchmarkFixture ITEMS_ISOLATION' -and $argsLog -match 'benchmarkIterations 5') 'J4 fixture/sample arguments missing'
+}
+
+$fixture = New-Fixture 'j5' @{ Status='idle' }
+Case 'J5 requires populated invoices and five samples' {
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'invoiceSearchFrames' 'POPULATED'
+    Assert-True ($r.Code -eq 0) "J5 invocation failed: $($r.Output)"
+    $argsLog = Get-Content -Raw ($fixture.Scenario + '.args')
+    Assert-True ($argsLog -match 'TabNavigationBenchmark#invoiceSearchFrames' -and
+        $argsLog -match 'benchmarkFixture POPULATED' -and $argsLog -match 'benchmarkIterations 5') 'J5 arguments missing'
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'invoiceSearchFrames' 'BASELINE'
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'requires POPULATED') 'empty search fixture accepted'
+}
+
+$fixture = New-Fixture 'control' @{ Status='idle' }
+Case 'J7 repeats the warm return with the denied dashboard fixture' {
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'warmInvoiceToDashboardFrames' 'ANALYTICS_OFF'
+    Assert-True ($r.Code -eq 0) "J7 invocation failed: $($r.Output)"
+    $argsLog = Get-Content -Raw ($fixture.Scenario + '.args')
+    Assert-True ($argsLog -match 'benchmarkFixture ANALYTICS_OFF' -and $argsLog -match 'benchmarkIterations 5') 'Wrong control condition'
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'supplierReferenceFrames' 'ANALYTICS_OFF'
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'requires BASELINE') 'Control leaked into supplier reference'
+}
+
+$fixture = New-Fixture 'metric-skip' @{ Status='idle'; Variant='metric-skip' }
+Case 'a skip inside AndroidX progress remains a rejection' {
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'coldDashboardReadyFrames'
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'No unambiguous') 'skip was masked by metric progress'
+}
+
 $fixture = New-Fixture 'reject-selector-in-frame-mode' @{ Status='idle' }
 Case 'navigation mode rejects non-navigation methods' {
     $r=Invoke-Guard $fixture 5 'navigationFrames' 'catalogPagingSelector'
-    Assert-True ($r.Code -ne 0 -and $r.Output -match 'only the two warm directional') "unsafe method accepted: $($r.Output)"
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'only approved frame methods') "unsafe method accepted: $($r.Output)"
 }
 
 $fixture = New-Fixture 'busy' @{ Status='busy' }

@@ -225,8 +225,15 @@ interface InvoiceDao {
      * filter; [status] is PAID/PARTIAL/UNPAID or null). Status is
      * derived in SQL from amount_paid vs grand total (Dv10).
      */
-    @Query(
-        """
+    @Query(LIST_SQL)
+    suspend fun listForListQuery(
+        companyId: String,
+        pattern: String?,
+        status: String?,
+    ): List<InvoiceEntity>
+
+    companion object {
+        const val LIST_SQL = """
         SELECT * FROM invoices
         WHERE company_id = :companyId AND deleted_at IS NULL
           AND (:status IS NULL OR :status = CASE
@@ -247,13 +254,8 @@ interface InvoiceDao {
                          OR lower(COALESCE(il.model_no, '')) LIKE :pattern ESCAPE '\'
                          OR lower(il.serial_no) LIKE :pattern ESCAPE '\')))
         ORDER BY invoice_date DESC, id DESC
-        """,
-    )
-    suspend fun listForListQuery(
-        companyId: String,
-        pattern: String?,
-        status: String?,
-    ): List<InvoiceEntity>
+        """
+    }
 
     /**
      * Global-search invoice read (M18 spec 5.9): invoice number OR

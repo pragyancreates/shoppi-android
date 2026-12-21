@@ -51,6 +51,15 @@ if ($all -match 'am instrument') {
         "INSTRUMENTATION_STATUS: test=$startTest"
         'INSTRUMENTATION_STATUS_CODE: 1'
     }
+    if ($class -like '*TabNavigationBenchmark') {
+        'INSTRUMENTATION_STATUS: additionalTestOutputFile_sample.perfetto-trace=/sdcard/sample.perfetto-trace'
+        'INSTRUMENTATION_STATUS_CODE: 2'
+        'INSTRUMENTATION_STATUS: android.studio.v2display.benchmark=NOTE: ART'
+        'multiline metric summary'
+        'INSTRUMENTATION_STATUS: frame_duration_cpu_millis_p95=23.4'
+        if ($scenario.Variant -eq 'metric-skip') { 'INSTRUMENTATION_STATUS_CODE: -3' }
+        'INSTRUMENTATION_STATUS_CODE: 2'
+    }
     "INSTRUMENTATION_STATUS: class=$class"
     'INSTRUMENTATION_STATUS: current=1'
     'INSTRUMENTATION_STATUS: id=AndroidJUnitRunner'

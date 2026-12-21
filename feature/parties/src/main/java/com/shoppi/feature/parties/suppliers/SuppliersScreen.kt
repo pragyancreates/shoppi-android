@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -193,7 +194,15 @@ fun SuppliersScreen(
             state.allSuppliers, state.searchQuery, state.statusFilter, state.page,
         )
     }
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val probe = if (com.shoppi.feature.parties.BuildConfig.BUILD_TYPE == "benchmark") {
+        remember { SupplierPaintProbe() }
+    } else null
+    SupplierBox(probe, modifier = modifier.fillMaxSize().then(
+        if (probe == null || state.allSuppliers.isEmpty()) Modifier else Modifier.drawWithContent {
+            drawContent()
+            probe.firstDraw()
+        },
+    )) {
         val isTablet = maxWidth >= SuppliersMediumBreakpoint
         val screenPadding = if (isTablet) {
             ShoppiSpacing.screenHorizontalTablet
@@ -317,6 +326,7 @@ fun SuppliersScreen(
                         directory = directory,
                         onEvent = onEvent,
                         listState = listState,
+                        probe = probe,
                     )
                 }
             }
@@ -442,6 +452,23 @@ fun SuppliersScreen(
 }
 
 @Composable
+private fun SupplierBox(
+    probe: SupplierPaintProbe?,
+    modifier: Modifier,
+    content: @Composable androidx.compose.foundation.layout.BoxWithConstraintsScope.() -> Unit,
+) {
+    if (probe == null) {
+        BoxWithConstraints(modifier = modifier, content = content)
+    } else {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.runtime.tooling.LocalInspectionTables provides probe.tables,
+        ) {
+            BoxWithConstraints(modifier = modifier, content = content)
+        }
+    }
+}
+
+@Composable
 private fun SupplierStatusChip(
     label: String,
     filter: SupplierStatusFilter,
@@ -463,6 +490,7 @@ private fun SupplierDirectoryContent(
     directory: SupplierDirectoryResult,
     onEvent: (SuppliersEvent) -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
+    probe: SupplierPaintProbe?,
 ) {
     when {
         state.suppliersLoading && state.allSuppliers.isEmpty() -> {
@@ -518,6 +546,12 @@ private fun SupplierDirectoryContent(
                         items = directory.pageItems,
                         key = { supplier -> supplier.partyId },
                     ) { supplier ->
+                        if (com.shoppi.feature.parties.BuildConfig.BUILD_TYPE == "benchmark") {
+                            androidx.compose.runtime.DisposableEffect(probe, supplier.partyId) {
+                                probe?.let { it.rows++ }
+                                onDispose { probe?.let { it.rows-- } }
+                            }
+                        }
                         SupplierRow(
                             supplier = supplier,
                             selected = state.detailSupplierId == supplier.partyId,

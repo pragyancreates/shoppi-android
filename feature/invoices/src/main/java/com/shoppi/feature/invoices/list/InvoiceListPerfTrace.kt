@@ -14,5 +14,6 @@ internal object InvoiceListPerfTrace {
         val sequence = counter.incrementAndGet()
         Trace.beginSection("invoice.publishQuery#$sequence")
         Trace.endSection()
+        android.util.Log.i("ShoppiProbe", "invoice.publishQuery#$sequence")
     }
 }
