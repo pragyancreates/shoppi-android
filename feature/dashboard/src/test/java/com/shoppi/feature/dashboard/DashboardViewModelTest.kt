@@ -258,10 +258,11 @@ class DashboardViewModelTest {
         customLabels: Map<String, String> = mapOf("custom_my" to "My Custom Preset"),
         analytics: FakeAnalyticsRepository = FakeAnalyticsRepository(),
         dismissedStore: FakeDismissedStore = FakeDismissedStore(),
+        clock: Clock = FakeClock(clockMillis),
     ): DashboardViewModel = DashboardViewModel(
         dashboardRepository = fake,
         notificationRepository = notifications,
-        clock = FakeClock(clockMillis),
+        clock = clock,
         companyId = "company-1",
         userId = "user-1",
         displayName = displayName,
@@ -701,6 +702,22 @@ class DashboardViewModelTest {
         )
         val reorder = (viewModel.uiState.value.reorderSuggestions as DashboardSectionState.Ready).value
         assertThat(reorder.totalVisible).isEqualTo(7)
+    }
+
+    @Test fun unchangedDismissalsDoNotStartAnotherInsightWindow() {
+        var reads = 0
+        val vm = newViewModel(clock = object : Clock {
+            override fun nowMillis(): Long {
+                reads++
+                return INSIGHT_NOW
+            }
+        })
+        dispatcher.scheduler.advanceUntilIdle()
+        val before = reads
+        assertThat(before).isGreaterThan(0)
+        vm.reloadDismissals()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(reads).isEqualTo(before)
     }
 
     @Test fun insightReloadDismissalsPicksUpDismissalsMadeOnOtherSurface() {
