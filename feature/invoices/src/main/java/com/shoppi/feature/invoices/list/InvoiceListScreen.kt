@@ -18,6 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -293,10 +296,16 @@ private fun InvoiceListContent(
         }
         else -> {
             val listState = rememberLazyListState()
+            val settled = if (com.shoppi.feature.invoices.BuildConfig.INVOICE_LIST_PERF_PROBES &&
+                refresh is LoadState.NotLoading && pagingItems.loadState.append is LoadState.NotLoading
+            ) Modifier.semantics {
+                testTagsAsResourceId = true
+                if (!listState.isScrollInProgress) testTag = "benchmarkListSettled"
+            } else Modifier
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(ShoppiSpacing.small),
-                modifier = Modifier.fillMaxSize().shoppiListImePadding(),
+                modifier = Modifier.fillMaxSize().shoppiListImePadding().then(settled),
             ) {
                 items(
                     count = pagingItems.itemCount,

@@ -84,6 +84,16 @@ Case 'J5 requires populated invoices and five samples' {
     Assert-True ($r.Code -ne 0 -and $r.Output -match 'requires POPULATED') 'empty search fixture accepted'
 }
 
+$fixture = New-Fixture 'control' @{ Status='idle' }
+Case 'J7 repeats the warm return with the denied dashboard fixture' {
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'warmInvoiceToDashboardFrames' 'ANALYTICS_OFF'
+    Assert-True ($r.Code -eq 0) "J7 invocation failed: $($r.Output)"
+    $argsLog = Get-Content -Raw ($fixture.Scenario + '.args')
+    Assert-True ($argsLog -match 'benchmarkFixture ANALYTICS_OFF' -and $argsLog -match 'benchmarkIterations 5') 'Wrong control condition'
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'supplierReferenceFrames' 'ANALYTICS_OFF'
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'requires BASELINE') 'Control leaked into supplier reference'
+}
+
 $fixture = New-Fixture 'metric-skip' @{ Status='idle'; Variant='metric-skip' }
 Case 'a skip inside AndroidX progress remains a rejection' {
     $r=Invoke-Guard $fixture 5 'navigationFrames' 'coldDashboardReadyFrames'

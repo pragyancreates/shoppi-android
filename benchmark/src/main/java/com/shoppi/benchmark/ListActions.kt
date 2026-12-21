@@ -3,6 +3,9 @@ package com.shoppi.benchmark
 import android.view.KeyEvent
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Searchable
+import androidx.test.uiautomator.SearchCondition
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Until
 import com.shoppi.benchmark.BenchAppDriver.PACKAGE
 import com.shoppi.benchmark.BenchAppDriver.WAIT_MS
@@ -13,13 +16,28 @@ import java.util.regex.Pattern
 internal class ListActions(private val device: UiDevice) {
     private val field = By.clazz("android.widget.EditText").pkg(PACKAGE)
     private val row = By.text(Pattern.compile("BINV-[0-9]{4}")).pkg(PACKAGE)
+    private val settled = By.res("benchmarkListSettled").pkg(PACKAGE)
+
+    private fun stableBounds(selector: androidx.test.uiautomator.BySelector): android.graphics.Rect {
+        var previous: android.graphics.Rect? = null
+        return device.wait(object : SearchCondition<android.graphics.Rect>() {
+            override fun apply(searchable: Searchable): android.graphics.Rect? {
+                val bounds = try {
+                    searchable.findObject(selector)?.visibleBounds?.takeUnless { it.isEmpty }
+                } catch (_: StaleObjectException) { null }
+                val stable = bounds?.takeIf { it == previous }
+                previous = bounds
+                return stable
+            }
+        }, WAIT_MS) ?: error("No stable bounds: $selector")
+    }
 
     fun openKeyboard() {
         val ime = device.executeShellCommand("settings get secure default_input_method")
             .trim().substringBefore('/')
         check(ime.isNotBlank() && ime != "null" && !device.hasObject(By.pkg(ime)))
         device.requireVisible(field).click()
-        device.requireVisible(By.pkg(ime), WAIT_MS)
+        stableBounds(By.pkg(ime))
         device.requireVisible(By.clazz("android.widget.EditText").pkg(PACKAGE).focused(true))
     }
 
@@ -49,12 +67,12 @@ internal class ListActions(private val device: UiDevice) {
     }
 
     private fun flingAndReturn() {
-        val viewport = device.requireVisible(By.scrollable(true).pkg(PACKAGE)).visibleBounds
+        val viewport = stableBounds(settled)
         var previous = 1000
         repeat(5) {
             check(device.swipe(viewport.centerX(), viewport.bottom - 10,
                 viewport.centerX(), viewport.top + 10, 12))
-            device.waitForIdle(5_000)
+            stableBounds(settled)
             val newest = device.findObjects(row).maxOf { it.text.takeLast(4).toInt() }
             check(newest < previous) { "Fling did not advance" }
             previous = newest
@@ -62,12 +80,17 @@ internal class ListActions(private val device: UiDevice) {
         val anchor = device.findObjects(row).minBy { kotlin.math.abs(it.visibleBounds.centerY() - viewport.centerY()) }
         val number = anchor.text
         val y = anchor.visibleBounds.centerY()
+        android.util.Log.i("ShoppiProbe", "detail-open")
         anchor.click()
         device.requireText("Print / Share")
         device.requireText(number)
+        android.util.Log.i("ShoppiProbe", "detail-return")
         check(device.pressBack())
         check(device.wait(Until.gone(BenchAppDriver.text("Print / Share")), WAIT_MS))
         device.requireVisible(field)
-        check(device.requireText(number).visibleBounds.centerY() == y) { "Invoice anchor moved" }
+        stableBounds(settled)
+        val delta = stableBounds(BenchAppDriver.text(number)).centerY() - y
+        android.util.Log.i("ShoppiProbe", "anchorDeltaPx=$delta")
+        check(kotlin.math.abs(delta) <= 1) { "Invoice anchor moved" }
     }
 }

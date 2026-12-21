@@ -197,7 +197,7 @@ fun SuppliersScreen(
     val probe = if (com.shoppi.feature.parties.BuildConfig.BUILD_TYPE == "benchmark") {
         remember { SupplierPaintProbe() }
     } else null
-    BoxWithConstraints(modifier = modifier.fillMaxSize().then(
+    SupplierBox(probe, modifier = modifier.fillMaxSize().then(
         if (probe == null || state.allSuppliers.isEmpty()) Modifier else Modifier.drawWithContent {
             drawContent()
             probe.firstDraw()
@@ -447,6 +447,23 @@ fun SuppliersScreen(
                 onSave = { onEvent(SuppliersEvent.SupplierSaveClicked) },
                 onClose = { onEvent(SuppliersEvent.SupplierFormClosed) },
             )
+        }
+    }
+}
+
+@Composable
+private fun SupplierBox(
+    probe: SupplierPaintProbe?,
+    modifier: Modifier,
+    content: @Composable androidx.compose.foundation.layout.BoxWithConstraintsScope.() -> Unit,
+) {
+    if (probe == null) {
+        BoxWithConstraints(modifier = modifier, content = content)
+    } else {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.runtime.tooling.LocalInspectionTables provides probe.tables,
+        ) {
+            BoxWithConstraints(modifier = modifier, content = content)
         }
     }
 }
