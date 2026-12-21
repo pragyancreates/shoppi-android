@@ -313,13 +313,15 @@ class TabNavigationBenchmark {
         var previousTap = 0L
         fun recordWindow() {
             if (previousTap == 0L) return
-            // gfxinfo uses CLOCK_MONOTONIC. Read after measurement, before the next setup.
+            // gfxinfo uses CLOCK_MONOTONIC. Read after the endpoint, before AndroidX resets it.
+            val remaining = 700_000_000L - (System.nanoTime() - previousTap)
+            if (remaining > 0) SystemClock.sleep(remaining / 1_000_000L + 1)
             val dump = device.executeShellCommand("dumpsys gfxinfo ${BenchAppDriver.PACKAGE} framestats")
             val header = dump.lineSequence().firstOrNull { it.startsWith("Flags,") }?.split(',') ?: return
             val start = header.indexOf("IntendedVsync")
             val end = header.indexOf("FrameCompleted")
             if (start < 0 || end < 0) return
-            val rows = dump.lineSequence().filter { it.startsWith("0,") }.map { it.split(',') }
+            val rows = dump.lineSequence().map { it.trim() }.filter { it.startsWith("0,") }.map { it.split(',') }
                 .filter { it.size > maxOf(start, end) && it[start].toLong() - previousTap in 0L until 600_000_000L }
                 .map { it[end].toLong() - it[start].toLong() }
                 .filter { it in 1L..5_000_000_000L }.sorted().toList()
@@ -333,7 +335,6 @@ class TabNavigationBenchmark {
             compilationMode = CompilationMode.None(),
             iterations = iterations(),
             setupBlock = {
-                recordWindow()
                 seedOnce(device, fixture)
                 pressHome()
                 startActivityAndWait()
@@ -363,8 +364,8 @@ class TabNavigationBenchmark {
                     onTap = { previousTap = it },
                 ) { awaitInvoiceListReady(device, fixture) }
             }
+            recordWindow()
         }
-        recordWindow()
     }
 
     private fun dashboardInvoiceRoundTrip(
