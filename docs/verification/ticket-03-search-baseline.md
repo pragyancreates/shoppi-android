@@ -120,6 +120,28 @@ can compare fetched rows per page and sort work against this evidence.
 
 ## Failed attempts and remaining checks
 
+### Samsung follow-up, 2026-12-21
+
+Same fresh pair, conditions and hashes as [ticket 02](ticket-02-navigation-baseline.md#resumed-samsung-measurements--2026-12-21)
+at `bdd5632`. [Raw logs and CPU samples](phone-bdd5632/). Two primes, five
+iterations per completed cell. Permission-on runs preceded permission-off
+runs; order and thermal effects remain possible. API 29 has no overrun series.
+
+| J7 control | On CPU p50/p90/p95/p99 ms | Off CPU p50/p90/p95/p99 ms |
+|---|---|---|
+| J2 return | 8.670/41.515/80.777/220.988 | 9.610/25.576/42.645/104.990 |
+| J4 ten cycles | 8.901/26.535/46.042/170.985 | 9.703/25.542/37.637/76.150 |
+
+Both off runs have lower tail CPU and higher median CPU. This warrants
+investigating analytics work (H3), but permission changes both rendering
+and computation. These data cannot isolate dispatcher effects.
+
+J6 `ec380317` failed in discard after detail return: `BINV-0968` never
+regained stable bounds. Suppliers `1c97d478` failed during drawer selection
+in discard. The phone hierarchy placed Suppliers below the viewport; a
+manual swipe inside the drawer exposed its clickable parent. Neither failed
+attempt supplies timing samples. The older attempts below remain separate.
+
 - [J6](search-853404f/J6.txt), guard `85f89284`: first discard failed
   on Back acknowledgement. Two additional 1000-row fetches followed
   `detail-return`. Anchor restoration was never established. `920daea`
