@@ -396,6 +396,11 @@ class AppGraph(
     private var initialized = false
 
     suspend fun init(allowFirstInstall: Boolean = true): AppGraph {
+        if (initialized) {
+            check(databaseProvider.availableForSync())
+            publishSyncProvidersIfNeeded()
+            return this
+        }
         start(allowFirstInstall)
         return this
     }
@@ -416,7 +421,7 @@ class AppGraph(
                 publishSyncProvidersIfNeeded()
                 return@withLock company
             }
-            try {
+            val company = try {
                 validateStartup(
                     build = { buildGraph(allowFirstInstall) },
                     repair = {
@@ -434,6 +439,18 @@ class AppGraph(
                 }
                 throw failure
             }
+            // Scheduling may suspend. Cancellation here must never close a
+            // validated store already handed to workers.
+            if (cloudConfig.isConfigured) {
+                try {
+                    SyncScheduling.enqueuePeriodic(appContext)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Connectivity/foreground triggers can retry.
+                }
+            }
+            company
         }
 
     /**
@@ -804,21 +821,9 @@ class AppGraph(
     }
 
     private fun publishReadyGraph() {
-        syncUiScope.launch { sessionManager.monitorAccount(localUserDao::observeActiveRole) }
         initialized = true
-        if (cloudConfig.isConfigured) {
-            publishSyncProvidersIfNeeded()
-            // FIX R1: Application.onCreate's seed runs before init() has
-            // published schedulingDeps, so it is a no-op. Seed HERE as well:
-            // upgraded pre-M23 linked stores never re-import, so the post-import
-            // hook alone is not enough. KEEP makes this idempotent with that hook.
-            try {
-                SyncScheduling.enqueuePeriodic(appContext)
-            } catch (_: Exception) {
-                // Best-effort; connectivity/foreground triggers can retry.
-            }
-        }
-
+        publishSyncProvidersIfNeeded()
+        syncUiScope.launch { sessionManager.monitorAccount(localUserDao::observeActiveRole) }
     }
 
     private fun sharedDataStore(file: File): DataStore<Preferences> =

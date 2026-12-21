@@ -271,7 +271,10 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             val company = awaitStartup(
                 attempt = { graph.start(allowFirstInstall = true) },
-                showRetry = { startupRetry.value = it },
+                showRetry = {
+                    if (it != null) Log.e(APP_START_TAG, "Failed to initialise app start")
+                    startupRetry.value = it
+                },
             )
             onboardingCompleted.value = company.completed
             hasLiveCompany.value = company.exists

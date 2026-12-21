@@ -60,7 +60,7 @@ jobs:
         run: |
           printf 'SUPABASE_URL=https://example.invalid\nSUPABASE_ANON_KEY=fixture\n' > local.properties
           ./gradlew :app:connectedDebugAndroidTest --no-daemon --max-workers=2 --console=plain \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.shoppi.app.sync.AppGraphSyncWiringTest,com.shoppi.app.sync.SyncWorkerTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.shoppi.app.sync.AppGraphSyncWiringTest,com.shoppi.app.sync.SyncWorkerTest,com.shoppi.app.MainActivityLaunchTest
       - name: Record graph and worker results
         if: always()
         run: |
@@ -77,5 +77,6 @@ jobs:
                   print(error.get('message'), (error.text or '')[:1600])
           assert any(t.get('name') == 'unresolvedRecoveryBlocksGraphWorkerAndScheduling' for t in tests)
           assert any(t.get('name') == 'failedBootstrapWithholdsProvidersUntilRetry' for t in tests)
-          assert len(tests) >= 10 and all(len(t) == 0 for t in tests)
+          assert any(t.get('name') == 'launchReachesRoutingStateAndRetainsSameGraphAcrossRecreate' for t in tests)
+          assert len(tests) >= 11 and all(len(t) == 0 for t in tests)
           PY
