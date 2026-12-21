@@ -37,7 +37,7 @@ Android-specific deviations are allowed only where native platform logic is genu
 
 ## Testing workflow
 
-Use hosted GitHub Actions for every PC test and APK build. Push the authorized working branch with the relevant workflow present; a local commit alone does not trigger CI. Each branch push replaces any older run on that branch. Keep the repository private and leave master merges to the owner.
+Use hosted GitHub Actions for every PC test and APK build. Push the authorized working branch with the relevant workflow present; a local commit alone does not trigger CI. Each branch push replaces any older run on that branch. 
 
 For JVM/Robolectric verification, use `.github/workflows/jvm-tests.yml` when applicable. Check the pushed SHA with `gh run list --commit <sha> --workflow jvm-tests.yml` (use `gh run list --commit <sha>` before the workflow lands on master). Inspect the run with `gh run view <id>` and failures with `gh run view <id> --log-failed`. Bound all waits. Record the SHA, run URL and conclusion. Pending, cancelled or missing runs do not count as passes.
 
