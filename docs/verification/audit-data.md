@@ -77,3 +77,58 @@ case names and debug test APK SHA-256
   opens returned the seeded company, invoice and pending outbox entry. Other
   cases exercised missing, empty, truncated, wrong-key and cancelled recovery,
   rollback validation, backup migration and explicit fresh-device restore.
+
+## Ticket 05 · Interruption and access control
+
+2026-12-21. Ticket 04 `35575c8` and the reconciled remediation tree
+`bf57bbc` are the comparison bases. Web HEAD
+`d722949cc40852b50b463e843f49600ef3fd2cfd` was inspected read-only.
+Room, encrypted files, process ownership and WorkManager have no web
+equivalent. Preventing a second opener and retaining unsynced rows takes
+priority over availability when a store cannot be proved. No changes to
+roles, passwords, company rules, financial mutations, or existing motion.
+The failure path uses the shared confirm dialog to retry or close.
+
+### Recovery decisions
+
+| Last durable state | Restart action |
+| --- | --- |
+| Candidate staged, no published marker | Leave the live store in place. Never initialize over an orphan stage or pending decision. |
+| Prepared, original still live, no rollback | Require the original digest. A missing or changed original blocks access. |
+| Prepared, original moved, candidate absent or already published | Reprove the original rollback; copy, flush and verify it before renaming. Repeat the undo if interrupted. |
+| Prepared, explicit import without an original | Prove the staged or published import. No empty fallback. |
+| Committed | Prove the candidate digest. An unexpected live file preserves the recovery evidence. |
+| Cleanup interrupted after rollback deletion | Use the decision's selected digest even with no rollback. Verify again before deleting the marker and syncing the directory. |
+| Legacy empty or digest-only marker | Preserve Ticket 04 checks. Persist a versioned undo before publishing a legacy rollback. Legacy records cannot prove historical identity beyond the bytes recorded. |
+
+Digests bind all rows to the checkpointed files, including the company
+validated by backup inspection. They do not authenticate malicious replacement
+of both files and journal. Space for a staged copy and disposable validation
+copy is required. A separate record of prior use protects against simultaneous
+loss of main file and key preferences. Loss of **all** app data is
+indistinguishable from a fresh install. Only foreground setup may initialize a
+pristine store; recovery has no destructive reset. Retry cannot repair a
+permanently missing key or supply an absent backup.
+
+The provider retains the file lock while Room is cached and through the swap.
+The sync transition cancels and drains active engine work before taking the
+provider mutex. A worker or scheduling callback still using a lease prevents
+closure. A failed checkpoint does not invalidate the engine generation.
+
+### Verification scope
+
+Hosted GitHub Actions, Ubuntu 24.04, debug builds, API 35 x86_64 emulator,
+synthetic files and cloud configuration, **proxy — non-gate**. The fixture
+has one ₹300 invoice and one pending outbox row. Fault injection interrupts
+the production file operations in process; a separate Android process probes
+lock contention. Simulated ENOSPC does not exhaust the runner disk. There is
+no hardware power-cut test, physical release evidence, performance measurement,
+or appearance comparison. Physical checks: **deferred — pending device availability**.
+No historical DA01 spike is credited.
+
+- `01c98793de2aa4c6bf55e99255c324003b309c43`:
+  [JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/50782973768)
+  and [provider/backup instrumentation](https://github.com/pragyancreates/shoppi-android/actions/runs/50782973880)
+  passed, including a separate PID probing the production lock. Debug test APK
+  `501ddbeb5c53fd85dd5eb08b5d6b367fbc97aff2949fb38f75c38318f1da2cdd`.
+  This revision predates the full app worker and scheduling checks.
