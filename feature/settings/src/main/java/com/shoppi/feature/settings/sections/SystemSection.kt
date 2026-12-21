@@ -92,6 +92,7 @@ fun SystemSection(
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
+                        ready.authorize()
                         val out = context.contentResolver.openOutputStream(uri)
                             ?: throw IOException("No output stream for export URI")
                         out.use { output ->

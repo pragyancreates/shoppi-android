@@ -1,6 +1,10 @@
 package com.shoppi.data.auth
 
 import com.shoppi.data.clock.Clock
+import com.shoppi.model.auth.Role
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +41,40 @@ class SessionManager(
     private var generation = 0L
 
     val state: StateFlow<SessionState> = _state.asStateFlow()
+
+    /** Bind delayed work to this unlock, even across sign-out and re-entry as the same user. */
+    fun adminCheck(loadActiveRole: suspend (String) -> Role?): suspend () -> Unit {
+        val actor = state.value as? SessionState.Unlocked
+        return {
+            check(actor != null && state.value === actor &&
+                loadActiveRole(actor.userId) == Role.ADMIN && state.value === actor)
+        }
+    }
+
+    /** A changed role requires a fresh unlock so all role-bound routes are disposed. */
+    suspend fun monitorAccount(observe: (String) -> Flow<String?>) {
+        state.collectLatest { actor ->
+            if (actor !is SessionState.Unlocked) return@collectLatest
+            var initial: Role? = null
+            try {
+                observe(actor.userId).collect { stored ->
+                    val role = stored?.let { Role.fromStorage(it) }
+                    if (role == null || (initial != null && role != initial)) {
+                        lockIfCurrent(actor)
+                    }
+                    initial = role
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                lockIfCurrent(actor)
+            }
+        }
+    }
+
+    private fun lockIfCurrent(actor: SessionState.Unlocked) = synchronized(lockMonitor) {
+        if (state.value === actor) lock()
+    }
 
     val isLocked: Boolean
         get() = _state.value is SessionState.Locked

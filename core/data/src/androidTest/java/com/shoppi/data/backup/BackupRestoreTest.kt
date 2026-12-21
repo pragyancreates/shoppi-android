@@ -51,6 +51,7 @@ class BackupRestoreTest {
     private val providersToClose = mutableListOf<AppDatabaseProvider>()
     private val databaseNamesToClean = mutableListOf<String>()
     private var hashedPassword: String = ""
+    private var captureCheck: () -> suspend () -> Unit = { {} }
 
     @Before
     fun setUp() {
@@ -102,6 +103,7 @@ class BackupRestoreTest {
         km: DatabaseKeyManager,
         hasCompleted: suspend () -> Boolean,
     ): BackupRepository = BackupRepository(
+        captureAdminCheck = { captureCheck() },
         context = context,
         databaseProvider = p,
         keyManager = km,
@@ -147,6 +149,46 @@ class BackupRestoreTest {
             assertThat(sha256Hex(live)).isEqualTo(altered)
             assertThat(sha256Hex(provider.rollbackFile())).isEqualTo(rollback)
             assertThat(provider.restoreMarkerFile().readText()).isEqualTo(marker)
+        }
+    }
+
+    @Test
+    fun revocationAfterProofLeavesLiveDatabaseOpenAndUnchanged() = runBlocking {
+        seedBasic()
+        val zip = tempZip("revoke_")
+        repository.exportBackup(Role.ADMIN, PASSPHRASE, zip)
+        tamperLive()
+        val db = provider.database()
+        val dao = db.localUserDao()
+        val session = com.shoppi.data.auth.SessionManager(object : Clock {
+            override fun nowMillis() = FIXED_NOW
+        })
+        for (change in listOf("demote", "disable", "logout")) {
+            dao.update(user())
+            session.unlock("user-1")
+            val verified = repository.inspectBackup(zip, PASSPHRASE)
+            var reads = 0
+            captureCheck = {
+                session.adminCheck { id ->
+                    if (++reads == 2) {
+                        when (change) {
+                            "demote" -> dao.update(user().copy(role = "inventor"))
+                            "disable" -> dao.update(user().copy(isActive = false))
+                            else -> session.lock()
+                        }
+                    }
+                    dao.getById(id)?.takeIf { it.isActive }?.let { Role.fromStorage(it.role) }
+                }
+            }
+            val failure = runCatching {
+                repository.installVerifiedBackup(verified, PASSPHRASE, Role.ADMIN)
+            }.exceptionOrNull()
+            assertThat(failure).isInstanceOf(IllegalStateException::class.java)
+            assertThat(reads).isEqualTo(2)
+            assertThat(db.isOpen).isTrue()
+            assertThat(db.stockItemDao().getById("item-junk")).isNotNull()
+            assertThat(restartCalls.get()).isEqualTo(0)
+            repository.discardCandidate(verified)
         }
     }
 

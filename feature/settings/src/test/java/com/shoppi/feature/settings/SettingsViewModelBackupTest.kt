@@ -321,6 +321,34 @@ class SettingsViewModelBackupTest {
     }
 
     @Test
+    fun `inactive account cannot start export`() = runTest(dispatcher) {
+        unlockAdmin()
+        val vm = newViewModel()
+        advanceUntilIdle()
+        reachExportPassphrase(vm)
+        liveRole = null
+        vm.onEvent(SettingsEvent.BackupExportPassphraseConfirmed("backup-pass-123", "backup-pass-123"))
+        advanceUntilIdle()
+        assertThat(fake.exportCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `picker cannot release export after logout and same account reentry`() = runTest(dispatcher) {
+        unlockAdmin()
+        val vm = newViewModel()
+        advanceUntilIdle()
+        reachExportPassphrase(vm)
+        vm.onEvent(SettingsEvent.BackupExportPassphraseConfirmed("backup-pass-123", "backup-pass-123"))
+        advanceUntilIdle()
+        val ready = vm.uiState.value.backupState as BackupUiState.ExportReady
+        ready.authorize()
+        sessionManager.lock()
+        unlockAdmin()
+        assertThat(runCatching { ready.authorize() }.isFailure).isTrue()
+        vm.onEvent(SettingsEvent.BackupDismissed)
+    }
+
+    @Test
     fun `demotion after inspection prevents install`() = runTest(dispatcher) {
         fake.inspectResult = verifiedBackup()
         unlockAdmin()
