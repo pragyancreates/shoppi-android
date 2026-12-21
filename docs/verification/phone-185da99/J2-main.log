@@ -1,0 +1,110 @@
+﻿--------- beginning of system
+--------- beginning of main
+12-21 20:41:53.364  1751  1790 I ShoppiBenchmark: checkpoint=tab-navigation-start journey=warm-direction-J2-warm-return-to-dashboard fixture=BASELINE counts="2000 items | 50000 movements | 500 orders" expectedSkus=2000 invoiceReadiness="No invoices yet" loginTimeoutMs=15000 warmups=2 samples=5 pollIntervalMs=100 visibleBoundsWaitUpToMs=500
+12-21 20:42:42.873  1751  1790 I ShoppiBenchmark: Benchmark fixture ready: shoppi-b04-v1/BASELINE/2026-12-21 | 2000 items | 50000 movements | 500 orders
+12-21 20:42:55.124  1751  1790 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:42:55.163  1751  1790 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:42:55.239  1751  1790 I ShoppiBenchmark: Local login fields populated
+12-21 20:43:02.080  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:02.370  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:11.453  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:11.529  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:12.196  3384  3384 I ShoppiProbe: invoice.publishQuery#1
+12-21 20:43:12.370  3384  3384 I ShoppiProbe: invoice.paging.load.attempt#1
+12-21 20:43:12.370  3384  3384 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-21 20:43:12.390  3384  3384 I ShoppiProbe: invoice.paging.rows.fetched#1.count=0
+12-21 20:43:12.390  3384  3384 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-21 20:43:12.391  3384  3384 I ShoppiProbe: invoice.paging.rows.returned#1.count=0
+12-21 20:43:12.391  3384  3384 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-21 20:43:13.346  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:13.902  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:15.544  3384  3384 I ShoppiProbe: invoice.publishQuery#2
+12-21 20:43:15.554  3384  3384 I ShoppiProbe: invoice.paging.load.attempt#2
+12-21 20:43:15.554  3384  3384 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-21 20:43:15.566  3384  3384 I ShoppiProbe: invoice.paging.rows.fetched#2.count=0
+12-21 20:43:15.567  3384  3384 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-21 20:43:15.567  3384  3384 I ShoppiProbe: invoice.paging.rows.returned#2.count=0
+12-21 20:43:15.567  3384  3384 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-21 20:43:15.853  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:16.420  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:17.330  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:19.026  3384  3384 I ShoppiProbe: invoice.publishQuery#3
+12-21 20:43:19.037  3384  3384 I ShoppiProbe: invoice.paging.load.attempt#3
+12-21 20:43:19.037  3384  3384 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-21 20:43:19.058  3384  3384 I ShoppiProbe: invoice.paging.rows.fetched#3.count=0
+12-21 20:43:19.058  3384  3384 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-21 20:43:19.058  3384  3384 I ShoppiProbe: invoice.paging.rows.returned#3.count=0
+12-21 20:43:19.058  3384  3384 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-21 20:43:22.869  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:24.527  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:26.751  1751  1790 I ShoppiBenchmark: checkpoint=warm-invoice-to-dashboard tapToObservedContentMs=4125 tapDispatchMs=163 observedPollMs=3962 outgoingGoneWaitMs=397 outgoingLabel="No invoices yet" setupPollIntervalMs=100 visibleBoundsWaitUpToMs=500 overhead="UiAutomator click dispatch + bounded SearchCondition polling (up-to-500ms visibleBounds waits); no explicit sleep or waitForIdle" note=observer-time-not-precise-latency-first-appearance-not-slide-settled-frame-timing-primary
+12-21 20:43:29.553  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:33.249  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:34.840  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:38.770  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:42.079  3384  3384 I ShoppiProbe: invoice.publishQuery#4
+12-21 20:43:42.088  3384  3384 I ShoppiProbe: invoice.paging.load.attempt#4
+12-21 20:43:42.088  3384  3384 I ShoppiProbe: invoice.paging.loadAll.attempt#4
+12-21 20:43:42.099  3384  3384 I ShoppiProbe: invoice.paging.rows.fetched#4.count=0
+12-21 20:43:42.100  3384  3384 I ShoppiProbe: invoice.paging.loadAll.outcome.success#4
+12-21 20:43:42.100  3384  3384 I ShoppiProbe: invoice.paging.rows.returned#4.count=0
+12-21 20:43:42.100  3384  3384 I ShoppiProbe: invoice.paging.load.outcome.success#4
+12-21 20:43:44.558  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:46.206  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:48.374  1751  1790 I ShoppiBenchmark: checkpoint=warm-invoice-to-dashboard tapToObservedContentMs=3952 tapDispatchMs=158 observedPollMs=3794 outgoingGoneWaitMs=336 outgoingLabel="No invoices yet" setupPollIntervalMs=100 visibleBoundsWaitUpToMs=500 overhead="UiAutomator click dispatch + bounded SearchCondition polling (up-to-500ms visibleBounds waits); no explicit sleep or waitForIdle" note=observer-time-not-precise-latency-first-appearance-not-slide-settled-frame-timing-primary
+12-21 20:43:51.340  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:55.501  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:43:58.691  3384  3384 I ShoppiProbe: invoice.publishQuery#5
+12-21 20:43:58.701  3384  3384 I ShoppiProbe: invoice.paging.load.attempt#5
+12-21 20:43:58.701  3384  3384 I ShoppiProbe: invoice.paging.loadAll.attempt#5
+12-21 20:43:58.714  3384  3384 I ShoppiProbe: invoice.paging.rows.fetched#5.count=0
+12-21 20:43:58.714  3384  3384 I ShoppiProbe: invoice.paging.loadAll.outcome.success#5
+12-21 20:43:58.714  3384  3384 I ShoppiProbe: invoice.paging.rows.returned#5.count=0
+12-21 20:43:58.714  3384  3384 I ShoppiProbe: invoice.paging.load.outcome.success#5
+12-21 20:43:59.009  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:00.597  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:03.756  3384  3384 I ShoppiProbe: invoice.publishQuery#6
+12-21 20:44:03.764  3384  3384 I ShoppiProbe: invoice.paging.load.attempt#6
+12-21 20:44:03.764  3384  3384 I ShoppiProbe: invoice.paging.loadAll.attempt#6
+12-21 20:44:03.776  3384  3384 I ShoppiProbe: invoice.paging.rows.fetched#6.count=0
+12-21 20:44:03.776  3384  3384 I ShoppiProbe: invoice.paging.loadAll.outcome.success#6
+12-21 20:44:03.776  3384  3384 I ShoppiProbe: invoice.paging.rows.returned#6.count=0
+12-21 20:44:03.776  3384  3384 I ShoppiProbe: invoice.paging.load.outcome.success#6
+12-21 20:44:06.330  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:07.969  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:10.071  1751  1790 I ShoppiBenchmark: checkpoint=warm-invoice-to-dashboard tapToObservedContentMs=3916 tapDispatchMs=157 observedPollMs=3759 outgoingGoneWaitMs=329 outgoingLabel="No invoices yet" setupPollIntervalMs=100 visibleBoundsWaitUpToMs=500 overhead="UiAutomator click dispatch + bounded SearchCondition polling (up-to-500ms visibleBounds waits); no explicit sleep or waitForIdle" note=observer-time-not-precise-latency-first-appearance-not-slide-settled-frame-timing-primary
+12-21 20:44:12.871  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:17.004  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:20.175  3384  3384 I ShoppiProbe: invoice.publishQuery#7
+12-21 20:44:20.182  3384  3384 I ShoppiProbe: invoice.paging.load.attempt#7
+12-21 20:44:20.183  3384  3384 I ShoppiProbe: invoice.paging.loadAll.attempt#7
+12-21 20:44:20.194  3384  3384 I ShoppiProbe: invoice.paging.rows.fetched#7.count=0
+12-21 20:44:20.194  3384  3384 I ShoppiProbe: invoice.paging.loadAll.outcome.success#7
+12-21 20:44:20.194  3384  3384 I ShoppiProbe: invoice.paging.rows.returned#7.count=0
+12-21 20:44:20.194  3384  3384 I ShoppiProbe: invoice.paging.load.outcome.success#7
+12-21 20:44:20.430  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:22.009  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:25.269  3384  3384 I ShoppiProbe: invoice.publishQuery#8
+12-21 20:44:25.278  3384  3384 I ShoppiProbe: invoice.paging.load.attempt#8
+12-21 20:44:25.278  3384  3384 I ShoppiProbe: invoice.paging.loadAll.attempt#8
+12-21 20:44:25.290  3384  3384 I ShoppiProbe: invoice.paging.rows.fetched#8.count=0
+12-21 20:44:25.290  3384  3384 I ShoppiProbe: invoice.paging.loadAll.outcome.success#8
+12-21 20:44:25.290  3384  3384 I ShoppiProbe: invoice.paging.rows.returned#8.count=0
+12-21 20:44:25.290  3384  3384 I ShoppiProbe: invoice.paging.load.outcome.success#8
+12-21 20:44:27.629  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:29.262  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:31.481  1751  1790 I ShoppiBenchmark: checkpoint=warm-invoice-to-dashboard tapToObservedContentMs=3847 tapDispatchMs=154 observedPollMs=3693 outgoingGoneWaitMs=419 outgoingLabel="No invoices yet" setupPollIntervalMs=100 visibleBoundsWaitUpToMs=500 overhead="UiAutomator click dispatch + bounded SearchCondition polling (up-to-500ms visibleBounds waits); no explicit sleep or waitForIdle" note=observer-time-not-precise-latency-first-appearance-not-slide-settled-frame-timing-primary
+12-21 20:44:34.212  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:38.349  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:41.831  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:43.395  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:46.796  3384  3384 I ShoppiProbe: invoice.publishQuery#9
+12-21 20:44:46.805  3384  3384 I ShoppiProbe: invoice.paging.load.attempt#9
+12-21 20:44:46.805  3384  3384 I ShoppiProbe: invoice.paging.loadAll.attempt#9
+12-21 20:44:46.816  3384  3384 I ShoppiProbe: invoice.paging.rows.fetched#9.count=0
+12-21 20:44:46.816  3384  3384 I ShoppiProbe: invoice.paging.loadAll.outcome.success#9
+12-21 20:44:46.816  3384  3384 I ShoppiProbe: invoice.paging.rows.returned#9.count=0
+12-21 20:44:46.816  3384  3384 I ShoppiProbe: invoice.paging.load.outcome.success#9
+12-21 20:44:49.239  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:50.856  3384  3384 I ShoppiProbe: dashboard=start thread=main
+12-21 20:44:53.090  1751  1790 I ShoppiBenchmark: checkpoint=warm-invoice-to-dashboard tapToObservedContentMs=3832 tapDispatchMs=146 observedPollMs=3686 outgoingGoneWaitMs=414 outgoingLabel="No invoices yet" setupPollIntervalMs=100 visibleBoundsWaitUpToMs=500 overhead="UiAutomator click dispatch + bounded SearchCondition polling (up-to-500ms visibleBounds waits); no explicit sleep or waitForIdle" note=observer-time-not-precise-latency-first-appearance-not-slide-settled-frame-timing-primary

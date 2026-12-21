@@ -1,0 +1,134 @@
+﻿--------- beginning of system
+--------- beginning of main
+12-21 20:45:11.892  4403  4425 I ShoppiBenchmark: checkpoint=tab-navigation-start journey=J1-cold-dashboard-ready fixture=BASELINE counts="2000 items | 50000 movements | 500 orders" expectedSkus=2000 invoiceReadiness="No invoices yet" loginTimeoutMs=15000 warmups=2 samples=5 pollIntervalMs=100 visibleBoundsWaitUpToMs=500
+12-21 20:46:01.417  4403  4425 I ShoppiBenchmark: Benchmark fixture ready: shoppi-b04-v1/BASELINE/2026-12-21 | 2000 items | 50000 movements | 500 orders
+12-21 20:46:13.475  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:46:13.502  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:46:13.574  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:46:20.479  5823  5823 I ShoppiProbe: dashboard=start thread=main
+12-21 20:46:20.769  5823  5823 I ShoppiProbe: dashboard=start thread=main
+12-21 20:46:29.752  5823  5823 I ShoppiProbe: dashboard=start thread=main
+12-21 20:46:29.910  5823  5823 I ShoppiProbe: dashboard=start thread=main
+12-21 20:46:29.964  5823  5823 I ShoppiProbe: dashboard=start thread=main
+12-21 20:46:40.574  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:46:40.598  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:46:40.665  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:46:47.414  5964  5964 I ShoppiProbe: dashboard=start thread=main
+12-21 20:46:47.706  5964  5964 I ShoppiProbe: dashboard=start thread=main
+12-21 20:46:52.593  5964  5964 I ShoppiProbe: dashboard=start thread=main
+12-21 20:46:52.595  5964  5964 I ShoppiProbe: dashboard=start thread=main
+12-21 20:46:52.637  5964  5964 I ShoppiProbe: dashboard=start thread=main
+12-21 20:47:01.477  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:47:01.496  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:47:01.555  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:47:16.978  6165  6165 I ShoppiProbe: dashboard=start thread=main
+12-21 20:47:17.279  6165  6165 I ShoppiProbe: dashboard=start thread=main
+12-21 20:47:22.010  6165  6165 I ShoppiProbe: dashboard=start thread=main
+12-21 20:47:22.078  6165  6165 I ShoppiProbe: dashboard=start thread=main
+12-21 20:47:22.647  4403  4425 I ShoppiBenchmark: checkpoint=J1-endpoint automationInclusiveMs=26780 marker=metrics+attention+poCounts
+12-21 20:47:27.943  6165  6165 I ShoppiProbe: dashboard=start thread=main
+12-21 20:47:46.696  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:47:46.720  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:47:46.788  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:47:57.861  6339  6339 I ShoppiProbe: dashboard=start thread=main
+12-21 20:47:58.145  6339  6339 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:02.869  6339  6339 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:02.884  6339  6339 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:13.601  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:48:13.623  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:48:13.682  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:48:20.448  6446  6446 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:20.734  6446  6446 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:25.438  6446  6446 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:25.569  6446  6446 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:25.570  6446  6446 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:25.605  6446  6446 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:38.585  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:48:38.609  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:48:38.679  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:48:45.441  6632  6632 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:45.754  6632  6632 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:50.300  6632  6632 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:50.543  6632  6632 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:50.544  6632  6632 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:50.619  6632  6632 I ShoppiProbe: dashboard=start thread=main
+12-21 20:48:51.166  4403  4425 I ShoppiBenchmark: checkpoint=J1-endpoint automationInclusiveMs=22651 marker=metrics+attention+poCounts
+12-21 20:48:57.889  6632  6632 I ShoppiProbe: dashboard=start thread=main
+12-21 20:49:12.708  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:49:12.733  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:49:12.796  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:49:19.470  6777  6777 I ShoppiProbe: dashboard=start thread=main
+12-21 20:49:19.776  6777  6777 I ShoppiProbe: dashboard=start thread=main
+12-21 20:49:24.319  6777  6777 I ShoppiProbe: dashboard=start thread=main
+12-21 20:49:24.440  6777  6777 I ShoppiProbe: dashboard=start thread=main
+12-21 20:49:24.470  6777  6777 I ShoppiProbe: dashboard=start thread=main
+12-21 20:49:35.100  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:49:35.143  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:49:35.217  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:49:41.941  6884  6884 I ShoppiProbe: dashboard=start thread=main
+12-21 20:49:42.235  6884  6884 I ShoppiProbe: dashboard=start thread=main
+12-21 20:49:47.070  6884  6884 I ShoppiProbe: dashboard=start thread=main
+12-21 20:49:47.072  6884  6884 I ShoppiProbe: dashboard=start thread=main
+12-21 20:49:47.087  6884  6884 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:00.732  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:50:00.761  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:50:00.838  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:50:07.518  7103  7103 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:07.823  7103  7103 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:12.685  7103  7103 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:12.727  7103  7103 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:12.747  7103  7103 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:13.088  4403  4425 I ShoppiBenchmark: checkpoint=J1-endpoint automationInclusiveMs=22928 marker=metrics+attention+poCounts
+12-21 20:50:20.159  7103  7103 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:35.837  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:50:35.864  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:50:35.924  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:50:42.658  7243  7243 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:42.946  7243  7243 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:47.686  7243  7243 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:47.814  7243  7243 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:47.815  7243  7243 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:47.830  7243  7243 I ShoppiProbe: dashboard=start thread=main
+12-21 20:50:58.476  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:50:58.497  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:50:58.567  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:51:05.029  7351  7351 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:05.313  7351  7351 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:10.055  7351  7351 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:10.106  7351  7351 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:10.122  7351  7351 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:23.304  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:51:23.335  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:51:23.404  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:51:30.180  7585  7585 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:30.479  7585  7585 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:35.294  7585  7585 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:35.349  7585  7585 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:35.364  7585  7585 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:35.871  4403  4425 I ShoppiBenchmark: checkpoint=J1-endpoint automationInclusiveMs=22421 marker=metrics+attention+poCounts
+12-21 20:51:42.729  7585  7585 I ShoppiProbe: dashboard=start thread=main
+12-21 20:51:57.552  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:51:57.577  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:51:57.660  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:52:04.325  7811  7811 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:04.632  7811  7811 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:13.570  7811  7811 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:13.713  7811  7811 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:13.715  7811  7811 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:24.436  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:52:24.460  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:52:24.528  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:52:31.263  7969  7969 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:31.547  7969  7969 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:36.370  7969  7969 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:36.372  7969  7969 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:36.404  7969  7969 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:49.345  4403  4425 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:52:49.371  4403  4425 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:52:49.451  4403  4425 I ShoppiBenchmark: Local login fields populated
+12-21 20:52:56.239  8212  8212 I ShoppiProbe: dashboard=start thread=main
+12-21 20:52:56.544  8212  8212 I ShoppiProbe: dashboard=start thread=main
+12-21 20:53:05.642  8212  8212 I ShoppiProbe: dashboard=start thread=main
+12-21 20:53:05.663  8212  8212 I ShoppiProbe: dashboard=start thread=main
+12-21 20:53:06.104  4403  4425 I ShoppiBenchmark: checkpoint=J1-endpoint automationInclusiveMs=26608 marker=metrics+attention+poCounts
+12-21 20:53:11.619  8212  8212 I ShoppiProbe: dashboard=start thread=main
