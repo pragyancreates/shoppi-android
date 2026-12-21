@@ -39,7 +39,7 @@ jobs:
       - name: Exercise provider and backup restore
         run: |
           ./gradlew :core:data:connectedDebugAndroidTest --no-daemon --max-workers=2 --console=plain \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.shoppi.data.db.AppDatabaseProviderRecoveryTest,com.shoppi.data.backup.BackupRestoreTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.shoppi.data.db.AppDatabaseProviderRecoveryTest,com.shoppi.data.backup.BackupRestoreTest,com.shoppi.data.voucher.VoucherBackfillTest
       - name: Record results and APK hashes
         if: always()
         run: |
@@ -53,6 +53,7 @@ jobs:
               print(t.get('name'))
               for error in t:
                   print((error.text or '')[:1200])
+          assert any(t.get('name') == 'largeLegacyStoreRepairsOnce' for t in tests)
           assert len(tests) >= 30 and all(len(t) == 0 for t in tests)
           PY
       - name: Exercise graph and worker with synthetic configuration
@@ -75,5 +76,6 @@ jobs:
               for error in t:
                   print(error.get('message'), (error.text or '')[:1600])
           assert any(t.get('name') == 'unresolvedRecoveryBlocksGraphWorkerAndScheduling' for t in tests)
-          assert len(tests) >= 9 and all(len(t) == 0 for t in tests)
+          assert any(t.get('name') == 'failedBootstrapWithholdsProvidersUntilRetry' for t in tests)
+          assert len(tests) >= 10 and all(len(t) == 0 for t in tests)
           PY

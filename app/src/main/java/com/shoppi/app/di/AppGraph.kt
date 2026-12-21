@@ -1,5 +1,8 @@
 package com.shoppi.app.di
 
+import com.shoppi.app.StartupCompany
+import com.shoppi.app.validateStartup
+
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -393,19 +396,36 @@ class AppGraph(
     private var initialized = false
 
     suspend fun init(allowFirstInstall: Boolean = true): AppGraph {
-        if (initialized) {
-            check(databaseProvider.availableForSync())
-            publishSyncProvidersIfNeeded()
-            return this
-        }
-        return initMutex.withLock {
+        start(allowFirstInstall)
+        return this
+    }
+
+    private suspend fun readStartupCompany(): StartupCompany {
+        val company = companyDao.getFirstLiveCompany()
+        return StartupCompany(company?.onboardingCompletedAt != null, company != null)
+    }
+
+    internal suspend fun start(
+        allowFirstInstall: Boolean,
+        beforeRepair: suspend () -> Unit = {},
+    ): StartupCompany =
+        initMutex.withLock {
             if (initialized) {
                 check(databaseProvider.availableForSync())
+                val company = readStartupCompany()
                 publishSyncProvidersIfNeeded()
-                return@withLock this
+                return@withLock company
             }
             try {
-                buildGraph(allowFirstInstall)
+                validateStartup(
+                    build = { buildGraph(allowFirstInstall) },
+                    repair = {
+                        beforeRepair()
+                        voucherBackfillRepository.ensureBackfilled()
+                    },
+                    readCompany = ::readStartupCompany,
+                    publish = ::publishReadyGraph,
+                )
             } catch (failure: Throwable) {
                 if (::databaseProvider.isInitialized) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
@@ -414,9 +434,7 @@ class AppGraph(
                 }
                 throw failure
             }
-            this
         }
-    }
 
     /**
      * Wave #5: idempotently (re)publish the process-wide sync providers when
@@ -697,7 +715,6 @@ class AppGraph(
         // flows consume one graph-scoped repository; the notice
         // store reuses the shared per-file DataStore registry.
         sessionManager = SessionManager(ElapsedRealtimeClock)
-        syncUiScope.launch { sessionManager.monitorAccount(localUserDao::observeActiveRole) }
         backupRepository = BackupRepository(
             captureAdminCheck = { sessionManager.adminCheck(::activeRole) },
             context = appContext,
@@ -783,6 +800,13 @@ class AppGraph(
                 // Gate fix SECONDARY: live ack resync of master row_version.
                 versionWriter = ProductionMasterVersionWriter(database),
             )
+        }
+    }
+
+    private fun publishReadyGraph() {
+        syncUiScope.launch { sessionManager.monitorAccount(localUserDao::observeActiveRole) }
+        initialized = true
+        if (cloudConfig.isConfigured) {
             publishSyncProvidersIfNeeded()
             // FIX R1: Application.onCreate's seed runs before init() has
             // published schedulingDeps, so it is a no-op. Seed HERE as well:
@@ -795,7 +819,6 @@ class AppGraph(
             }
         }
 
-        initialized = true
     }
 
     private fun sharedDataStore(file: File): DataStore<Preferences> =

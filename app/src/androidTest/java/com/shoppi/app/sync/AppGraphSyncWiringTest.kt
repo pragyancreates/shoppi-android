@@ -74,6 +74,22 @@ class AppGraphSyncWiringTest {
         assertThat(infos[0].state).isEqualTo(WorkInfo.State.ENQUEUED)
     }
 
+    @Test fun failedBootstrapWithholdsProvidersUntilRetry(): Unit = runBlocking {
+        org.junit.Assume.assumeTrue(graph.isCloudConfigured())
+        val failure = java.io.IOException()
+        val result = runCatching {
+            graph.start(allowFirstInstall = true) {
+                check(SyncGraph.engineProvider == null && SyncGraph.schedulingDeps == null)
+                throw failure
+            }
+        }
+        check(result.exceptionOrNull() === failure)
+        check(SyncGraph.engineProvider == null && SyncGraph.schedulingDeps == null)
+        val company = graph.start(allowFirstInstall = false)
+        check(!company.completed && !company.exists)
+        check(SyncGraph.engineProvider?.current() != null && SyncGraph.schedulingDeps != null)
+    }
+
     @Test fun unresolvedRecoveryBlocksGraphWorkerAndScheduling() = runBlocking {
         graph.init()
         org.junit.Assume.assumeTrue(graph.isCloudConfigured())
