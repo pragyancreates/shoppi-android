@@ -17,6 +17,23 @@ class SessionManagerTest {
     private val manager = SessionManager(clock)
 
     @Test
+    fun `delayed unlock waits for return and respects first stop across recreation`() {
+        for (elapsed in listOf(299_999L, 300_000L, 300_001L, -1L)) {
+            val session = SessionManager(clock)
+            clock.now = 1000L
+            session.onBackgrounded()
+            clock.advance(120_000L)
+            session.onBackgrounded()
+            session.unlock("alice")
+            assertThat(session.isLocked).isTrue()
+            clock.now = 1000L + elapsed
+            session.onForegrounded()
+            session.onForegrounded()
+            assertThat(session.isLocked).isEqualTo(elapsed != 299_999L)
+        }
+    }
+
+    @Test
     fun `starts locked`() {
         assertThat(manager.state.value).isEqualTo(SessionState.Locked)
         assertThat(manager.isLocked).isTrue()
