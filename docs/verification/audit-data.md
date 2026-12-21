@@ -147,6 +147,24 @@ No historical DA01 spike is credited.
   Isolate the worker from process graph initialization, require both enqueues
   to return an operation and await completion before comparing IDs.
 
+### Ticket 05 passing revision
+
+`d41bb1b6972a882e9bacd5845e6ad43d65393e27`, including remediation through
+`4d37ace`: [JVM passed](https://github.com/pragyancreates/shoppi-android/actions/runs/50788851711)
+and [hosted emulator passed](https://github.com/pragyancreates/shoppi-android/actions/runs/50788851699).
+30 provider/restore and 9 graph/worker cases passed. The interruption matrix
+reopened twice per boundary, checking the invoice, pending operation and
+presence of the candidate-only company. Partial copies and injected ENOSPC
+left the original recoverable. The second PID failed to acquire ownership
+until close. An unresolved marker blocked graph reuse, engine access and
+foreground stamping. WorkManager replacement produced a new ID.
+
+SHA-256 from the emulator job:
+
+- Data test APK: `7c13b7987f4b282c376eaf22c212de8a68dff25dd4b26132f088d571cc025d87`
+- App test APK: `d02865a89230a18f960b3a72acb6e5cc49e1d2559815f3532540235d4db82332`
+- Debug app APK: `f2b3101f51ab022b34610babe4ac5d546a7b38f9d4bc508dfcd079f5c5bfa579`
+
 # DA03 · Background lock deadline (ticket 09)
 
 2026-12-21 · Base `bb505ab`. The [regression run](https://github.com/pragyancreates/shoppi-android/actions/runs/50782612818)

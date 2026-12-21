@@ -6,9 +6,11 @@ See [recovery and session tickets](../../../.scratch/master-plan/map.md#04-11-re
 
 ## DA01 · Protect the sole database copy
 
-- [ ] Inspect BackupRepository restore steps, AppDatabaseProvider and AppDatabaseProviderRecoveryTest. Build a matrix of marker, live file, rollback and interrupted phases.
-- [ ] Preserve the last valid copy on uncertain failure. Persist phase and expected identity, check copy success, prove the expected store before clearing recovery state and keep retries idempotent.
-- [ ] Verify failed first read, key unavailability, cancellation, full disk, partial copy, corrupt candidate and missing rollback. Reopen twice and compare seeded invoices, identity and outbox. Never accept accidental empty creation.
+- [x] Inspect BackupRepository restore steps, AppDatabaseProvider and AppDatabaseProviderRecoveryTest. Build a matrix of marker, live file, rollback and interrupted phases.
+- [x] Preserve the last valid copy on uncertain failure. Persist phase and expected identity, check copy success, prove the expected store before clearing recovery state and keep retries idempotent.
+- [x] Verify failed first read, key unavailability, cancellation, full disk, partial copy, corrupt candidate and missing rollback. Reopen twice and compare seeded invoices, identity and outbox. Never accept accidental empty creation.
+
+[Ticket 05 hosted evidence and limits](../../verification/audit-data.md#ticket-05-passing-revision). Disk exhaustion was injected. Physical checks are deferred — pending device availability.
 
 ## DA02 · Revalidate live roles
 
