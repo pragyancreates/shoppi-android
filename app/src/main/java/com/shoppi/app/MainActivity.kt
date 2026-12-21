@@ -132,6 +132,31 @@ import kotlinx.coroutines.launch
  */
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
+    private val frameThread = android.os.HandlerThread("window600")
+    private lateinit var frameHandler: android.os.Handler
+    private val samples = ArrayDeque<Pair<Long, Long>>()
+    private var missed = 0
+    private val frameListener = android.view.Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
+        missed += dropped
+        val vsync = metrics.getMetric(android.view.FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
+        val duration = metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION)
+        samples.addLast(vsync to duration)
+        if (samples.size > 180) samples.removeFirst()
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            val start = event.eventTime * 1_000_000L
+            val x = event.x.toInt()
+            frameHandler.postDelayed({
+                val rows = samples.filter { it.first - start in 0L until 600_000_000L }
+                    .map { it.second }.sorted()
+                Log.i("ShoppiBenchmark", "window600 x=$x start=$start droppedTotal=$missed frames=${rows.size} " +
+                    "overBudget=${rows.count { it > 16_666_667L }} ns=${rows.joinToString(",")}")
+            }, 1100)
+        }
+        return super.dispatchTouchEvent(event)
+    }
 
     private val startState = mutableStateOf<AppStartState>(AppStartState.Loading)
     private val startupRetry = mutableStateOf<(() -> Unit)?>(null)
@@ -181,6 +206,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        frameThread.start()
+        frameHandler = android.os.Handler(frameThread.looper)
+        window.addOnFrameMetricsAvailableListener(frameListener, frameHandler)
         enableEdgeToEdge()
 
         // Retained across configuration changes: a fresh graph per
@@ -334,6 +362,8 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        window.removeOnFrameMetricsAvailableListener(frameListener)
+        frameThread.quitSafely()
         // Clear only if still registered as ourselves, so destroying an
         // old instance during recreation cannot clear the new one.
         appGraph?.clearCurrentBiometricActivity(this)

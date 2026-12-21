@@ -388,6 +388,7 @@ class TabNavigationBenchmark {
     ) {
         val (tapX, tapY) = bottomTabTapPoint(device, bottomBarLabel)
         val tapStart = SystemClock.elapsedRealtime()
+        Log.i("ShoppiBenchmark", "measuredTap=$checkpoint x=$tapX start=${System.nanoTime()}")
         check(device.click(tapX, tapY)) {
             "Bottom tab tap not dispatched: $bottomBarLabel"
         }
