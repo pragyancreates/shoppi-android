@@ -888,7 +888,13 @@ class DashboardViewModel internal constructor(
 
         insightComputationJob = viewModelScope.launch {
             DashboardPerfTrace.insightRecomputeStart()
-            val (reorderSection, anomalySection) = withContext(insightDispatcher) {
+            val dispatcher = if (BuildConfig.DASHBOARD_PERF_PROBES &&
+                android.util.Log.isLoggable("ShoppiMain", android.util.Log.VERBOSE)
+            ) Dispatchers.Main.immediate else insightDispatcher
+            val (reorderSection, anomalySection) = withContext(dispatcher) {
+                if (BuildConfig.DASHBOARD_PERF_PROBES) {
+                    android.util.Log.i("ShoppiProbe", "dashboard=start thread=${Thread.currentThread().name}")
+                }
                 val worker = coroutineContext
                 val reorderSection: DashboardSectionState<ReorderSectionData> = when {
                     reorderReady -> {
