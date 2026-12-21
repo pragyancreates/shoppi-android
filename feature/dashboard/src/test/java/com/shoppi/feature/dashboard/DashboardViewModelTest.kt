@@ -624,6 +624,35 @@ class DashboardViewModelTest {
             .isEqualTo(0)
     }
 
+    @Test fun coveredWriteUsesFreshMovementSnapshotBeforeStartingAnalysis() {
+        val items = MutableStateFlow(INSIGHT_ITEMS)
+        val analytics = FakeAnalyticsRepository().apply { itemsFactory = { items } }
+        val vm = newViewModel(analytics = analytics, clockMillis = INSIGHT_NOW)
+        dispatcher.scheduler.advanceUntilIdle()
+        var starts = 0
+        vm.onAnalysisStart = { starts++ }
+        vm.onPause()
+        items.value = INSIGHT_ITEMS.drop(1)
+        dispatcher.scheduler.advanceUntilIdle()
+        analytics.fullMovements = emptyList()
+        vm.onResume()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(starts).isEqualTo(1)
+        assertThat((vm.uiState.value.anomalies as DashboardSectionState.Ready).value.count).isEqualTo(0)
+    }
+
+    @Test fun expiredMovementsDropOnResumeWithoutAWrite() {
+        var now = INSIGHT_NOW
+        val vm = newViewModel(clock = object : Clock { override fun nowMillis() = now })
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat((vm.uiState.value.anomalies as DashboardSectionState.Ready).value.count).isGreaterThan(0)
+        vm.onPause()
+        now += 31L * 86_400_000
+        vm.onResume()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat((vm.uiState.value.anomalies as DashboardSectionState.Ready).value.count).isEqualTo(0)
+    }
+
     @Test fun insightSectionsStartLoadingThenReadyWithCapsAndCounts() {
         val viewModel = newViewModel(clockMillis = INSIGHT_NOW)
         val initial = viewModel.uiState.value
