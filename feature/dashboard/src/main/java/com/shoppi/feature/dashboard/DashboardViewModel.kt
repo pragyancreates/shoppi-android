@@ -302,6 +302,9 @@ class DashboardViewModel internal constructor(
     private var insightSuppliersJob: Job? = null
     private var insightMovementsJob: Job? = null
     private var insightComputationJob: Job? = null
+    internal var onAnalysisStart: () -> Unit = {}
+
+    fun onPause() = Unit
     private var poCountsJob: Job? = null
     private var poCountsRequest = 0L
     private var undoExpiryJob: Job? = null
@@ -905,6 +908,7 @@ class DashboardViewModel internal constructor(
                             .filter { it.status == "active" }
                             .sortedBy { it.name.lowercase() }
                         val leadTimeBySupplierId = suppliers.associate { it.partyId to it.leadTimeDays }
+                        onAnalysisStart()
                         val analyses = analyzeAllItems(
                             items = activeItems.map { item ->
                                 ReorderItemInput(

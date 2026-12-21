@@ -598,6 +598,36 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
     }
 
+    @Test fun coveredWritesAnalyzeOnlyOnceOnReturnAndUnchangedReturnsSkipAnalysis() {
+        val items = MutableStateFlow(INSIGHT_ITEMS)
+        val analytics = FakeAnalyticsRepository().apply { itemsFactory = { items } }
+        val vm = newViewModel(analytics = analytics, clockMillis = INSIGHT_NOW)
+        var starts = 0
+        vm.onAnalysisStart = { starts++ }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(starts).isGreaterThan(0)
+        starts = 0
+        fun resume() {
+            vm.updateRole(Role.ADMIN)
+            vm.reloadDismissals()
+            vm.onResume()
+            dispatcher.scheduler.advanceUntilIdle()
+        }
+        vm.onPause()
+        resume()
+        assertThat(starts).isEqualTo(0)
+        vm.onPause()
+        items.value = INSIGHT_ITEMS.filterNot { it.id == "item-v1" }
+        dispatcher.scheduler.advanceUntilIdle()
+        items.value = emptyList()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(starts).isEqualTo(0)
+        resume()
+        assertThat(starts).isEqualTo(1)
+        assertThat((vm.uiState.value.reorderSuggestions as DashboardSectionState.Ready).value.totalVisible)
+            .isEqualTo(0)
+    }
+
     @Test fun insightSectionsStartLoadingThenReadyWithCapsAndCounts() {
         val viewModel = newViewModel(clockMillis = INSIGHT_NOW)
         val initial = viewModel.uiState.value
