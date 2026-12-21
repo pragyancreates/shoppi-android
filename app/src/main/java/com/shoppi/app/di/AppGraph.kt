@@ -421,7 +421,7 @@ class AppGraph(
         }
         SyncGraph.engineProvider = object : SyncEngineProvider {
             override suspend fun current(): SyncEngine? =
-                if (initialized && cloudConfig.isConfigured) syncEngine else null
+                if (initialized && cloudConfig.isConfigured && databaseProvider.availableForSync()) syncEngine else null
         }
         SyncGraph.schedulingDeps = object : SyncSchedulingDeps {
             override fun isConfigured(): Boolean = cloudConfig.isConfigured
@@ -759,7 +759,7 @@ class AppGraph(
             )
             SyncGraph.engineProvider = object : SyncEngineProvider {
                 override suspend fun current(): SyncEngine? =
-                    if (initialized && cloudConfig.isConfigured) syncEngine else null
+                    if (initialized && cloudConfig.isConfigured && databaseProvider.availableForSync()) syncEngine else null
             }
             SyncGraph.schedulingDeps = object : SyncSchedulingDeps {
                 override fun isConfigured(): Boolean = cloudConfig.isConfigured

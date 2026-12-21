@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.junit.After
 import org.junit.Assert.fail
 import org.junit.Before
@@ -67,6 +68,74 @@ class AppDatabaseProviderRecoveryTest {
             File(dir, name + ".restore-marker").delete()
             context.deleteDatabase(name)
         }
+    }
+
+    @Test
+    fun restoreCloseRequiresReleasedReaderAndPersistsLaterCommit() = runBlocking {
+        seedCompany("first", "First")
+        val db = provider.database()
+        val file = provider.databaseFile()
+        val before = file.readBytes()
+        SQLiteDatabase.openDatabase(
+            file.path, keyManager.existingKey(), null, SQLiteDatabase.OPEN_READONLY, null,
+        ).use { reader ->
+            // SAVEPOINT starts a deferred transaction; a consumed cursor alone
+            // releases its snapshot. Assert the old snapshot after another commit.
+            reader.execSQL("SAVEPOINT pinned")
+            fun count() = reader.rawQuery("SELECT count(*) FROM companies", null).use {
+                check(it.moveToFirst())
+                it.getInt(0)
+            }
+            assertThat(count()).isEqualTo(1)
+            db.companyDao().insert(company("second", "Second"))
+            assertThat(count()).isEqualTo(1)
+            assertThat(file.readBytes()).isEqualTo(before)
+            assertThat(File(file.path + "-wal").length()).isGreaterThan(0L)
+            val failure = runCatching { provider.closeForRestore() }.exceptionOrNull()
+            assertThat(failure).hasMessageThat().contains("busy=1")
+            assertThat(db.isOpen).isTrue()
+            reader.execSQL("RELEASE pinned")
+        }
+        provider.closeForRestore()
+        assertThat(file.readBytes()).isNotEqualTo(before)
+        assertThat(File(file.path + "-wal").length()).isEqualTo(0L)
+        writeMarker()
+        repeat(2) {
+            assertThat(provider.database().companyDao().getById("second")?.name).isEqualTo("Second")
+            provider.closeForRestore()
+        }
+    }
+
+    @Test
+    fun missingAndEmptyRecoveryStoresAreNeverInitialized() = runBlocking {
+        keyManager.getOrCreateKey()
+        writeMarker()
+        assertThat(runCatching { provider.database() }.isFailure).isTrue()
+        assertThat(provider.databaseFile().exists()).isFalse()
+        provider.databaseFile().createNewFile()
+        assertThat(runCatching { provider.database() }.isFailure).isTrue()
+        assertThat(provider.databaseFile().length()).isEqualTo(0L)
+        assertThat(markerFile().exists()).isTrue()
+    }
+
+    @Test
+    fun wrongKeyLeavesClosedLiveAndRollbackUntouched() = runBlocking {
+        seedCompany("first", "First")
+        provider.closeForRestore()
+        val main = provider.databaseFile()
+        val bytes = main.readBytes()
+        main.copyTo(rollbackFile(""))
+        writeMarker()
+        val wrong = DatabaseKeyManager(testDataStores.create(File(context.cacheDir, "$databaseName.wrong.preferences_pb")))
+        wrong.getOrCreateKey()
+        val other = AppDatabaseProvider(context, wrong, databaseName)
+        providersToClose += other
+        assertThat(runCatching { other.database() }.isFailure).isTrue()
+        assertThat(main.readBytes()).isEqualTo(bytes)
+        assertThat(rollbackFile("").readBytes()).isEqualTo(bytes)
+        assertThat(markerFile().exists()).isTrue()
+        assertThat(provider.database().companyDao().getById("first")?.name).isEqualTo("First")
+        Unit
     }
 
     @Test

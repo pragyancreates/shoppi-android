@@ -21,12 +21,17 @@ class DatabaseKeyManager(
     private val dataStore: DataStore<Preferences>,
 ) {
 
-    suspend fun getOrCreateKey(): ByteArray = mutex.withLock {
+    suspend fun getOrCreateKey(): ByteArray = loadKey(allowCreation = true)
+
+    suspend fun existingKey(): ByteArray = loadKey(allowCreation = false)
+
+    private suspend fun loadKey(allowCreation: Boolean): ByteArray = mutex.withLock {
         val preferences = dataStore.data.first()
         val ciphertextBase64 = preferences[KEY_CIPHERTEXT]
         val ivBase64 = preferences[KEY_IV]
 
         if (ciphertextBase64 == null && ivBase64 == null) {
+            check(allowCreation) { "Existing database key unavailable" }
             val dbKey = ByteArray(DB_KEY_BYTES).also { SecureRandom().nextBytes(it) }
             val (ciphertext, iv) = encrypt(dbKey)
             dataStore.edit { editable ->
