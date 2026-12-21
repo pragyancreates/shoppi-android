@@ -21,17 +21,21 @@ class DatabaseKeyManager(
     private val dataStore: DataStore<Preferences>,
 ) {
 
-    suspend fun getOrCreateKey(): ByteArray = loadKey(allowCreation = true)
+    private enum class KeyUse { FIRST_INSTALL, EXISTING, CREATE_OR_LOAD }
 
-    suspend fun existingKey(): ByteArray = loadKey(allowCreation = false)
+    suspend fun getOrCreateKey(): ByteArray = loadKey(KeyUse.CREATE_OR_LOAD)
 
-    private suspend fun loadKey(allowCreation: Boolean): ByteArray = mutex.withLock {
+    suspend fun existingKey(): ByteArray = loadKey(KeyUse.EXISTING)
+
+    suspend fun createFirstInstallKey(): ByteArray = loadKey(KeyUse.FIRST_INSTALL)
+
+    private suspend fun loadKey(use: KeyUse): ByteArray = mutex.withLock {
         val preferences = dataStore.data.first()
         val ciphertextBase64 = preferences[KEY_CIPHERTEXT]
         val ivBase64 = preferences[KEY_IV]
 
         if (ciphertextBase64 == null && ivBase64 == null) {
-            check(allowCreation) { "Existing database key unavailable" }
+            check(use != KeyUse.EXISTING) { "Existing database key unavailable" }
             val dbKey = ByteArray(DB_KEY_BYTES).also { SecureRandom().nextBytes(it) }
             val (ciphertext, iv) = encrypt(dbKey)
             dataStore.edit { editable ->
@@ -47,6 +51,7 @@ class DatabaseKeyManager(
             throw IllegalStateException(CORRUPT_PREFS_MESSAGE)
         }
 
+        check(use != KeyUse.FIRST_INSTALL) { "Database missing for an existing key" }
         val ciphertext = decodeBase64(ciphertextBase64)
         val iv = decodeBase64(ivBase64)
         return@withLock decrypt(ciphertext = ciphertext, iv = iv)

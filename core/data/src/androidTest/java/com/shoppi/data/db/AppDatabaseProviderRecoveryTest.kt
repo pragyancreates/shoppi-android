@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.TestDataStores
 import com.shoppi.database.ShoppiDatabase
+import com.shoppi.database.ShoppiDatabaseFactory
 import com.shoppi.database.entity.CompanyEntity
 import com.shoppi.database.entity.InvoiceEntity
 import com.shoppi.database.entity.SyncOutboxEntity
@@ -158,6 +159,16 @@ class AppDatabaseProviderRecoveryTest {
     }
 
     @Test
+    fun missingMainAfterSetupIsNotAFirstInstall() = runBlocking {
+        seedCompany("existing", "Original")
+        provider.closeForRestore()
+        check(provider.databaseFile().delete())
+        assertThat(runCatching { provider.database() }.isFailure).isTrue()
+        assertThat(provider.databaseFile().exists()).isFalse()
+        Unit
+    }
+
+    @Test
     fun missingAndEmptyRecoveryStoresAreNeverInitialized() = runBlocking {
         keyManager.getOrCreateKey()
         writeMarker()
@@ -225,11 +236,13 @@ class AppDatabaseProviderRecoveryTest {
         // Restored live = a different valid DB seeded under another name with same key.
         val restoredName = "shoppi_recovery_restored_" + System.nanoTime() + ".db"
         databaseNamesToClean += restoredName
-        val restoredProvider = AppDatabaseProvider(context, keyManager, restoredName)
-        providersToClose += restoredProvider
-        seedCompanyInto(restoredProvider, "company-restored", "Restored Traders")
-        runBlocking { restoredProvider.closeForRestore() }
-        val restoredFile = restoredProvider.databaseFile()
+        val restored = ShoppiDatabaseFactory.create(context, keyManager.existingKey(), restoredName)
+        try {
+            restored.companyDao().insert(company("company-restored", "Restored Traders"))
+        } finally {
+            restored.close()
+        }
+        val restoredFile = context.getDatabasePath(restoredName)
         Files.copy(restoredFile.toPath(), provider.databaseFile().toPath(), StandardCopyOption.REPLACE_EXISTING)
         deleteSidecars(restoredFile)
         writeMarker()
@@ -375,11 +388,6 @@ class AppDatabaseProviderRecoveryTest {
 
     private fun seedCompany(id: String, name: String) {
         val db = runBlocking { provider.database() }
-        runBlocking { db.companyDao().insert(company(id, name)) }
-    }
-
-    private fun seedCompanyInto(p: AppDatabaseProvider, id: String, name: String) {
-        val db = runBlocking { p.database() }
         runBlocking { db.companyDao().insert(company(id, name)) }
     }
 

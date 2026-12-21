@@ -45,15 +45,22 @@ class AppDatabaseProvider(
         val live = databaseFile()
         val marker = restoreMarkerFile()
         if (!marker.exists()) {
-            check(!rollbackFile().exists()) { "Unresolved rollback" }
-            val key = if (live.exists()) {
+            check((sidecars + "").none { rollbackFile(it).exists() }) { "Unresolved rollback" }
+            if (live.exists()) {
                 check(live.isFile && live.length() > 0) { "Empty database" }
-                keyManager.existingKey()
-            } else {
-                check(sidecars.none { File(live.path + it).exists() })
-                keyManager.getOrCreateKey()
+                return ShoppiDatabaseFactory.create(appContext, keyManager.existingKey(), databaseName)
             }
-            return ShoppiDatabaseFactory.create(appContext, key, databaseName)
+            check(sidecars.none { File(live.path + it).exists() })
+            val fresh = ShoppiDatabaseFactory.create(appContext, keyManager.createFirstInstallKey(), databaseName)
+            try {
+                // Room is lazy. Materialize the first store before handing out
+                // a handle so a normal close cannot leave just the new key.
+                fresh.companyDao().getFirstLiveCompany()
+                return fresh
+            } catch (failure: Throwable) {
+                fresh.close()
+                throw failure
+            }
         }
 
         val key = keyManager.existingKey()
