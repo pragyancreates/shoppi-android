@@ -290,7 +290,7 @@ class WorkloadBenchmark {
     /** UiAutomator's bounded condition wait avoids explicit sleeps in measured journeys. */
     private fun waitVisible(selector: BySelector, timeoutMs: Long = BenchAppDriver.WAIT_MS): UiObject2 =
         device.wait(
-            object : SearchCondition<UiObject2> {
+            object : SearchCondition<UiObject2>() {
                 override fun apply(searchable: Searchable): UiObject2? =
                     try {
                         searchable.findObjects(selector).firstOrNull { !it.visibleBounds.isEmpty }

@@ -318,7 +318,7 @@ class TabNavigationBenchmark {
      */
     private fun bottomTabTapPoint(device: UiDevice, bottomBarLabel: String): Pair<Int, Int> {
         val point = device.wait(
-            object : SearchCondition<Pair<Int, Int>> {
+            object : SearchCondition<Pair<Int, Int>>() {
                 override fun apply(searchable: Searchable): Pair<Int, Int>? =
                     try {
                         val node = findBottomTab(device, bottomBarLabel) ?: return null
@@ -418,7 +418,7 @@ class TabNavigationBenchmark {
         description: String,
     ) {
         val ready = device.wait(
-            object : SearchCondition<Boolean> {
+            object : SearchCondition<Boolean>() {
                 override fun apply(searchable: Searchable): Boolean =
                     try {
                         selectors.all { selector ->
@@ -451,7 +451,7 @@ class TabNavigationBenchmark {
      */
     private fun awaitTextGone(device: UiDevice, label: String, timeoutMs: Long) {
         val gone = device.wait(
-            object : SearchCondition<Boolean> {
+            object : SearchCondition<Boolean>() {
                 override fun apply(searchable: Searchable): Boolean =
                     try {
                         searchable.findObjects(BenchAppDriver.text(label))
