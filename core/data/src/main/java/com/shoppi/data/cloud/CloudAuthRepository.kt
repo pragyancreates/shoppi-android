@@ -1,5 +1,7 @@
 package com.shoppi.data.cloud
 
+import com.shoppi.data.cloud.sync.StoreSync
+
 import com.shoppi.data.clock.Clock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -63,7 +65,9 @@ class CloudAuthRepository(
         if (!cleanEmail.contains("@")) return CloudAuthOutcome.InvalidCredentials
 
         // Identity provider differs; everything after authentication is shared.
-        return completeSignIn(gateway.signInWithPassword(cleanEmail, cleanPassword))
+        return StoreSync.changeLink {
+            completeSignIn(gateway.signInWithPassword(cleanEmail, cleanPassword))
+        }
     }
 
     /**
@@ -73,7 +77,7 @@ class CloudAuthRepository(
      * role backstop and outcomes stay byte-for-byte identical (Dv2).
      */
     suspend fun signInWithGoogle(idToken: String): CloudAuthOutcome =
-        completeSignIn(gateway.signInWithGoogleIdToken(idToken))
+        StoreSync.changeLink { completeSignIn(gateway.signInWithGoogleIdToken(idToken)) }
 
     private suspend fun completeSignIn(authResult: GatewayAuthResult): CloudAuthOutcome {
         val authUserId = when (authResult) {
@@ -171,7 +175,7 @@ class CloudAuthRepository(
      * of outcome (web `useRoleSession.ts:353-373`).
      */
     suspend fun signOut() {
-        revokeAndClear()
+        StoreSync.changeLink { revokeAndClear() }
     }
 
     /**
@@ -180,7 +184,7 @@ class CloudAuthRepository(
      * Settings block can distinguish a clean unlink from an offline revoke.
      * Never touches local shop data, the local unlock, or the last-user row.
      */
-    suspend fun signOutForSettings(): Boolean = revokeAndClear()
+    suspend fun signOutForSettings(): Boolean = StoreSync.changeLink { revokeAndClear() }
 
     /** Session presence only. Sign-in persists this before detection/import,
      *  so it is NOT sufficient to claim the store is linked. */

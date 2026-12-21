@@ -212,7 +212,7 @@ class AppDatabaseProvider(
      * after this call the next [database] builds a fresh instance over
      * whatever file is then on disk. Mutex-guarded against [database].
      */
-    suspend fun closeForRestore() {
+    suspend fun closeForRestore() = com.shoppi.data.cloud.sync.StoreSync.changeLink(restore = true) {
         mutex.withLock {
             cachedDatabase?.close()
             cachedDatabase = null

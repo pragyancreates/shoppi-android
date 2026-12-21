@@ -1,5 +1,7 @@
 package com.shoppi.data.cloud
 
+import com.shoppi.data.cloud.sync.StoreSync
+
 import android.database.SQLException
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.db.TransactionRunner
@@ -82,7 +84,24 @@ class CloudImportRepository(
         target: ImportTarget,
         signingAuthUserId: String,
     ): CloudImportResult {
-        val result = try {
+        val result = StoreSync.changeLink { importTransaction(mapped, target, signingAuthUserId) }
+        if (result is CloudImportResult.Success) {
+            try {
+                afterCommit(result.summary.companyId, mapped.capturedHeadSeq)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Committed import stands; the next pass's first-pass guard heals.
+            }
+        }
+        return result
+    }
+
+    private suspend fun importTransaction(
+        mapped: MappedImport,
+        target: ImportTarget,
+        signingAuthUserId: String,
+    ): CloudImportResult = try {
         transactionRunner.inTransaction { db ->
             // (a) C2 backstop: the bundle must contain an admin AND the signer
             // must map to one of the imported admin users. The VM gates too.
@@ -202,18 +221,6 @@ class CloudImportRepository(
         CloudImportResult.Failure(integrity.reason)
     } catch (mapping: ImportMappingException) {
         CloudImportResult.Failure(CloudImportFailure.MappingFailed(mapping.entityKind))
-    }
-        if (result is CloudImportResult.Success) {
-            try {
-                afterCommit(result.summary.companyId, mapped.capturedHeadSeq)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Committed import stands; the production hook records
-                // sync_last_error and the next pass's first-pass guard heals.
-            }
-        }
-        return result
     }
 
     /**
