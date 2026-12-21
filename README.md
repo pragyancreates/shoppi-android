@@ -1,4 +1,4 @@
-﻿# Shoppi for Android
+﻿# Shoppi for Android (In Active Development Phase)
 
 Shoppi is a native Android application written in Kotlin with Jetpack Compose. This repository is a sanitized source snapshot; it may not include internal planning material, configuration, or visual test baselines.
 
