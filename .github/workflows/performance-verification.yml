@@ -2,7 +2,7 @@ name: Performance verification
 
 on:
   push:
-    branches: [codex/expressive-integration, ticket/01-benchmark-harness, ticket/02-navigation, ticket/02-successor, ticket/03-search, integration/03-baseline]
+    branches: [ticket/02-navigation-baselines, ticket/03-search-baselines, integration/baselines]
     paths:
       - .github/workflows/performance-verification.yml
       - scripts/performance/**
@@ -11,6 +11,9 @@ on:
       - scripts/tests/**
       - docs/verification/ticket-02-navigation-baseline.md
       - docs/verification/navigation-0332207/**
+      - docs/verification/J2-*-415c66e.json
+      - docs/verification/ticket-03-search-baseline.md
+      - docs/verification/search-*/**
       - app/**
       - benchmark/**
       - core/**
@@ -31,7 +34,7 @@ concurrency:
 
 jobs:
   analyzer:
-    if: contains(fromJSON('["codex/expressive-integration","ticket/01-benchmark-harness","ticket/02-navigation","ticket/02-successor","ticket/03-search","integration/03-baseline"]'), github.ref_name) && github.ref_type == 'branch'
+    if: contains(fromJSON('["ticket/02-navigation-baselines","ticket/03-search-baselines","integration/baselines"]'), github.ref_name) && github.ref_type == 'branch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -41,7 +44,7 @@ jobs:
           persist-credentials: false
       - name: Run frame timing analyzer tests
         working-directory: scripts/performance
-        run: python3 -m unittest -v test_analyze_frame_timing.py
+        run: python3 -m unittest -v test_analyze_frame_timing.py test_search_evidence.py
       - name: Verify five Samsung CPU samples per cell and fixed-settle J4 series
         working-directory: docs/verification/navigation-0332207
         run: |
@@ -62,7 +65,7 @@ jobs:
           analyze J4 dashboardInvoicePingPongFrames BASELINE --heap-log J4-final.log
 
   powershell-guards:
-    if: contains(fromJSON('["codex/expressive-integration","ticket/01-benchmark-harness","ticket/02-navigation","ticket/02-successor","ticket/03-search","integration/03-baseline"]'), github.ref_name) && github.ref_type == 'branch'
+    if: contains(fromJSON('["ticket/02-navigation-baselines","ticket/03-search-baselines","integration/baselines"]'), github.ref_name) && github.ref_type == 'branch'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -90,7 +93,7 @@ jobs:
         run: pwsh -NoProfile -File ./scripts/tests/run-benchmark-diagnostic-integration.ps1
 
   benchmark-apks:
-    if: contains(fromJSON('["codex/expressive-integration","ticket/01-benchmark-harness","ticket/02-navigation","ticket/02-successor","ticket/03-search","integration/03-baseline"]'), github.ref_name) && github.ref_type == 'branch'
+    if: contains(fromJSON('["ticket/02-navigation-baselines","ticket/03-search-baselines","integration/baselines"]'), github.ref_name) && github.ref_type == 'branch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

@@ -1,0 +1,119 @@
+12-21 14:07:25.429 15406 15427 I ShoppiBenchmark: checkpoint=tab-navigation-start journey=fresh-process-keyboard fixture=POPULATED counts="2000 items | 50000 movements | 500 orders | 1000 invoices" expectedSkus=2000 invoiceReadiness="BINV-1000" loginTimeoutMs=15000 warmups=2 samples=5 pollIntervalMs=100 visibleBoundsWaitUpToMs=500
+12-21 14:08:11.506 15956 15983 I ShoppiPlan: filtered=false SEARCH invoices USING INDEX index_invoices_company_id_invoice_date_invoice_no (company_id=?)
+12-21 14:08:11.506 15956 15983 I ShoppiPlan: filtered=false CORRELATED SCALAR SUBQUERY 1
+12-21 14:08:11.506 15956 15983 I ShoppiPlan: filtered=false SEARCH il USING INDEX index_invoice_lines_invoice_id_position (invoice_id=?)
+12-21 14:08:11.506 15956 15983 I ShoppiPlan: filtered=false USE TEMP B-TREE FOR LAST TERM OF ORDER BY
+12-21 14:08:11.510 15956 15983 I ShoppiPlan: filtered=true SEARCH invoices USING INDEX index_invoices_company_id_invoice_date_invoice_no (company_id=?)
+12-21 14:08:11.510 15956 15983 I ShoppiPlan: filtered=true CORRELATED SCALAR SUBQUERY 1
+12-21 14:08:11.510 15956 15983 I ShoppiPlan: filtered=true SEARCH il USING INDEX index_invoice_lines_invoice_id_position (invoice_id=?)
+12-21 14:08:11.510 15956 15983 I ShoppiPlan: filtered=true USE TEMP B-TREE FOR LAST TERM OF ORDER BY
+12-21 14:08:49.204 16049 16049 I ShoppiProbe: invoice.publishQuery#1
+12-21 14:08:49.369 16049 16049 I ShoppiProbe: invoice.paging.load.attempt#1
+12-21 14:08:49.369 16049 16049 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-21 14:08:49.598 16049 16049 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-21 14:08:49.598 16049 16049 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-21 14:08:49.598 16049 16049 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-21 14:08:49.598 16049 16049 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-21 14:08:49.620 16049 16049 I ShoppiProbe: invoice.paging.load.attempt#2
+12-21 14:08:49.620 16049 16049 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-21 14:08:49.799 16049 16049 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-21 14:08:49.800 16049 16049 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-21 14:08:49.800 16049 16049 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-21 14:08:49.800 16049 16049 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-21 14:08:50.623 15406 15427 I ShoppiProbe: begin=discard-keyboard
+12-21 14:08:52.521 15406 15427 I ShoppiProbe: end=discard-keyboard
+12-21 14:09:20.051 16374 16374 I ShoppiProbe: invoice.publishQuery#1
+12-21 14:09:20.214 16374 16374 I ShoppiProbe: invoice.paging.load.attempt#1
+12-21 14:09:20.214 16374 16374 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-21 14:09:20.439 16374 16374 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-21 14:09:20.439 16374 16374 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-21 14:09:20.439 16374 16374 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-21 14:09:20.439 16374 16374 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-21 14:09:20.462 16374 16374 I ShoppiProbe: invoice.paging.load.attempt#2
+12-21 14:09:20.463 16374 16374 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-21 14:09:20.677 16374 16374 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-21 14:09:20.677 16374 16374 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-21 14:09:20.677 16374 16374 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-21 14:09:20.677 16374 16374 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-21 14:09:21.009 15406 15427 I ShoppiProbe: begin=discard-keyboard
+12-21 14:09:22.327 15406 15427 I ShoppiProbe: end=discard-keyboard
+12-21 14:09:49.891 16572 16572 I ShoppiProbe: invoice.publishQuery#1
+12-21 14:09:50.039 16572 16572 I ShoppiProbe: invoice.paging.load.attempt#1
+12-21 14:09:50.039 16572 16572 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-21 14:09:50.270 16572 16572 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-21 14:09:50.270 16572 16572 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-21 14:09:50.270 16572 16572 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-21 14:09:50.270 16572 16572 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-21 14:09:50.295 16572 16572 I ShoppiProbe: invoice.paging.load.attempt#2
+12-21 14:09:50.295 16572 16572 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-21 14:09:50.505 16572 16572 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-21 14:09:50.505 16572 16572 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-21 14:09:50.505 16572 16572 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-21 14:09:50.505 16572 16572 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-21 14:09:53.057 15406 15427 I ShoppiProbe: begin=sample-keyboard
+12-21 14:09:54.540 15406 15427 I ShoppiProbe: end=sample-keyboard
+12-21 14:09:54.541 15406 15427 I ShoppiBenchmark: checkpoint=sample-keyboard elapsedMs=1484
+12-21 14:10:23.938 16852 16852 I ShoppiProbe: invoice.publishQuery#1
+12-21 14:10:24.103 16852 16852 I ShoppiProbe: invoice.paging.load.attempt#1
+12-21 14:10:24.103 16852 16852 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-21 14:10:24.331 16852 16852 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-21 14:10:24.331 16852 16852 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-21 14:10:24.331 16852 16852 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-21 14:10:24.331 16852 16852 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-21 14:10:24.354 16852 16852 I ShoppiProbe: invoice.paging.load.attempt#2
+12-21 14:10:24.354 16852 16852 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-21 14:10:24.587 16852 16852 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-21 14:10:24.587 16852 16852 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-21 14:10:24.588 16852 16852 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-21 14:10:24.588 16852 16852 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-21 14:10:26.801 15406 15427 I ShoppiProbe: begin=sample-keyboard
+12-21 14:10:28.569 15406 15427 I ShoppiProbe: end=sample-keyboard
+12-21 14:10:28.569 15406 15427 I ShoppiBenchmark: checkpoint=sample-keyboard elapsedMs=1768
+12-21 14:10:58.661 17108 17108 I ShoppiProbe: invoice.publishQuery#1
+12-21 14:10:58.816 17108 17108 I ShoppiProbe: invoice.paging.load.attempt#1
+12-21 14:10:58.817 17108 17108 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-21 14:10:59.048 17108 17108 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-21 14:10:59.048 17108 17108 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-21 14:10:59.048 17108 17108 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-21 14:10:59.049 17108 17108 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-21 14:10:59.074 17108 17108 I ShoppiProbe: invoice.paging.load.attempt#2
+12-21 14:10:59.074 17108 17108 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-21 14:10:59.275 17108 17108 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-21 14:10:59.275 17108 17108 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-21 14:10:59.275 17108 17108 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-21 14:10:59.276 17108 17108 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-21 14:11:01.524 15406 15427 I ShoppiProbe: begin=sample-keyboard
+12-21 14:11:02.948 15406 15427 I ShoppiProbe: end=sample-keyboard
+12-21 14:11:02.948 15406 15427 I ShoppiBenchmark: checkpoint=sample-keyboard elapsedMs=1425
+12-21 14:11:32.964 17364 17364 I ShoppiProbe: invoice.publishQuery#1
+12-21 14:11:33.118 17364 17364 I ShoppiProbe: invoice.paging.load.attempt#1
+12-21 14:11:33.118 17364 17364 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-21 14:11:33.344 17364 17364 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-21 14:11:33.344 17364 17364 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-21 14:11:33.344 17364 17364 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-21 14:11:33.344 17364 17364 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-21 14:11:33.371 17364 17364 I ShoppiProbe: invoice.paging.load.attempt#2
+12-21 14:11:33.371 17364 17364 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-21 14:11:33.554 17364 17364 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-21 14:11:33.554 17364 17364 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-21 14:11:33.554 17364 17364 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-21 14:11:33.554 17364 17364 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-21 14:11:35.794 15406 15427 I ShoppiProbe: begin=sample-keyboard
+12-21 14:11:37.257 15406 15427 I ShoppiProbe: end=sample-keyboard
+12-21 14:11:37.258 15406 15427 I ShoppiBenchmark: checkpoint=sample-keyboard elapsedMs=1464
+12-21 14:12:07.165 17621 17621 I ShoppiProbe: invoice.publishQuery#1
+12-21 14:12:07.316 17621 17621 I ShoppiProbe: invoice.paging.load.attempt#1
+12-21 14:12:07.316 17621 17621 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-21 14:12:07.540 17621 17621 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-21 14:12:07.541 17621 17621 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-21 14:12:07.541 17621 17621 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-21 14:12:07.541 17621 17621 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-21 14:12:07.568 17621 17621 I ShoppiProbe: invoice.paging.load.attempt#2
+12-21 14:12:07.568 17621 17621 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-21 14:12:07.773 17621 17621 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-21 14:12:07.773 17621 17621 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-21 14:12:07.773 17621 17621 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-21 14:12:07.773 17621 17621 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-21 14:12:09.995 15406 15427 I ShoppiProbe: begin=sample-keyboard
+12-21 14:12:11.434 15406 15427 I ShoppiProbe: end=sample-keyboard
+12-21 14:12:11.434 15406 15427 I ShoppiBenchmark: checkpoint=sample-keyboard elapsedMs=1439

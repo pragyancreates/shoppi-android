@@ -1,0 +1,2 @@
+12-21 14:18:13.286 21989 22010 I ShoppiBenchmark: checkpoint=tab-navigation-start journey=fresh-process-suppliers fixture=BASELINE counts="2000 items | 50000 movements | 500 orders" expectedSkus=2000 invoiceReadiness="No invoices yet" loginTimeoutMs=15000 warmups=2 samples=5 pollIntervalMs=100 visibleBoundsWaitUpToMs=500
+12-21 14:19:30.106 21989 22010 I ShoppiProbe: begin=discard-suppliers
