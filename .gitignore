@@ -1,4 +1,6 @@
 .gradle/
+/base.apk
+__pycache__/
 build/
 **/build/
 local.properties
