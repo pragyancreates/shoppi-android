@@ -6,8 +6,8 @@
     processes. Timeout leaves adb/instrumentation alone and durable pending state blocks retries.
 #>
 param(
-    [ValidateSet('diagnostic','navigationFrames')][string]$Mode = 'diagnostic',
-    [ValidateSet('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames')][string]$Method,
+[ValidateSet('diagnostic','navigationFrames')][string]$Mode = 'diagnostic',
+[ValidateSet('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors','warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames')][string]$Method,
     [Parameter(Mandatory)][ValidatePattern('^\d{4}-\d{2}-\d{2}$')][string]$Anchor,
     [ValidatePattern('^[A-Za-z0-9_.:-]+$')][string]$Serial = '',
     [ValidateRange(1,86400)][int]$TimeoutSeconds = 180,
@@ -15,8 +15,8 @@ param(
     [string]$TargetApk = (Join-Path (Split-Path $PSScriptRoot -Parent) 'app\build\outputs\apk\benchmark\app-benchmark.apk')
 )
 $ErrorActionPreference = 'Stop'
-if ($Mode -ceq 'diagnostic' -and $Method -notin @('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady')) {
-    throw 'Diagnostic mode accepts only the three selector diagnostics.'
+if ($Mode -ceq 'diagnostic' -and $Method -notin @('catalogPagingSelector','invoiceDescriptionSelectorAndSuggestion','invoiceDescriptionSelectorAfterCatalogReady','dashboardSettledContentSelectors')) {
+    throw 'Diagnostic mode accepts only the four selector diagnostics.'
 }
 if ($Mode -ceq 'navigationFrames' -and $Method -notin @('warmDashboardToInvoiceFrames','warmInvoiceToDashboardFrames')) {
     throw 'Navigation frame mode accepts only the two warm directional TabNavigationBenchmark methods.'
@@ -88,11 +88,14 @@ try {
         if ($null -ne $p.ExitCode -and $p.ExitCode -ne 0) { throw "Instrumentation failed ($($p.ExitCode)); see $out and $err." }
         $text = (Get-Content -Raw -LiteralPath $out) + "`n" + (Get-Content -Raw -LiteralPath $err)
         $codes = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_CODE:\s*(-?\d+)\s*$'))
-        $summaries = @([regex]::Matches($text,'(?m)^OK \(1 tests?\)\s*$'))
-        $passedStatuses = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_STATUS_CODE:\s*0\s*$'))
-        if ($codes.Count -ne 1 -or $codes[0].Groups[1].Value -cne '-1' -or $summaries.Count -ne 1 -or $passedStatuses.Count -ne 1 -or
-            $text -match '(?im)FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE:\s*(?!0\s*$)-?\d+' -or
-            @([regex]::Matches($text,'(?m)^INSTRUMENTATION_STATUS_CODE:')).Count -ne 1) {
+        $class = if ($Mode -ceq 'navigationFrames') { "com.shoppi.benchmark.TabNavigationBenchmark" } else { "com.shoppi.benchmark.WorkloadSelectorDiagnostics" }
+        $identity = [regex]::Escape($class) + '(?:\r?\n)INSTRUMENTATION_STATUS: current=1(?:\r?\n)INSTRUMENTATION_STATUS: id=AndroidJUnitRunner(?:\r?\n)INSTRUMENTATION_STATUS: numtests=1(?:\r?\n)INSTRUMENTATION_STATUS: stream=[^\r\n]*(?:\r?\n)INSTRUMENTATION_STATUS: test=' + [regex]::Escape($Method)
+        $expected = '(?m)^INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 1(?:\r?\n)INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 0(?:\r?\n)INSTRUMENTATION_RESULT: stream=[^\r\n]*(?:\r?\n){0,2}Time:\s*[0-9.]+(?:\r?\n){0,2}OK \(1 test\)(?:\r?\n){0,2}INSTRUMENTATION_CODE: -1\s*$'
+        $summaries = @([regex]::Matches($text,'(?m)^OK \(1 test\)\s*$'))
+        $statuses = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_STATUS_CODE:'))
+        if ($codes.Count -ne 1 -or $codes[0].Groups[1].Value -cne '-1' -or $summaries.Count -ne 1 -or $statuses.Count -ne 2 -or
+            $text -notmatch $expected -or
+            $text -match '(?im)FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE:\s*(?![01]\s*$)-?\d+') {
             throw "No unambiguous successful one-test result (one pass, no skips/failures); see $out and $err."
         }
     } finally { $p.Dispose() }

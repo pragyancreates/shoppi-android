@@ -36,8 +36,34 @@ if ($all -match 'am instrument') {
         'INSTRUMENTATION_CODE: -1'
         exit 0
     }
+    $method = if ($all -match 'WorkloadSelectorDiagnostics#([A-Za-z0-9]+)') { $Matches[1] } else { 'catalogPagingSelector' }
+    if ($all -match 'TabNavigationBenchmark#([A-Za-z0-9]+)') { $method = $Matches[1] }
+    $class = if ($all -match 'TabNavigationBenchmark#') { 'com.shoppi.benchmark.TabNavigationBenchmark' } else { 'com.shoppi.benchmark.WorkloadSelectorDiagnostics' }
+    $test = if ($scenario.Variant -eq 'wrong-test') { 'wrongTest' } else { $method }
+    if ($scenario.Variant -ne 'no-start') {
+        $startTest = if ($scenario.Variant -eq 'mismatched-test') { 'wrongStartTest' } else { $test }
+        "INSTRUMENTATION_STATUS: class=$class"
+        'INSTRUMENTATION_STATUS: current=1'
+        'INSTRUMENTATION_STATUS: id=AndroidJUnitRunner'
+        'INSTRUMENTATION_STATUS: numtests=1'
+        'INSTRUMENTATION_STATUS: stream='
+        "INSTRUMENTATION_STATUS: test=$startTest"
+        'INSTRUMENTATION_STATUS_CODE: 1'
+    }
+    "INSTRUMENTATION_STATUS: class=$class"
+    'INSTRUMENTATION_STATUS: current=1'
+    'INSTRUMENTATION_STATUS: id=AndroidJUnitRunner'
+    'INSTRUMENTATION_STATUS: numtests=1'
+    'INSTRUMENTATION_STATUS: stream=.'
+    "INSTRUMENTATION_STATUS: test=$test"
     'INSTRUMENTATION_STATUS_CODE: 0'
-    'OK (1 test)'
+    if ($scenario.Variant -eq 'duplicate-pass') { 'INSTRUMENTATION_STATUS_CODE: 0' }
+    'INSTRUMENTATION_RESULT: stream='
+    ''
+    'Time: 1.0'
+    ''
+    if ($scenario.Variant -eq 'wrong-summary') { 'OK (2 tests)' } else { 'OK (1 test)' }
+    if ($scenario.Variant -eq 'skip') { 'INSTRUMENTATION_STATUS_CODE: -3' }
     'INSTRUMENTATION_CODE: -1'
     if ($scenario.ConflictingOutput) { 'INSTRUMENTATION_CODE: 0'; 'FAILURES!!!' }
     exit 0

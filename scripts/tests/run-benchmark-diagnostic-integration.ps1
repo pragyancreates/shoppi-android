@@ -82,6 +82,14 @@ Case 'APK hash mismatch' { $r=Invoke-Guard $fixture; Assert-True ($r.Code -ne 0 
 $fixture = New-Fixture 'conflicting-output' @{ Status='idle'; ConflictingOutput=$true }
 Case 'conflicting instrumentation output' { $r=Invoke-Guard $fixture; Assert-True ($r.Code -ne 0 -and $r.Output -match 'unambiguous successful one-test result') 'conflicting output refusal missing' }
 
+foreach ($variant in @('no-start','wrong-test','mismatched-test','duplicate-pass','wrong-summary','skip')) {
+    $fixture = New-Fixture "invalid-result-$variant" @{ Status='idle'; Variant=$variant }
+    Case "reject invalid result: $variant" {
+        $r=Invoke-Guard $fixture
+        Assert-True ($r.Code -ne 0 -and $r.Output -match 'unambiguous successful one-test result') "invalid result accepted: $($r.Output)"
+    }
+}
+
 $fixture = New-Fixture 'lock-contention' @{ Status='idle' }
 Case 'cross-runner mutex contention' {
     $lock = [Threading.Mutex]::new($false,$script:mutexName)

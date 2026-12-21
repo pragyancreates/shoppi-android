@@ -2,11 +2,12 @@ name: Performance verification
 
 on:
   push:
-    branches: [codex/expressive-integration]
+    branches: [codex/expressive-integration, ticket/01-benchmark-harness]
     paths:
       - .github/workflows/performance-verification.yml
       - scripts/performance/**
       - scripts/run-benchmark-diagnostic.ps1
+      - scripts/install-benchmark-pair.ps1
       - scripts/tests/**
       - app/**
       - benchmark/**
@@ -28,7 +29,7 @@ concurrency:
 
 jobs:
   analyzer:
-    if: github.ref == 'refs/heads/codex/expressive-integration'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -41,7 +42,7 @@ jobs:
         run: python3 -m unittest -v test_analyze_frame_timing.py
 
   powershell-guards:
-    if: github.ref == 'refs/heads/codex/expressive-integration'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -56,9 +57,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/tests/run-benchmark-diagnostic-integration.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/tests/benchmark-pair-offline.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   benchmark-apks:
-    if: github.ref == 'refs/heads/codex/expressive-integration'
+    if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -100,7 +103,13 @@ jobs:
           cd "$RUNNER_TEMP/shoppi-benchmark-apks"
           sha256sum app-benchmark.apk benchmark-benchmark.apk > SHA256SUMS
           sha256sum --check SHA256SUMS
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          target_signer=$("$apksigner" verify --print-certs app-benchmark.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          runner_signer=$("$apksigner" verify --print-certs benchmark-benchmark.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test -n "$target_signer" && test "$target_signer" = "$runner_signer"
+          printf '%s  %s\n' "$target_signer" 'shared debug signer SHA-256' > SIGNER-SHA256
           cat SHA256SUMS
+          cat SIGNER-SHA256
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-benchmark-apks-${{ github.sha }}
