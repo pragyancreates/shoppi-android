@@ -20,6 +20,10 @@ import com.shoppi.database.entity.StockItemEntity
 import com.shoppi.database.entity.SyncOutboxEntity
 import com.shoppi.database.entity.SyncStateEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -106,6 +110,7 @@ class SyncEngineMasterTest {
         var debt: ((String, String, String, String?) -> RpcOutcome)? = null
         var partyRows: (List<String>) -> List<JsonObject> = { emptyList() }
         var throwCancellationOnUpsert = false
+        var beforeReply: suspend () -> Unit = {}
         var maxSeq: Long = 0L
         var minSeq: Long? = null
 
@@ -129,6 +134,7 @@ class SyncEngineMasterTest {
         override suspend fun upsertMaster(table: String, row: JsonObject, expectedVersion: Long?): RpcOutcome {
             add("upsertMaster", "table" to table, "row" to row.toString(), "expected" to expectedVersion?.toString())
             if (throwCancellationOnUpsert) throw CancellationException("cancelled")
+            beforeReply()
             return upsert?.invoke(table, expectedVersion) ?: defaultOutcome ?: throw IllegalStateException("Unscripted upsertMaster")
         }
         override suspend fun deleteMasterRow(table: String, id: String, expectedVersion: Long?): RpcOutcome {
@@ -200,6 +206,81 @@ class SyncEngineMasterTest {
         financialReader = NoopFinancialReader, financialWriter = NoopFinancialWriter,
         mergeWriter = NoopMergeWriter, hasLocalBusinessRows = hasRows,
     )
+
+    @Test
+    fun `three triggers share one upload while edits proceed and conflict actions wait`(): Unit = runBlocking {
+        withTimeout(5000) {
+            val box = FakeOutboxDao()
+            box.insert(op("category", "cat1"))
+            box.insert(op("category", "other", status = "CONFLICT", id = "retry"))
+            val state = FakeStateDao().apply { link() }
+            val reader = Reader().apply { categories["cat1"] = category() }
+            val release = CompletableDeferred<Unit>()
+            val gw = HandGateway().apply { beforeReply = { release.await() } }
+            val passes = listOf(SyncTrigger.PERIODIC, SyncTrigger.FOREGROUND, SyncTrigger.MANUAL).map {
+                async(start = CoroutineStart.UNDISPATCHED) { engine(box, state, gw, reader).runSyncPass(it) }
+            }
+            val retry = async(start = CoroutineStart.UNDISPATCHED) { engine(box, state, gw, reader).retryOp("retry") }
+            assertThat(retry.isCompleted).isFalse()
+            val edit = op("category", "offline", stamp = null)
+            box.insert(edit)
+            assertThat(box.rows).contains(edit)
+            assertThat(gw.calls.count { it.method == "upsertMaster" }).isEqualTo(1)
+            release.complete(Unit)
+            passes.forEach { it.await() }
+            assertThat(retry.await()).isTrue()
+            assertThat(gw.calls.count { it.method == "upsertMaster" }).isEqualTo(1)
+            assertThat(box.rows).contains(edit)
+        }
+    }
+
+    @Test
+    fun `identity change cancels active and queued work and restore retires old engines`(): Unit = runBlocking {
+        withTimeout(5000) {
+            val box = FakeOutboxDao()
+            box.insert(op("category", "cat1"))
+            val state = FakeStateDao().apply { link() }
+            val reader = Reader().apply { categories["cat1"] = category() }
+            val gw = HandGateway().apply { beforeReply = { CompletableDeferred<Unit>().await() } }
+            val sync = engine(box, state, gw, reader)
+            val active = async(start = CoroutineStart.UNDISPATCHED) { sync.runPushOnly() }
+            val queued = async(start = CoroutineStart.UNDISPATCHED) { sync.discardUpload("category", "cat1") }
+            StoreSync.changeLink { state.link(linkId) }
+            active.join()
+            queued.join()
+            assertThat(active.isCancelled && queued.isCancelled).isTrue()
+            assertThat(box.countPending()).isEqualTo(1)
+            assertThat(state.rows).doesNotContainKey(SyncStateKeys.SYNC_LAST_PUSH_AT)
+            StoreSync.changeLink(restore = true) {}
+            expectThrows<CancellationException> { sync.runPushOnly() }
+            gw.beforeReply = {}
+            val fresh = engine(box, state, gw, reader)
+            box.throwOnGates = true
+            assertThat(fresh.runPushOnly().coverageFailed).isTrue()
+            box.throwOnGates = false
+            assertThat(fresh.runPushOnly().acked).isEqualTo(1)
+            assertThat(fresh.runPushOnly().acked).isEqualTo(0)
+        }
+    }
+
+    @Test
+    fun `late successful reply cannot acknowledge after unlink or replacement`(): Unit = runBlocking {
+        for (replacement in listOf(null, "replacement")) {
+            val box = FakeOutboxDao()
+            box.insert(op("category", "cat1"))
+            val state = FakeStateDao().apply { link() }
+            val gw = HandGateway().apply {
+                beforeReply = {
+                    state.deleteByKey("cloud_company_id")
+                    state.link(replacement)
+                }
+            }
+            val sync = engine(box, state, gw, Reader().apply { categories["cat1"] = category() })
+            expectThrows<CancellationException> { sync.runSyncPass(SyncTrigger.PERIODIC) }
+            assertThat(box.rows.single().status).isEqualTo("PENDING")
+            assertThat(state.rows).doesNotContainKey(SyncStateKeys.SYNC_LAST_PUSH_AT)
+        }
+    }
 
     // ---------- entity factories ----------
 
