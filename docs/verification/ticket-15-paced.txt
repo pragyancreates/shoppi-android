@@ -1,0 +1,618 @@
+--------- beginning of system
+--------- beginning of main
+12-22 00:12:30.118 32426 32447 I ShoppiBenchmark: checkpoint=tab-navigation-start journey=fresh-process-search fixture=POPULATED counts="2000 items | 50000 movements | 500 orders | 1000 invoices" expectedSkus=2000 invoiceReadiness="BINV-1000" loginTimeoutMs=15000 warmups=2 samples=5 pollIntervalMs=100 visibleBoundsWaitUpToMs=500
+12-22 00:13:17.203  1588  1645 I ShoppiPlan: filtered=false SEARCH invoices USING INDEX index_invoices_company_id_invoice_date_invoice_no (company_id=?)
+12-22 00:13:17.204  1588  1645 I ShoppiPlan: filtered=false CORRELATED SCALAR SUBQUERY 1
+12-22 00:13:17.204  1588  1645 I ShoppiPlan: filtered=false SEARCH il USING INDEX index_invoice_lines_invoice_id_position (invoice_id=?)
+12-22 00:13:17.204  1588  1645 I ShoppiPlan: filtered=false USE TEMP B-TREE FOR LAST TERM OF ORDER BY
+12-22 00:13:17.207  1588  1645 I ShoppiPlan: filtered=true SEARCH invoices USING INDEX index_invoices_company_id_invoice_date_invoice_no (company_id=?)
+12-22 00:13:17.207  1588  1645 I ShoppiPlan: filtered=true CORRELATED SCALAR SUBQUERY 1
+12-22 00:13:17.207  1588  1645 I ShoppiPlan: filtered=true SEARCH il USING INDEX index_invoice_lines_invoice_id_position (invoice_id=?)
+12-22 00:13:17.207  1588  1645 I ShoppiPlan: filtered=true USE TEMP B-TREE FOR LAST TERM OF ORDER BY
+12-22 00:13:20.457 32426 32447 I ShoppiBenchmark: Benchmark fixture ready: shoppi-b04-v1/POPULATED/2026-12-21 | 2000 items | 50000 movements | 500 orders | 1000 invoices
+12-22 00:13:43.922 32426 32447 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:13:43.947 32426 32447 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:13:44.003 32426 32447 I ShoppiBenchmark: Local login fields populated
+12-22 00:13:50.468  1948  2212 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:13:55.341  1948  2212 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:13:55.375  1948  2212 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:13:56.293  1948  1948 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:13:56.471  1948  1948 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:13:56.471  1948  1948 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:14:00.013  1948  1948 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:14:00.014  1948  1948 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:14:00.014  1948  1948 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:14:00.014  1948  1948 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:14:00.046  1948  1948 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:14:00.046  1948  1948 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:14:00.180  1948  1948 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:14:00.180  1948  1948 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:14:00.180  1948  1948 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:14:00.180  1948  1948 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:14:02.731 32426 32447 I ShoppiProbe: begin=discard-search
+12-22 00:14:03.064  1948  1948 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:14:03.112  1948  1948 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:14:03.112  1948  1948 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:14:03.178  1948  1948 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1000
+12-22 00:14:03.179  1948  1948 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:14:03.179  1948  1948 I ShoppiProbe: invoice.paging.rows.returned#3.count=25
+12-22 00:14:03.179  1948  1948 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:14:03.186  1948  1948 I ShoppiProbe: invoice.paging.load.attempt#4
+12-22 00:14:03.186  1948  1948 I ShoppiProbe: invoice.paging.loadAll.attempt#4
+12-22 00:14:03.260  1948  1948 I ShoppiProbe: invoice.paging.rows.fetched#4.count=1000
+12-22 00:14:03.260  1948  1948 I ShoppiProbe: invoice.paging.loadAll.outcome.success#4
+12-22 00:14:03.261  1948  1948 I ShoppiProbe: invoice.paging.rows.returned#4.count=25
+12-22 00:14:03.261  1948  1948 I ShoppiProbe: invoice.paging.load.outcome.success#4
+12-22 00:14:03.863  1948  1948 I ShoppiProbe: invoice.publishQuery#3
+12-22 00:14:03.884  1948  1948 I ShoppiProbe: invoice.paging.load.attempt#5
+12-22 00:14:03.884  1948  1948 I ShoppiProbe: invoice.paging.loadAll.attempt#5
+12-22 00:14:03.952  1948  1948 I ShoppiProbe: invoice.paging.rows.fetched#5.count=999
+12-22 00:14:03.952  1948  1948 I ShoppiProbe: invoice.paging.loadAll.outcome.success#5
+12-22 00:14:03.953  1948  1948 I ShoppiProbe: invoice.paging.rows.returned#5.count=25
+12-22 00:14:03.953  1948  1948 I ShoppiProbe: invoice.paging.load.outcome.success#5
+12-22 00:14:03.973  1948  1948 I ShoppiProbe: invoice.paging.load.attempt#6
+12-22 00:14:03.973  1948  1948 I ShoppiProbe: invoice.paging.loadAll.attempt#6
+12-22 00:14:04.042  1948  1948 I ShoppiProbe: invoice.paging.rows.fetched#6.count=999
+12-22 00:14:04.042  1948  1948 I ShoppiProbe: invoice.paging.loadAll.outcome.success#6
+12-22 00:14:04.042  1948  1948 I ShoppiProbe: invoice.paging.rows.returned#6.count=25
+12-22 00:14:04.042  1948  1948 I ShoppiProbe: invoice.paging.load.outcome.success#6
+12-22 00:14:04.544  1948  1948 I ShoppiProbe: invoice.publishQuery#4
+12-22 00:14:04.564  1948  1948 I ShoppiProbe: invoice.paging.load.attempt#7
+12-22 00:14:04.564  1948  1948 I ShoppiProbe: invoice.paging.loadAll.attempt#7
+12-22 00:14:04.592  1948  1948 I ShoppiProbe: invoice.paging.rows.fetched#7.count=99
+12-22 00:14:04.592  1948  1948 I ShoppiProbe: invoice.paging.loadAll.outcome.success#7
+12-22 00:14:04.592  1948  1948 I ShoppiProbe: invoice.paging.rows.returned#7.count=25
+12-22 00:14:04.592  1948  1948 I ShoppiProbe: invoice.paging.load.outcome.success#7
+12-22 00:14:04.615  1948  1948 I ShoppiProbe: invoice.paging.load.attempt#8
+12-22 00:14:04.615  1948  1948 I ShoppiProbe: invoice.paging.loadAll.attempt#8
+12-22 00:14:04.715  1948  1948 I ShoppiProbe: invoice.paging.rows.fetched#8.count=99
+12-22 00:14:04.715  1948  1948 I ShoppiProbe: invoice.paging.loadAll.outcome.success#8
+12-22 00:14:04.715  1948  1948 I ShoppiProbe: invoice.paging.rows.returned#8.count=25
+12-22 00:14:04.715  1948  1948 I ShoppiProbe: invoice.paging.load.outcome.success#8
+12-22 00:14:05.211  1948  1948 I ShoppiProbe: invoice.publishQuery#5
+12-22 00:14:05.228  1948  1948 I ShoppiProbe: invoice.paging.load.attempt#9
+12-22 00:14:05.228  1948  1948 I ShoppiProbe: invoice.paging.loadAll.attempt#9
+12-22 00:14:05.247  1948  1948 I ShoppiProbe: invoice.paging.rows.fetched#9.count=10
+12-22 00:14:05.247  1948  1948 I ShoppiProbe: invoice.paging.loadAll.outcome.success#9
+12-22 00:14:05.247  1948  1948 I ShoppiProbe: invoice.paging.rows.returned#9.count=10
+12-22 00:14:05.247  1948  1948 I ShoppiProbe: invoice.paging.load.outcome.success#9
+12-22 00:14:05.862  1948  1948 I ShoppiProbe: invoice.publishQuery#6
+12-22 00:14:05.880  1948  1948 I ShoppiProbe: invoice.paging.load.attempt#10
+12-22 00:14:05.880  1948  1948 I ShoppiProbe: invoice.paging.loadAll.attempt#10
+12-22 00:14:05.897  1948  1948 I ShoppiProbe: invoice.paging.rows.fetched#10.count=1
+12-22 00:14:05.897  1948  1948 I ShoppiProbe: invoice.paging.loadAll.outcome.success#10
+12-22 00:14:05.897  1948  1948 I ShoppiProbe: invoice.paging.rows.returned#10.count=1
+12-22 00:14:05.897  1948  1948 I ShoppiProbe: invoice.paging.load.outcome.success#10
+12-22 00:14:07.229 32426 32447 I ShoppiBenchmark: checkpoint=discard-last-key-to-row elapsedMs=2273
+12-22 00:14:07.229 32426 32447 I ShoppiProbe: end=discard-search
+12-22 00:14:07.229 32426 32447 I ShoppiBenchmark: checkpoint=discard-search elapsedMs=4498
+12-22 00:14:13.121 32426 32447 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:14:13.145 32426 32447 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:14:13.219 32426 32447 I ShoppiBenchmark: Local login fields populated
+12-22 00:14:24.036  2777  2804 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:14:33.147  2777  2804 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:14:33.254  2777  2804 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:14:33.559  2777  2804 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:14:34.101  2777  2777 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:14:34.279  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:14:34.280  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:14:34.499  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:14:34.500  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:14:34.500  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:14:34.500  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:14:34.523  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:14:34.523  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:14:34.735  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:14:34.735  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:14:34.735  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:14:34.735  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:14:36.917 32426 32447 I ShoppiProbe: begin=discard-search
+12-22 00:14:37.247  2777  2777 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:14:37.275  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:14:37.275  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:14:37.341  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1000
+12-22 00:14:37.341  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:14:37.341  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#3.count=25
+12-22 00:14:37.342  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:14:37.356  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#4
+12-22 00:14:37.356  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#4
+12-22 00:14:37.424  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#4.count=1000
+12-22 00:14:37.424  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#4
+12-22 00:14:37.424  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#4.count=25
+12-22 00:14:37.424  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#4
+12-22 00:14:37.893  2777  2777 I ShoppiProbe: invoice.publishQuery#3
+12-22 00:14:37.911  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#5
+12-22 00:14:37.911  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#5
+12-22 00:14:37.979  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#5.count=1000
+12-22 00:14:37.980  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#5
+12-22 00:14:37.980  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#5.count=25
+12-22 00:14:37.980  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#5
+12-22 00:14:37.990  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#6
+12-22 00:14:37.990  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#6
+12-22 00:14:38.059  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#6.count=1000
+12-22 00:14:38.059  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#6
+12-22 00:14:38.059  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#6.count=25
+12-22 00:14:38.059  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#6
+12-22 00:14:38.546  2777  2777 I ShoppiProbe: invoice.publishQuery#4
+12-22 00:14:38.561  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#7
+12-22 00:14:38.561  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#7
+12-22 00:14:38.630  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#7.count=999
+12-22 00:14:38.630  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#7
+12-22 00:14:38.630  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#7.count=25
+12-22 00:14:38.630  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#7
+12-22 00:14:38.642  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#8
+12-22 00:14:38.643  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#8
+12-22 00:14:38.711  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#8.count=999
+12-22 00:14:38.711  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#8
+12-22 00:14:38.711  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#8.count=25
+12-22 00:14:38.711  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#8
+12-22 00:14:39.280  2777  2777 I ShoppiProbe: invoice.publishQuery#5
+12-22 00:14:39.296  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#9
+12-22 00:14:39.296  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#9
+12-22 00:14:39.321  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#9.count=99
+12-22 00:14:39.321  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#9
+12-22 00:14:39.321  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#9.count=25
+12-22 00:14:39.321  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#9
+12-22 00:14:39.342  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#10
+12-22 00:14:39.343  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#10
+12-22 00:14:39.433  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#10.count=99
+12-22 00:14:39.433  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#10
+12-22 00:14:39.433  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#10.count=25
+12-22 00:14:39.433  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#10
+12-22 00:14:39.940  2777  2777 I ShoppiProbe: invoice.publishQuery#6
+12-22 00:14:39.980  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#11
+12-22 00:14:39.980  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#11
+12-22 00:14:40.002  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#11.count=10
+12-22 00:14:40.003  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#11
+12-22 00:14:40.003  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#11.count=10
+12-22 00:14:40.003  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#11
+12-22 00:14:40.608  2777  2777 I ShoppiProbe: invoice.publishQuery#7
+12-22 00:14:40.642  2777  2777 I ShoppiProbe: invoice.paging.load.attempt#12
+12-22 00:14:40.643  2777  2777 I ShoppiProbe: invoice.paging.loadAll.attempt#12
+12-22 00:14:40.665  2777  2777 I ShoppiProbe: invoice.paging.rows.fetched#12.count=1
+12-22 00:14:40.665  2777  2777 I ShoppiProbe: invoice.paging.loadAll.outcome.success#12
+12-22 00:14:40.665  2777  2777 I ShoppiProbe: invoice.paging.rows.returned#12.count=1
+12-22 00:14:40.665  2777  2777 I ShoppiProbe: invoice.paging.load.outcome.success#12
+12-22 00:14:41.234 32426 32447 I ShoppiBenchmark: checkpoint=discard-last-key-to-row elapsedMs=1524
+12-22 00:14:41.234 32426 32447 I ShoppiProbe: end=discard-search
+12-22 00:14:41.234 32426 32447 I ShoppiBenchmark: checkpoint=discard-search elapsedMs=4317
+12-22 00:14:51.580 32426 32447 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:14:51.610 32426 32447 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:14:51.685 32426 32447 I ShoppiBenchmark: Local login fields populated
+12-22 00:15:02.452  3118  3145 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:15:07.332  3118  3145 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:15:07.459  3118  3145 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:15:07.620  3118  3145 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:15:08.234  3118  3118 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:15:08.403  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:15:08.404  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:15:08.617  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:15:08.617  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:15:08.617  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:15:08.617  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:15:08.638  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:15:08.638  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:15:08.852  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:15:08.852  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:15:08.852  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:15:08.852  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:15:13.147 32426 32447 I ShoppiProbe: begin=sample-search
+12-22 00:15:13.514  3118  3118 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:15:13.555  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:15:13.555  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:15:13.631  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1000
+12-22 00:15:13.631  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:15:13.631  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#3.count=25
+12-22 00:15:13.631  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:15:13.646  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#4
+12-22 00:15:13.646  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#4
+12-22 00:15:13.715  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#4.count=1000
+12-22 00:15:13.715  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#4
+12-22 00:15:13.715  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#4.count=25
+12-22 00:15:13.715  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#4
+12-22 00:15:14.152  3118  3118 I ShoppiProbe: invoice.publishQuery#3
+12-22 00:15:14.188  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#5
+12-22 00:15:14.188  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#5
+12-22 00:15:14.257  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#5.count=1000
+12-22 00:15:14.257  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#5
+12-22 00:15:14.258  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#5.count=25
+12-22 00:15:14.258  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#5
+12-22 00:15:14.266  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#6
+12-22 00:15:14.266  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#6
+12-22 00:15:14.333  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#6.count=1000
+12-22 00:15:14.333  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#6
+12-22 00:15:14.333  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#6.count=25
+12-22 00:15:14.333  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#6
+12-22 00:15:14.802  3118  3118 I ShoppiProbe: invoice.publishQuery#4
+12-22 00:15:14.837  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#7
+12-22 00:15:14.837  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#7
+12-22 00:15:14.912  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#7.count=999
+12-22 00:15:14.912  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#7
+12-22 00:15:14.912  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#7.count=25
+12-22 00:15:14.912  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#7
+12-22 00:15:14.933  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#8
+12-22 00:15:14.933  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#8
+12-22 00:15:15.004  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#8.count=999
+12-22 00:15:15.004  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#8
+12-22 00:15:15.004  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#8.count=25
+12-22 00:15:15.005  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#8
+12-22 00:15:15.545  3118  3118 I ShoppiProbe: invoice.publishQuery#5
+12-22 00:15:15.566  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#9
+12-22 00:15:15.567  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#9
+12-22 00:15:15.595  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#9.count=99
+12-22 00:15:15.595  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#9
+12-22 00:15:15.595  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#9.count=25
+12-22 00:15:15.595  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#9
+12-22 00:15:15.620  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#10
+12-22 00:15:15.620  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#10
+12-22 00:15:15.721  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#10.count=99
+12-22 00:15:15.721  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#10
+12-22 00:15:15.721  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#10.count=25
+12-22 00:15:15.721  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#10
+12-22 00:15:16.216  3118  3118 I ShoppiProbe: invoice.publishQuery#6
+12-22 00:15:16.255  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#11
+12-22 00:15:16.255  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#11
+12-22 00:15:16.275  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#11.count=10
+12-22 00:15:16.275  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#11
+12-22 00:15:16.275  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#11.count=10
+12-22 00:15:16.275  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#11
+12-22 00:15:16.883  3118  3118 I ShoppiProbe: invoice.publishQuery#7
+12-22 00:15:16.918  3118  3118 I ShoppiProbe: invoice.paging.load.attempt#12
+12-22 00:15:16.919  3118  3118 I ShoppiProbe: invoice.paging.loadAll.attempt#12
+12-22 00:15:16.937  3118  3118 I ShoppiProbe: invoice.paging.rows.fetched#12.count=1
+12-22 00:15:16.937  3118  3118 I ShoppiProbe: invoice.paging.loadAll.outcome.success#12
+12-22 00:15:16.937  3118  3118 I ShoppiProbe: invoice.paging.rows.returned#12.count=1
+12-22 00:15:16.937  3118  3118 I ShoppiProbe: invoice.paging.load.outcome.success#12
+12-22 00:15:18.420 32426 32447 I ShoppiBenchmark: checkpoint=sample-last-key-to-row elapsedMs=2453
+12-22 00:15:18.420 32426 32447 I ShoppiProbe: end=sample-search
+12-22 00:15:18.420 32426 32447 I ShoppiBenchmark: checkpoint=sample-search elapsedMs=5273
+12-22 00:15:31.461 32426 32447 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:15:31.484 32426 32447 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:15:31.545 32426 32447 I ShoppiBenchmark: Local login fields populated
+12-22 00:15:37.948  3407  3431 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-1
+12-22 00:15:42.842  3407  3431 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-1
+12-22 00:15:42.908  3407  3431 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-1
+12-22 00:15:43.845  3407  3407 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:15:44.041  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:15:44.042  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:15:48.597  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:15:48.597  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:15:48.597  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:15:48.598  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:15:48.627  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:15:48.627  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:15:48.758  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:15:48.758  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:15:48.758  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:15:48.758  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:15:52.528 32426 32447 I ShoppiProbe: begin=sample-search
+12-22 00:15:52.853  3407  3407 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:15:52.886  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:15:52.886  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:15:52.957  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1000
+12-22 00:15:52.957  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:15:52.957  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#3.count=25
+12-22 00:15:52.957  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:15:52.978  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#4
+12-22 00:15:52.978  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#4
+12-22 00:15:53.049  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#4.count=1000
+12-22 00:15:53.049  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#4
+12-22 00:15:53.049  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#4.count=25
+12-22 00:15:53.049  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#4
+12-22 00:15:53.500  3407  3407 I ShoppiProbe: invoice.publishQuery#3
+12-22 00:15:53.543  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#5
+12-22 00:15:53.543  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#5
+12-22 00:15:53.628  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#5.count=1000
+12-22 00:15:53.628  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#5
+12-22 00:15:53.628  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#5.count=25
+12-22 00:15:53.628  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#5
+12-22 00:15:53.645  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#6
+12-22 00:15:53.645  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#6
+12-22 00:15:53.729  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#6.count=1000
+12-22 00:15:53.729  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#6
+12-22 00:15:53.729  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#6.count=25
+12-22 00:15:53.729  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#6
+12-22 00:15:54.133  3407  3407 I ShoppiProbe: invoice.publishQuery#4
+12-22 00:15:54.163  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#7
+12-22 00:15:54.164  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#7
+12-22 00:15:54.241  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#7.count=999
+12-22 00:15:54.241  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#7
+12-22 00:15:54.241  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#7.count=25
+12-22 00:15:54.241  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#7
+12-22 00:15:54.248  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#8
+12-22 00:15:54.248  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#8
+12-22 00:15:54.319  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#8.count=999
+12-22 00:15:54.319  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#8
+12-22 00:15:54.319  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#8.count=25
+12-22 00:15:54.319  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#8
+12-22 00:15:54.876  3407  3407 I ShoppiProbe: invoice.publishQuery#5
+12-22 00:15:54.903  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#9
+12-22 00:15:54.903  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#9
+12-22 00:15:54.933  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#9.count=99
+12-22 00:15:54.933  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#9
+12-22 00:15:54.933  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#9.count=25
+12-22 00:15:54.933  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#9
+12-22 00:15:54.958  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#10
+12-22 00:15:54.958  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#10
+12-22 00:15:55.056  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#10.count=99
+12-22 00:15:55.056  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#10
+12-22 00:15:55.056  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#10.count=25
+12-22 00:15:55.056  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#10
+12-22 00:15:55.619  3407  3407 I ShoppiProbe: invoice.publishQuery#6
+12-22 00:15:55.654  3407  3407 I ShoppiProbe: invoice.paging.load.attempt#11
+12-22 00:15:55.654  3407  3407 I ShoppiProbe: invoice.paging.loadAll.attempt#11
+12-22 00:15:55.677  3407  3407 I ShoppiProbe: invoice.paging.rows.fetched#11.count=1
+12-22 00:15:55.678  3407  3407 I ShoppiProbe: invoice.paging.loadAll.outcome.success#11
+12-22 00:15:55.678  3407  3407 I ShoppiProbe: invoice.paging.rows.returned#11.count=1
+12-22 00:15:55.678  3407  3407 I ShoppiProbe: invoice.paging.load.outcome.success#11
+12-22 00:15:56.346 32426 32447 I ShoppiBenchmark: checkpoint=sample-last-key-to-row elapsedMs=1064
+12-22 00:15:56.346 32426 32447 I ShoppiProbe: end=sample-search
+12-22 00:15:56.346 32426 32447 I ShoppiBenchmark: checkpoint=sample-search elapsedMs=3818
+12-22 00:16:09.215 32426 32447 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:16:09.244 32426 32447 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:16:09.309 32426 32447 I ShoppiBenchmark: Local login fields populated
+12-22 00:16:15.729  3647  3672 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-2
+12-22 00:16:20.938  3647  3672 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-2
+12-22 00:16:20.943  3647  3672 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-2
+12-22 00:16:21.675  3647  3647 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:16:21.853  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:16:21.853  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:16:25.646  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:16:25.647  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:16:25.647  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:16:25.647  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:16:25.674  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:16:25.674  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:16:25.796  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:16:25.796  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:16:25.797  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:16:25.797  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:16:30.160 32426 32447 I ShoppiProbe: begin=sample-search
+12-22 00:16:30.485  3647  3647 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:16:30.534  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:16:30.534  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:16:30.604  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1000
+12-22 00:16:30.604  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:16:30.604  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#3.count=25
+12-22 00:16:30.604  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:16:30.622  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#4
+12-22 00:16:30.622  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#4
+12-22 00:16:30.688  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#4.count=1000
+12-22 00:16:30.689  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#4
+12-22 00:16:30.689  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#4.count=25
+12-22 00:16:30.689  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#4
+12-22 00:16:31.127  3647  3647 I ShoppiProbe: invoice.publishQuery#3
+12-22 00:16:31.164  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#5
+12-22 00:16:31.164  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#5
+12-22 00:16:31.241  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#5.count=1000
+12-22 00:16:31.241  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#5
+12-22 00:16:31.241  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#5.count=25
+12-22 00:16:31.241  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#5
+12-22 00:16:31.256  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#6
+12-22 00:16:31.256  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#6
+12-22 00:16:31.321  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#6.count=1000
+12-22 00:16:31.321  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#6
+12-22 00:16:31.321  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#6.count=25
+12-22 00:16:31.321  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#6
+12-22 00:16:31.777  3647  3647 I ShoppiProbe: invoice.publishQuery#4
+12-22 00:16:31.818  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#7
+12-22 00:16:31.818  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#7
+12-22 00:16:31.891  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#7.count=999
+12-22 00:16:31.891  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#7
+12-22 00:16:31.891  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#7.count=25
+12-22 00:16:31.891  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#7
+12-22 00:16:31.908  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#8
+12-22 00:16:31.908  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#8
+12-22 00:16:31.972  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#8.count=999
+12-22 00:16:31.972  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#8
+12-22 00:16:31.972  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#8.count=25
+12-22 00:16:31.972  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#8
+12-22 00:16:32.520  3647  3647 I ShoppiProbe: invoice.publishQuery#5
+12-22 00:16:32.558  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#9
+12-22 00:16:32.558  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#9
+12-22 00:16:32.587  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#9.count=99
+12-22 00:16:32.587  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#9
+12-22 00:16:32.587  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#9.count=25
+12-22 00:16:32.587  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#9
+12-22 00:16:32.609  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#10
+12-22 00:16:32.609  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#10
+12-22 00:16:32.711  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#10.count=99
+12-22 00:16:32.711  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#10
+12-22 00:16:32.711  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#10.count=25
+12-22 00:16:32.711  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#10
+12-22 00:16:33.188  3647  3647 I ShoppiProbe: invoice.publishQuery#6
+12-22 00:16:33.219  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#11
+12-22 00:16:33.219  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#11
+12-22 00:16:33.239  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#11.count=10
+12-22 00:16:33.239  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#11
+12-22 00:16:33.239  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#11.count=10
+12-22 00:16:33.239  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#11
+12-22 00:16:33.858  3647  3647 I ShoppiProbe: invoice.publishQuery#7
+12-22 00:16:33.895  3647  3647 I ShoppiProbe: invoice.paging.load.attempt#12
+12-22 00:16:33.895  3647  3647 I ShoppiProbe: invoice.paging.loadAll.attempt#12
+12-22 00:16:33.915  3647  3647 I ShoppiProbe: invoice.paging.rows.fetched#12.count=1
+12-22 00:16:33.915  3647  3647 I ShoppiProbe: invoice.paging.loadAll.outcome.success#12
+12-22 00:16:33.915  3647  3647 I ShoppiProbe: invoice.paging.rows.returned#12.count=1
+12-22 00:16:33.915  3647  3647 I ShoppiProbe: invoice.paging.load.outcome.success#12
+12-22 00:16:35.002 32426 32447 I ShoppiBenchmark: checkpoint=sample-last-key-to-row elapsedMs=2059
+12-22 00:16:35.002 32426 32447 I ShoppiProbe: end=sample-search
+12-22 00:16:35.002 32426 32447 I ShoppiBenchmark: checkpoint=sample-search elapsedMs=4842
+12-22 00:16:47.987 32426 32447 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:16:48.008 32426 32447 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:16:48.072 32426 32447 I ShoppiBenchmark: Local login fields populated
+12-22 00:16:54.468  3882  3908 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:17:03.722  3882  3908 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:17:03.804  3882  3908 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:17:04.009  3882  3908 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:17:04.690  3882  3882 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:17:04.865  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:17:04.866  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:17:05.085  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:17:05.085  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:17:05.086  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:17:05.086  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:17:05.106  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:17:05.106  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:17:05.309  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:17:05.309  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:17:05.309  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:17:05.309  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:17:08.921 32426 32447 I ShoppiProbe: begin=sample-search
+12-22 00:17:09.243  3882  3882 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:17:09.269  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:17:09.269  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:17:09.350  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1000
+12-22 00:17:09.350  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:17:09.350  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#3.count=25
+12-22 00:17:09.350  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:17:09.367  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#4
+12-22 00:17:09.368  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#4
+12-22 00:17:09.438  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#4.count=1000
+12-22 00:17:09.438  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#4
+12-22 00:17:09.438  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#4.count=25
+12-22 00:17:09.438  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#4
+12-22 00:17:09.956  3882  3882 I ShoppiProbe: invoice.publishQuery#3
+12-22 00:17:10.001  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#5
+12-22 00:17:10.002  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#5
+12-22 00:17:10.074  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#5.count=1000
+12-22 00:17:10.074  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#5
+12-22 00:17:10.074  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#5.count=25
+12-22 00:17:10.074  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#5
+12-22 00:17:10.086  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#6
+12-22 00:17:10.086  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#6
+12-22 00:17:10.160  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#6.count=1000
+12-22 00:17:10.160  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#6
+12-22 00:17:10.160  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#6.count=25
+12-22 00:17:10.160  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#6
+12-22 00:17:10.593  3882  3882 I ShoppiProbe: invoice.publishQuery#4
+12-22 00:17:10.624  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#7
+12-22 00:17:10.624  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#7
+12-22 00:17:10.707  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#7.count=999
+12-22 00:17:10.707  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#7
+12-22 00:17:10.707  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#7.count=25
+12-22 00:17:10.707  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#7
+12-22 00:17:10.721  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#8
+12-22 00:17:10.721  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#8
+12-22 00:17:10.793  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#8.count=999
+12-22 00:17:10.793  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#8
+12-22 00:17:10.793  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#8.count=25
+12-22 00:17:10.793  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#8
+12-22 00:17:11.327  3882  3882 I ShoppiProbe: invoice.publishQuery#5
+12-22 00:17:11.345  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#9
+12-22 00:17:11.346  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#9
+12-22 00:17:11.375  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#9.count=99
+12-22 00:17:11.375  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#9
+12-22 00:17:11.375  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#9.count=25
+12-22 00:17:11.376  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#9
+12-22 00:17:11.400  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#10
+12-22 00:17:11.400  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#10
+12-22 00:17:11.488  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#10.count=99
+12-22 00:17:11.488  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#10
+12-22 00:17:11.488  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#10.count=25
+12-22 00:17:11.488  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#10
+12-22 00:17:12.002  3882  3882 I ShoppiProbe: invoice.publishQuery#6
+12-22 00:17:12.036  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#11
+12-22 00:17:12.036  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#11
+12-22 00:17:12.060  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#11.count=10
+12-22 00:17:12.060  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#11
+12-22 00:17:12.060  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#11.count=10
+12-22 00:17:12.060  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#11
+12-22 00:17:12.657  3882  3882 I ShoppiProbe: invoice.publishQuery#7
+12-22 00:17:12.691  3882  3882 I ShoppiProbe: invoice.paging.load.attempt#12
+12-22 00:17:12.691  3882  3882 I ShoppiProbe: invoice.paging.loadAll.attempt#12
+12-22 00:17:12.715  3882  3882 I ShoppiProbe: invoice.paging.rows.fetched#12.count=1
+12-22 00:17:12.715  3882  3882 I ShoppiProbe: invoice.paging.loadAll.outcome.success#12
+12-22 00:17:12.715  3882  3882 I ShoppiProbe: invoice.paging.rows.returned#12.count=1
+12-22 00:17:12.715  3882  3882 I ShoppiProbe: invoice.paging.load.outcome.success#12
+12-22 00:17:14.213 32426 32447 I ShoppiBenchmark: checkpoint=sample-last-key-to-row elapsedMs=2458
+12-22 00:17:14.213 32426 32447 I ShoppiProbe: end=sample-search
+12-22 00:17:14.213 32426 32447 I ShoppiBenchmark: checkpoint=sample-search elapsedMs=5292
+12-22 00:17:27.426 32426 32447 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:17:27.446 32426 32447 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:17:27.518 32426 32447 I ShoppiBenchmark: Local login fields populated
+12-22 00:17:33.975  4121  4146 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-2
+12-22 00:17:38.919  4121  4146 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-2
+12-22 00:17:38.958  4121  4146 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-2
+12-22 00:17:39.850  4121  4121 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:17:40.048  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:17:40.048  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:17:44.665  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:17:44.665  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:17:44.665  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:17:44.665  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:17:44.693  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:17:44.693  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:17:44.811  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:17:44.811  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:17:44.811  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:17:44.811  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:17:48.695 32426 32447 I ShoppiProbe: begin=sample-search
+12-22 00:17:49.028  4121  4121 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:17:49.078  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:17:49.079  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:17:49.155  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1000
+12-22 00:17:49.156  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:17:49.156  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#3.count=25
+12-22 00:17:49.156  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:17:49.167  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#4
+12-22 00:17:49.167  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#4
+12-22 00:17:49.244  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#4.count=1000
+12-22 00:17:49.244  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#4
+12-22 00:17:49.244  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#4.count=25
+12-22 00:17:49.244  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#4
+12-22 00:17:49.675  4121  4121 I ShoppiProbe: invoice.publishQuery#3
+12-22 00:17:49.711  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#5
+12-22 00:17:49.711  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#5
+12-22 00:17:49.781  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#5.count=1000
+12-22 00:17:49.781  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#5
+12-22 00:17:49.781  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#5.count=25
+12-22 00:17:49.781  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#5
+12-22 00:17:49.802  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#6
+12-22 00:17:49.802  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#6
+12-22 00:17:49.870  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#6.count=1000
+12-22 00:17:49.870  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#6
+12-22 00:17:49.870  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#6.count=25
+12-22 00:17:49.870  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#6
+12-22 00:17:50.334  4121  4121 I ShoppiProbe: invoice.publishQuery#4
+12-22 00:17:50.364  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#7
+12-22 00:17:50.364  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#7
+12-22 00:17:50.440  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#7.count=999
+12-22 00:17:50.440  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#7
+12-22 00:17:50.440  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#7.count=25
+12-22 00:17:50.440  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#7
+12-22 00:17:50.454  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#8
+12-22 00:17:50.454  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#8
+12-22 00:17:50.521  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#8.count=999
+12-22 00:17:50.521  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#8
+12-22 00:17:50.522  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#8.count=25
+12-22 00:17:50.522  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#8
+12-22 00:17:51.082  4121  4121 I ShoppiProbe: invoice.publishQuery#5
+12-22 00:17:51.123  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#9
+12-22 00:17:51.124  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#9
+12-22 00:17:51.153  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#9.count=99
+12-22 00:17:51.153  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#9
+12-22 00:17:51.154  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#9.count=25
+12-22 00:17:51.154  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#9
+12-22 00:17:51.175  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#10
+12-22 00:17:51.175  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#10
+12-22 00:17:51.276  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#10.count=99
+12-22 00:17:51.276  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#10
+12-22 00:17:51.276  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#10.count=25
+12-22 00:17:51.276  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#10
+12-22 00:17:51.753  4121  4121 I ShoppiProbe: invoice.publishQuery#6
+12-22 00:17:51.783  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#11
+12-22 00:17:51.783  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#11
+12-22 00:17:51.809  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#11.count=10
+12-22 00:17:51.809  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#11
+12-22 00:17:51.809  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#11.count=10
+12-22 00:17:51.809  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#11
+12-22 00:17:52.419  4121  4121 I ShoppiProbe: invoice.publishQuery#7
+12-22 00:17:52.456  4121  4121 I ShoppiProbe: invoice.paging.load.attempt#12
+12-22 00:17:52.457  4121  4121 I ShoppiProbe: invoice.paging.loadAll.attempt#12
+12-22 00:17:52.479  4121  4121 I ShoppiProbe: invoice.paging.rows.fetched#12.count=1
+12-22 00:17:52.479  4121  4121 I ShoppiProbe: invoice.paging.loadAll.outcome.success#12
+12-22 00:17:52.479  4121  4121 I ShoppiProbe: invoice.paging.rows.returned#12.count=1
+12-22 00:17:52.479  4121  4121 I ShoppiProbe: invoice.paging.load.outcome.success#12
+12-22 00:17:53.974 32426 32447 I ShoppiBenchmark: checkpoint=sample-last-key-to-row elapsedMs=2452
+12-22 00:17:53.974 32426 32447 I ShoppiProbe: end=sample-search
+12-22 00:17:53.974 32426 32447 I ShoppiBenchmark: checkpoint=sample-search elapsedMs=5279

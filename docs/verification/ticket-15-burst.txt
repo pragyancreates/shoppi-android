@@ -1,0 +1,227 @@
+--------- beginning of main
+--------- beginning of system
+12-22 00:40:45.485 11172 11195 I ShoppiBenchmark: checkpoint=tab-navigation-start journey=fresh-process-search fixture=POPULATED counts="2000 items | 50000 movements | 500 orders | 1000 invoices" expectedSkus=2000 invoiceReadiness="BINV-1000" loginTimeoutMs=15000 warmups=2 samples=5 pollIntervalMs=100 visibleBoundsWaitUpToMs=500
+12-22 00:41:31.947 12326 12424 I ShoppiPlan: filtered=false SEARCH invoices USING INDEX index_invoices_company_id_invoice_date_invoice_no (company_id=?)
+12-22 00:41:31.947 12326 12424 I ShoppiPlan: filtered=false CORRELATED SCALAR SUBQUERY 1
+12-22 00:41:31.947 12326 12424 I ShoppiPlan: filtered=false SEARCH il USING INDEX index_invoice_lines_invoice_id_position (invoice_id=?)
+12-22 00:41:31.947 12326 12424 I ShoppiPlan: filtered=false USE TEMP B-TREE FOR LAST TERM OF ORDER BY
+12-22 00:41:31.950 12326 12424 I ShoppiPlan: filtered=true SEARCH invoices USING INDEX index_invoices_company_id_invoice_date_invoice_no (company_id=?)
+12-22 00:41:31.950 12326 12424 I ShoppiPlan: filtered=true CORRELATED SCALAR SUBQUERY 1
+12-22 00:41:31.951 12326 12424 I ShoppiPlan: filtered=true SEARCH il USING INDEX index_invoice_lines_invoice_id_position (invoice_id=?)
+12-22 00:41:31.951 12326 12424 I ShoppiPlan: filtered=true USE TEMP B-TREE FOR LAST TERM OF ORDER BY
+12-22 00:41:35.147 11172 11195 I ShoppiBenchmark: Benchmark fixture ready: shoppi-b04-v1/POPULATED/2026-12-21 | 2000 items | 50000 movements | 500 orders | 1000 invoices
+12-22 00:41:58.611 11172 11195 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:41:58.637 11172 11195 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:41:58.701 11172 11195 I ShoppiBenchmark: Local login fields populated
+12-22 00:42:05.163 12489 12530 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:42:10.188 12489 12530 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:42:10.188 12489 12530 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:42:10.205 12489 12530 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:42:10.850 12489 12489 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:42:11.014 12489 12489 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:42:11.014 12489 12489 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:42:14.862 12489 12489 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:42:14.862 12489 12489 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:42:14.862 12489 12489 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:42:14.862 12489 12489 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:42:14.888 12489 12489 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:42:14.888 12489 12489 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:42:15.019 12489 12489 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:42:15.019 12489 12489 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:42:15.019 12489 12489 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:42:15.019 12489 12489 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:42:17.210 11172 11195 I ShoppiProbe: begin=discard-search
+12-22 00:42:18.572 12489 12489 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:42:18.613 12489 12489 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:42:18.613 12489 12489 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:42:18.634 12489 12489 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1
+12-22 00:42:18.634 12489 12489 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:42:18.634 12489 12489 I ShoppiProbe: invoice.paging.rows.returned#3.count=1
+12-22 00:42:18.634 12489 12489 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:42:19.356 11172 11195 I ShoppiBenchmark: checkpoint=discard-burst-to-row elapsedMs=2146
+12-22 00:42:19.356 11172 11195 I ShoppiProbe: end=discard-search
+12-22 00:42:19.356 11172 11195 I ShoppiBenchmark: checkpoint=discard-search elapsedMs=2146
+12-22 00:42:29.587 11172 11195 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:42:29.617 11172 11195 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:42:29.679 11172 11195 I ShoppiBenchmark: Local login fields populated
+12-22 00:42:36.148 12922 12998 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:42:41.098 12922 12998 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:42:41.135 12922 12998 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:42:42.044 12922 12922 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:42:42.227 12922 12922 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:42:42.227 12922 12922 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:42:46.725 12922 12922 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:42:46.726 12922 12922 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:42:46.726 12922 12922 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:42:46.726 12922 12922 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:42:46.763 12922 12922 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:42:46.763 12922 12922 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:42:46.882 12922 12922 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:42:46.882 12922 12922 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:42:46.882 12922 12922 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:42:46.882 12922 12922 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:42:48.669 11172 11195 I ShoppiProbe: begin=discard-search
+12-22 00:42:49.979 12922 12922 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:42:50.003 12922 12922 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:42:50.003 12922 12922 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:42:50.021 12922 12922 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1
+12-22 00:42:50.021 12922 12922 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:42:50.021 12922 12922 I ShoppiProbe: invoice.paging.rows.returned#3.count=1
+12-22 00:42:50.021 12922 12922 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:42:50.851 11172 11195 I ShoppiBenchmark: checkpoint=discard-burst-to-row elapsedMs=2182
+12-22 00:42:50.852 11172 11195 I ShoppiProbe: end=discard-search
+12-22 00:42:50.852 11172 11195 I ShoppiBenchmark: checkpoint=discard-search elapsedMs=2183
+12-22 00:43:01.217 11172 11195 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:43:01.239 11172 11195 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:43:01.298 11172 11195 I ShoppiBenchmark: Local login fields populated
+12-22 00:43:12.155 13068 13095 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:43:16.949 13068 13095 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:43:17.034 13068 13095 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:43:17.232 13068 13095 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:43:17.832 13068 13068 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:43:18.014 13068 13068 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:43:18.014 13068 13068 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:43:18.232 13068 13068 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:43:18.232 13068 13068 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:43:18.232 13068 13068 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:43:18.233 13068 13068 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:43:18.254 13068 13068 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:43:18.254 13068 13068 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:43:18.468 13068 13068 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:43:18.468 13068 13068 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:43:18.468 13068 13068 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:43:18.468 13068 13068 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:43:22.789 11172 11195 I ShoppiProbe: begin=sample-search
+12-22 00:43:24.166 13068 13068 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:43:24.190 13068 13068 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:43:24.190 13068 13068 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:43:24.212 13068 13068 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1
+12-22 00:43:24.212 13068 13068 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:43:24.212 13068 13068 I ShoppiProbe: invoice.paging.rows.returned#3.count=1
+12-22 00:43:24.212 13068 13068 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:43:24.711 11172 11195 I ShoppiBenchmark: checkpoint=sample-burst-to-row elapsedMs=1921
+12-22 00:43:24.711 11172 11195 I ShoppiProbe: end=sample-search
+12-22 00:43:24.711 11172 11195 I ShoppiBenchmark: checkpoint=sample-search elapsedMs=1922
+12-22 00:43:37.527 11172 11195 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:43:37.543 11172 11195 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:43:37.609 11172 11195 I ShoppiBenchmark: Local login fields populated
+12-22 00:43:39.798 13470 13550 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:43:53.190 13470 13550 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:43:53.192 13470 13550 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:43:53.193 13470 13550 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-4
+12-22 00:43:54.136 13470 13470 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:43:54.324 13470 13470 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:43:54.324 13470 13470 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:43:54.562 13470 13470 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:43:54.563 13470 13470 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:43:54.563 13470 13470 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:43:54.563 13470 13470 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:43:54.586 13470 13470 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:43:54.586 13470 13470 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:43:54.796 13470 13470 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:43:54.796 13470 13470 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:43:54.796 13470 13470 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:43:54.796 13470 13470 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:43:58.370 11172 11195 I ShoppiProbe: begin=sample-search
+12-22 00:43:59.855 13470 13470 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:43:59.886 13470 13470 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:43:59.887 13470 13470 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:43:59.909 13470 13470 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1
+12-22 00:43:59.909 13470 13470 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:43:59.909 13470 13470 I ShoppiProbe: invoice.paging.rows.returned#3.count=1
+12-22 00:43:59.909 13470 13470 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:44:01.375 11172 11195 I ShoppiBenchmark: checkpoint=sample-burst-to-row elapsedMs=3004
+12-22 00:44:01.375 11172 11195 I ShoppiProbe: end=sample-search
+12-22 00:44:01.376 11172 11195 I ShoppiBenchmark: checkpoint=sample-search elapsedMs=3005
+12-22 00:44:13.975 11172 11195 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:44:13.997 11172 11195 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:44:14.074 11172 11195 I ShoppiBenchmark: Local login fields populated
+12-22 00:44:24.910 13804 13901 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-7
+12-22 00:44:29.662 13804 13901 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-7
+12-22 00:44:29.784 13804 13901 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-7
+12-22 00:44:30.072 13804 13901 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-7
+12-22 00:44:30.660 13804 13804 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:44:30.813 13804 13804 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:44:30.813 13804 13804 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:44:31.049 13804 13804 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:44:31.050 13804 13804 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:44:31.050 13804 13804 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:44:31.050 13804 13804 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:44:31.073 13804 13804 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:44:31.074 13804 13804 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:44:31.274 13804 13804 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:44:31.274 13804 13804 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:44:31.274 13804 13804 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:44:31.274 13804 13804 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:44:35.208 11172 11195 I ShoppiProbe: begin=sample-search
+12-22 00:44:36.603 13804 13804 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:44:36.628 13804 13804 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:44:36.628 13804 13804 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:44:36.651 13804 13804 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1
+12-22 00:44:36.651 13804 13804 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:44:36.651 13804 13804 I ShoppiProbe: invoice.paging.rows.returned#3.count=1
+12-22 00:44:36.651 13804 13804 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:44:37.266 11172 11195 I ShoppiBenchmark: checkpoint=sample-burst-to-row elapsedMs=2057
+12-22 00:44:37.266 11172 11195 I ShoppiProbe: end=sample-search
+12-22 00:44:37.266 11172 11195 I ShoppiBenchmark: checkpoint=sample-search elapsedMs=2058
+12-22 00:44:49.691 11172 11195 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:44:49.711 11172 11195 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:44:49.774 11172 11195 I ShoppiBenchmark: Local login fields populated
+12-22 00:44:56.183 14082 14108 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:45:01.009 14082 14108 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:45:01.111 14082 14108 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:45:02.079 14082 14082 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:45:02.258 14082 14082 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:45:02.259 14082 14082 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:45:06.918 14082 14082 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:45:06.918 14082 14082 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:45:06.918 14082 14082 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:45:06.918 14082 14082 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:45:06.944 14082 14082 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:45:06.944 14082 14082 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:45:07.064 14082 14082 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:45:07.064 14082 14082 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:45:07.064 14082 14082 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:45:07.064 14082 14082 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:45:10.871 11172 11195 I ShoppiProbe: begin=sample-search
+12-22 00:45:12.226 14082 14082 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:45:12.250 14082 14082 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:45:12.251 14082 14082 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:45:12.269 14082 14082 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1
+12-22 00:45:12.269 14082 14082 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:45:12.270 14082 14082 I ShoppiProbe: invoice.paging.rows.returned#3.count=1
+12-22 00:45:12.270 14082 14082 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:45:12.790 11172 11195 I ShoppiBenchmark: checkpoint=sample-burst-to-row elapsedMs=1918
+12-22 00:45:12.790 11172 11195 I ShoppiProbe: end=sample-search
+12-22 00:45:12.791 11172 11195 I ShoppiBenchmark: checkpoint=sample-search elapsedMs=1920
+12-22 00:45:21.186 11172 11195 I ShoppiBenchmark: Looking for local login field (password=false)
+12-22 00:45:21.202 11172 11195 I ShoppiBenchmark: Looking for local login field (password=true)
+12-22 00:45:21.264 11172 11195 I ShoppiBenchmark: Local login fields populated
+12-22 00:45:31.994 14373 14399 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:45:37.062 14373 14399 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:45:37.063 14373 14399 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:45:37.075 14373 14399 I ShoppiProbe: dashboard=start thread=DefaultDispatcher-worker-3
+12-22 00:45:37.739 14373 14373 I ShoppiProbe: invoice.publishQuery#1
+12-22 00:45:37.915 14373 14373 I ShoppiProbe: invoice.paging.load.attempt#1
+12-22 00:45:37.915 14373 14373 I ShoppiProbe: invoice.paging.loadAll.attempt#1
+12-22 00:45:41.655 14373 14373 I ShoppiProbe: invoice.paging.rows.fetched#1.count=1000
+12-22 00:45:41.655 14373 14373 I ShoppiProbe: invoice.paging.loadAll.outcome.success#1
+12-22 00:45:41.655 14373 14373 I ShoppiProbe: invoice.paging.rows.returned#1.count=25
+12-22 00:45:41.655 14373 14373 I ShoppiProbe: invoice.paging.load.outcome.success#1
+12-22 00:45:41.682 14373 14373 I ShoppiProbe: invoice.paging.load.attempt#2
+12-22 00:45:41.682 14373 14373 I ShoppiProbe: invoice.paging.loadAll.attempt#2
+12-22 00:45:41.788 14373 14373 I ShoppiProbe: invoice.paging.rows.fetched#2.count=1000
+12-22 00:45:41.788 14373 14373 I ShoppiProbe: invoice.paging.loadAll.outcome.success#2
+12-22 00:45:41.788 14373 14373 I ShoppiProbe: invoice.paging.rows.returned#2.count=25
+12-22 00:45:41.788 14373 14373 I ShoppiProbe: invoice.paging.load.outcome.success#2
+12-22 00:45:45.571 11172 11195 I ShoppiProbe: begin=sample-search
+12-22 00:45:46.937 14373 14373 I ShoppiProbe: invoice.publishQuery#2
+12-22 00:45:46.959 14373 14373 I ShoppiProbe: invoice.paging.load.attempt#3
+12-22 00:45:46.960 14373 14373 I ShoppiProbe: invoice.paging.loadAll.attempt#3
+12-22 00:45:46.977 14373 14373 I ShoppiProbe: invoice.paging.rows.fetched#3.count=1
+12-22 00:45:46.977 14373 14373 I ShoppiProbe: invoice.paging.loadAll.outcome.success#3
+12-22 00:45:46.978 14373 14373 I ShoppiProbe: invoice.paging.rows.returned#3.count=1
+12-22 00:45:46.978 14373 14373 I ShoppiProbe: invoice.paging.load.outcome.success#3
+12-22 00:45:47.551 11172 11195 I ShoppiBenchmark: checkpoint=sample-burst-to-row elapsedMs=1980
+12-22 00:45:47.551 11172 11195 I ShoppiProbe: end=sample-search
+12-22 00:45:47.551 11172 11195 I ShoppiBenchmark: checkpoint=sample-search elapsedMs=1980
