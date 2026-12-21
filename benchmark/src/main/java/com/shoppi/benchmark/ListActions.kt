@@ -48,9 +48,16 @@ internal class ListActions(private val device: UiDevice) {
             "search" -> {
                 val keys = intArrayOf(KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_0,
                     KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_4)
-                keys.forEach { check(device.pressKeyCode(it)) }
+                // Ticket 15 burst probe: bypass UiDevice's idle wait between keys.
+                val automation = androidx.test.platform.app.InstrumentationRegistry
+                    .getInstrumentation().uiAutomation
+                fun send(key: Int) {
+                    check(automation.injectInputEvent(KeyEvent(KeyEvent.ACTION_DOWN, key), false))
+                    check(automation.injectInputEvent(KeyEvent(KeyEvent.ACTION_UP, key), false))
+                }
+                keys.forEach { send(it) }
                 recordLatency("$phase-last-key-to-row") {
-                    check(device.pressKeyCode(KeyEvent.KEYCODE_2))
+                    send(KeyEvent.KEYCODE_2)
                     device.requireText("BINV-0042", 30_000)
                     check(device.requireVisible(field).text.equals("v-0042", ignoreCase = true))
                     check(device.findObjects(row).single().text == "BINV-0042")
