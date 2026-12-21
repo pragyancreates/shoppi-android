@@ -2,7 +2,7 @@ name: Performance verification
 
 on:
   push:
-    branches: [codex/expressive-integration, ticket/01-benchmark-harness, ticket/02-navigation, ticket/02-successor]
+    branches: [codex/expressive-integration, ticket/01-benchmark-harness, ticket/02-navigation, ticket/02-successor, ticket/03-search, integration/03-baseline]
     paths:
       - .github/workflows/performance-verification.yml
       - scripts/performance/**

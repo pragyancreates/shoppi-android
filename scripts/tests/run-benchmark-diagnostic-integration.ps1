@@ -73,6 +73,17 @@ Case 'J4 accepts explicit isolation fixture and ten-cycle method' {
         $argsLog -match 'benchmarkFixture ITEMS_ISOLATION' -and $argsLog -match 'benchmarkIterations 5') 'J4 fixture/sample arguments missing'
 }
 
+$fixture = New-Fixture 'j5' @{ Status='idle' }
+Case 'J5 requires populated invoices and five samples' {
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'invoiceSearchFrames' 'POPULATED'
+    Assert-True ($r.Code -eq 0) "J5 invocation failed: $($r.Output)"
+    $argsLog = Get-Content -Raw ($fixture.Scenario + '.args')
+    Assert-True ($argsLog -match 'TabNavigationBenchmark#invoiceSearchFrames' -and
+        $argsLog -match 'benchmarkFixture POPULATED' -and $argsLog -match 'benchmarkIterations 5') 'J5 arguments missing'
+    $r=Invoke-Guard $fixture 5 'navigationFrames' 'invoiceSearchFrames' 'BASELINE'
+    Assert-True ($r.Code -ne 0 -and $r.Output -match 'requires POPULATED') 'empty search fixture accepted'
+}
+
 $fixture = New-Fixture 'metric-skip' @{ Status='idle'; Variant='metric-skip' }
 Case 'a skip inside AndroidX progress remains a rejection' {
     $r=Invoke-Guard $fixture 5 'navigationFrames' 'coldDashboardReadyFrames'
