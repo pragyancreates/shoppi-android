@@ -1,0 +1,7 @@
+﻿--------- beginning of main
+--------- beginning of system
+12-21 19:37:45.301  9841  9862 I ShoppiBenchmark: checkpoint=tab-navigation-start journey=fresh-process-suppliers fixture=BASELINE counts="2000 items | 50000 movements | 500 orders" expectedSkus=2000 invoiceReadiness="No invoices yet" loginTimeoutMs=15000 warmups=2 samples=5 pollIntervalMs=100 visibleBoundsWaitUpToMs=500
+12-21 19:38:36.878  9841  9862 I ShoppiBenchmark: Benchmark fixture ready: shoppi-b04-v1/BASELINE/2026-12-21 | 2000 items | 50000 movements | 500 orders
+12-21 19:38:47.630  9841  9862 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 19:38:47.654  9841  9862 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 19:38:47.717  9841  9862 I ShoppiBenchmark: Local login fields populated

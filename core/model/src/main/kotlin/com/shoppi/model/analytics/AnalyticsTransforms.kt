@@ -145,8 +145,10 @@ private val monthLabelFormatter: DateTimeFormatter =
 private fun roundHalfUpMean(sum: Long, count: Int): Long {
     if (count == 0) return 0L
     val n = BigInteger.valueOf(count.toLong())
-    val numerator = BigInteger.valueOf(sum).multiply(BigInteger.TWO).add(n)
-    val denominator = n.multiply(BigInteger.TWO)
+    // BigInteger.TWO is absent on older supported Android runtimes.
+    val two = BigInteger.valueOf(2L)
+    val numerator = BigInteger.valueOf(sum).multiply(two).add(n)
+    val denominator = n.multiply(two)
     var quotient = numerator.divide(denominator)
     if (numerator.signum() < 0 && numerator.remainder(denominator).signum() != 0) {
         quotient = quotient.subtract(BigInteger.ONE)

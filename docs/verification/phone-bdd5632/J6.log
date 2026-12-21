@@ -1,0 +1,7 @@
+﻿--------- beginning of main
+--------- beginning of system
+12-21 19:35:41.151  7651  7673 I ShoppiBenchmark: checkpoint=tab-navigation-start journey=fresh-process-fling fixture=POPULATED counts="2000 items | 50000 movements | 500 orders | 1000 invoices" expectedSkus=2000 invoiceReadiness="BINV-1000" loginTimeoutMs=15000 warmups=2 samples=5 pollIntervalMs=100 visibleBoundsWaitUpToMs=500
+12-21 19:36:32.777  7651  7673 I ShoppiBenchmark: Benchmark fixture ready: shoppi-b04-v1/POPULATED/2026-12-21 | 2000 items | 50000 movements | 500 orders | 1000 invoices
+12-21 19:36:49.715  7651  7673 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 19:36:49.740  7651  7673 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 19:36:49.806  7651  7673 I ShoppiBenchmark: Local login fields populated

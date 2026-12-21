@@ -68,13 +68,15 @@ class InvoiceListViewModelTest {
     private inner class FakeInvoices {
         val rows = mutableListOf<InvoiceListRow>()
         val queries = mutableListOf<RecordedQuery>()
+        val initialSizes = mutableListOf<Int>()
         val draftFlow = MutableStateFlow<InvoiceDraftEntity?>(null)
         var deleteDraftCalls = 0
 
         fun newViewModel(companyId: String = "company-1"): InvoiceListViewModel =
             InvoiceListViewModel(
                 companyId = companyId,
-                pagingFlow = { cid, query, status ->
+                pagingFlow = { cid, query, status, size ->
+                    initialSizes += size
                     queries += RecordedQuery(cid, query, status)
                     val q = query.trim().lowercase()
                     val filtered = rows.filter { row ->
@@ -83,7 +85,7 @@ class InvoiceListViewModelTest {
                             row.buyerName.lowercase().contains(q)) &&
                             (status == null || row.paymentStatus == status)
                     }
-                    Pager(PagingConfig(pageSize = 25, initialLoadSize = 25)) {
+                    Pager(PagingConfig(pageSize = 25, initialLoadSize = size)) {
                         FakePagingSource(filtered)
                     }.flow
                 },
@@ -128,6 +130,21 @@ class InvoiceListViewModelTest {
         updatedAt = 1L,
         rowVersion = 1L,
     )
+
+    @Test
+    fun detailReturnRestoresLoadedRangeOnceAndSearchStartsSmall() {
+        val fake = FakeInvoices()
+        val vm = fake.newViewModel()
+        vm.onListResumed()
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.onDetailOpened(50)
+        vm.onListLeft()
+        vm.onListResumed()
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.onQueryChange("42")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.initialSizes).containsExactly(25, 50, 25).inOrder()
+    }
 
     @Test
     fun initialPagingQueryUsesSessionCompanyWithBlankQueryAndNoStatus() {

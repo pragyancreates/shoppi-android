@@ -207,3 +207,36 @@ Step 2 and the provisional budgets remain open.
 The tracked acceptance checklist in ticket 02 remains unchecked. Do not infer
 baseline acceptance or close the shared Step 2 gate from the selector diagnostic
 or these failed setup attempts.
+
+## Resumed Samsung measurements · 2026-12-21
+
+Fresh synthetic pair from [hosted build](https://github.com/pragyancreates/shoppi-android/actions/runs/50782395508)
+`bdd5632233e9ee9996a4273e101a65dccac1a99e`, guarded by host `b57b6fa`.
+Target SHA-256 `97be04fa56de0f07fdcad4d9594e9bf206a0a45dc5b9abd7029d1c31df708e75`,
+runner `5d707cc9844326deec45aab9d78948f459ca1826f477c4a5774987ea45145a80`.
+SM-J810G API 29, USB power, night mode setting on, 95% battery at preflight,
+24.1–24.5 °C after the directional runs, thermal status 0 afterward.
+Window and transition scales 1.0; animator setting unset. Anchor 2026-12-21,
+CompilationMode.None, two discarded primes per iteration. Successor evidence
+only. [Raw AndroidX frames and observation logs](phone-bdd5632/), in run order:
+
+| Journey / invoice fixture | CPU p50 / p90 / p95 / p99 ms | Tap to observed content ms (includes automation) |
+|---|---|---|
+| J2 BASELINE (empty) | 8.670 / 41.515 / 80.777 / 220.988 | 887,880,871,877,861 |
+| J2 POPULATED | 9.217 / 45.140 / 106.449 / 254.676 | 985,877,882,868,863 |
+| J3 POPULATED | 10.082 / 28.251 / 36.521 / 124.329 | 789,884,788,802,822 |
+| J3 BASELINE (empty) | 9.615 / 28.653 / 49.964 / 75.630 | 924,769,732,785,720 |
+
+Both directions reached the fixture-specific content endpoint and waited for
+outgoing content to disappear. Populated CPU p95 rose in J2 and fell in J3.
+These fixed-order samples cannot isolate a cause. No overrun metric on API 29.
+
+J4 BASELINE: [five iterations](phone-bdd5632/J4-on.json), CPU ms
+8.901 / 26.535 / 46.042 / 170.985. [All 50 settled samples](phone-bdd5632/J4-on.log)
+use 5000 ms. Cycle 1 → 10 Java heap KiB: 37048 → 42716, 46308 → 42468,
+46320 → 44268, 38324 → 26772, 46340 → 29108. [ART events](phone-bdd5632/J4-on-gc.log)
+include an explicit collection at 19:31:42.343 immediately before the final
+19:31:42.584 sample. Heap movement alone cannot establish retention. Whole-run
+frames include settling. Per-cycle attribution remains open; five raw traces
+retained locally under `benchmark/build/resume-traces02` to avoid publishing
+system-wide device traces.

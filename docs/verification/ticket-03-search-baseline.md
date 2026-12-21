@@ -120,6 +120,60 @@ can compare fetched rows per page and sort work against this evidence.
 
 ## Failed attempts and remaining checks
 
+### Samsung follow-up, 2026-12-21
+
+Same fresh pair, conditions and hashes as [ticket 02](ticket-02-navigation-baseline.md#resumed-samsung-measurements--2026-12-21)
+at `bdd5632`. [Raw logs and CPU samples](phone-bdd5632/). Two primes, five
+iterations per completed cell. Permission-on runs preceded permission-off
+runs; order and thermal effects remain possible. API 29 has no overrun series.
+
+| J7 control | On CPU p50/p90/p95/p99 ms | Off CPU p50/p90/p95/p99 ms |
+|---|---|---|
+| J2 return | 8.670/41.515/80.777/220.988 | 9.610/25.576/42.645/104.990 |
+| J4 ten cycles | 8.901/26.535/46.042/170.985 | 9.703/25.542/37.637/76.150 |
+
+Both off runs have lower tail CPU and higher median CPU. This warrants
+investigating analytics work (H3), but permission changes both rendering
+and computation. These data cannot isolate dispatcher effects.
+
+J6 `ec380317` failed in discard after detail return: `BINV-0968` never
+regained stable bounds. Suppliers `1c97d478` failed during drawer selection
+in discard. The phone hierarchy placed Suppliers below the viewport; a
+manual swipe inside the drawer exposed its clickable parent. Neither failed
+attempt supplies timing samples. The older attempts below remain separate.
+
+### Detail return fix · `b5d0228`
+
+[Hosted checks and APKs](https://github.com/pragyancreates/shoppi-android/actions/runs/50821478253)
+and [JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/50821501319)
+passed. Fresh verified target `9f0c0df76600b141a3ee5398235df6c08df47de1b015f8907a9d0b4d4a922eb9`,
+runner `54d99c353d32f8400664fdd5a3aea2411fec52fa1502fc30d2ea5391d266be26`.
+Same Samsung and anchor, POPULATED, None. The first refresh after opening
+detail now requests the loaded range to avoid clamping the saved position
+to page one. New filters resume normal paging. This native restoration
+retains the mandatory fresh snapshot and changes no financial rules.
+
+[J6](phone-b5d0228/J6.json) completed two discards and five measured runs.
+All seven [anchor displacements](phone-b5d0228/J6.log) were zero pixels.
+CPU ms p50/90/95/99: 8.940/16.337/22.350/56.209. Automation-inclusive
+five flings plus detail and Back: 10512,9908,9920,10153,10625 ms.
+No successful before timing exists. [Suppliers](phone-b5d0228/Suppliers.log)
+reached content in discard one but failed drawer selection in discard two;
+exclude both from the reference.
+
+### Suppliers reference · `6e71a24`
+
+[Hosted build](https://github.com/pragyancreates/shoppi-android/actions/runs/50825233829),
+fresh verified target `6f21c583ad535bdf88a49b4224669a59d723c50d65bee5a601a963f186a70d07`,
+runner `f9090641ab7456e53e1aaef7eb20b3ac99a08859b8d38e6ba19fe224d71c9905`.
+Same Samsung and anchor, BASELINE, None. After two discards, five
+[first draws](phone-6e71a24/Suppliers.log) took 195.035, 195.620, 189.899,
+207.710 and 204.266 ms from composition start (median 195.620 ms).
+One supplier row, 77 attached content nodes each time. This small reference
+does not measure large supplier lists. [Whole journey](phone-6e71a24/Suppliers.json)
+CPU p50/90/95/99 ms 10.398/13.628/17.487/74.333 includes drawer gestures.
+Web reference `d722949cc40852b50b463e843f49600ef3fd2cfd`; no presentation changes.
+
 - [J6](search-853404f/J6.txt), guard `85f89284`: first discard failed
   on Back acknowledgement. Two additional 1000-row fetches followed
   `detail-return`. Anchor restoration was never established. `920daea`

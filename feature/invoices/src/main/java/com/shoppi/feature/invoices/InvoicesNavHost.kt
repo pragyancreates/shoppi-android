@@ -188,6 +188,7 @@ fun InvoicesNavHost(
                 state = state,
                 pagingItems = pagingItems,
                 onOpenInvoice = { invoiceId ->
+                    listViewModel.onDetailOpened(pagingItems.itemCount)
                     navController.navigate(invoiceDetailRoute(invoiceId)) {
                         launchSingleTop = true
                     }

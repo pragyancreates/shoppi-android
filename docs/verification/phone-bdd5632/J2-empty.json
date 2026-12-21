@@ -1,0 +1,197 @@
+{
+    "context": {
+        "build": {
+            "brand": "samsung",
+            "device": "j8y18lte",
+            "fingerprint": "samsung/j8y18ltedd/j8y18lte:10/QP1A.190711.020/J810GDDU6CWH2:user/release-keys",
+            "id": "QP1A.190711.020",
+            "model": "SM-J810G",
+            "type": "user",
+            "version": {
+                "codename": "REL",
+                "sdk": 29
+            }
+        },
+        "cpuCoreCount": 8,
+        "cpuLocked": false,
+        "cpuMaxFreqHz": 1804800000,
+        "memTotalBytes": 3713888256,
+        "sustainedPerformanceModeEnabled": false,
+        "artMainlineVersion": -1,
+        "osCodenameAbbreviated": "Q",
+        "compilationMode": "run-from-apk",
+        "payload": {}
+    },
+    "benchmarks": [
+        {
+            "name": "warmInvoiceToDashboardFrames",
+            "params": {},
+            "className": "com.shoppi.benchmark.TabNavigationBenchmark",
+            "totalRunTimeNs": 149613125255,
+            "metrics": {
+                "frameCount": {
+                    "minimum": 12.0,
+                    "maximum": 23.0,
+                    "median": 22.0,
+                    "coefficientOfVariation": 0.22699197024489123,
+                    "runs": [
+                        12.0,
+                        20.0,
+                        22.0,
+                        22.0,
+                        23.0
+                    ]
+                }
+            },
+            "sampledMetrics": {
+                "frameDurationCpuMs": {
+                    "P50": 8.669635,
+                    "P90": 41.514715200000026,
+                    "P95": 80.7766210999993,
+                    "P99": 220.9881480799994,
+                    "runs": [
+                        [
+                            28.107396,
+                            27.312709,
+                            17.901667,
+                            7.695573,
+                            370.423501,
+                            14.114531,
+                            8.869042,
+                            7.725417,
+                            23.088489,
+                            22.493438,
+                            48.865864,
+                            6.583281
+                        ],
+                        [
+                            33.019739,
+                            31.701458,
+                            10.606771,
+                            217.938447,
+                            8.177969,
+                            3.865052,
+                            8.08901,
+                            7.492812,
+                            7.304531,
+                            7.380938,
+                            7.484271,
+                            7.478333,
+                            7.785417,
+                            7.018646,
+                            8.06099,
+                            8.847969,
+                            39.676928,
+                            32.200313,
+                            66.080011,
+                            9.966198
+                        ],
+                        [
+                            33.135157,
+                            23.243177,
+                            16.554334,
+                            7.463293,
+                            209.430322,
+                            12.593802,
+                            2.35375,
+                            9.501614,
+                            7.642917,
+                            7.611042,
+                            7.559532,
+                            9.394688,
+                            7.447239,
+                            7.359532,
+                            7.479271,
+                            7.489687,
+                            12.270938,
+                            6.839063,
+                            31.93625,
+                            31.368021,
+                            68.384763,
+                            7.23625
+                        ],
+                        [
+                            35.015083,
+                            26.732553,
+                            11.203333,
+                            13.399427,
+                            192.303344,
+                            19.422719,
+                            6.182147,
+                            8.254479,
+                            7.787135,
+                            8.113646,
+                            7.504792,
+                            7.877292,
+                            8.780916,
+                            9.468854,
+                            8.153437,
+                            8.366718,
+                            7.390156,
+                            8.537552,
+                            30.99176,
+                            32.248698,
+                            63.957739,
+                            7.579948
+                        ],
+                        [
+                            26.182469,
+                            25.236979,
+                            15.756615,
+                            7.409948,
+                            192.833219,
+                            8.398698,
+                            11.222428,
+                            7.521042,
+                            8.373542,
+                            7.43151,
+                            7.068906,
+                            7.274375,
+                            8.277854,
+                            8.244063,
+                            8.669635,
+                            7.594948,
+                            7.853229,
+                            7.625625,
+                            7.06725,
+                            32.260322,
+                            27.402292,
+                            56.753648,
+                            9.852968
+                        ]
+                    ]
+                }
+            },
+            "warmupIterations": 0,
+            "repeatIterations": 5,
+            "thermalThrottleSleepSeconds": 0,
+            "profilerOutputs": [
+                {
+                    "type": "PerfettoTrace",
+                    "label": "Trace Iteration 0",
+                    "filename": "TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter000_2026-12-21-13-41-50.perfetto-trace"
+                },
+                {
+                    "type": "PerfettoTrace",
+                    "label": "Trace Iteration 1",
+                    "filename": "TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter001_2026-12-21-13-42-05.perfetto-trace"
+                },
+                {
+                    "type": "PerfettoTrace",
+                    "label": "Trace Iteration 2",
+                    "filename": "TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter002_2026-12-21-13-42-19.perfetto-trace"
+                },
+                {
+                    "type": "PerfettoTrace",
+                    "label": "Trace Iteration 3",
+                    "filename": "TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter003_2026-12-21-13-42-33.perfetto-trace"
+                },
+                {
+                    "type": "PerfettoTrace",
+                    "label": "Trace Iteration 4",
+                    "filename": "TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter004_2026-12-21-13-42-47.perfetto-trace"
+                }
+            ]
+        }
+    ]
+}

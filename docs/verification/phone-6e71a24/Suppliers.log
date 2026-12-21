@@ -1,0 +1,53 @@
+﻿--------- beginning of main
+--------- beginning of system
+12-21 20:25:48.938 25500 25521 I ShoppiBenchmark: checkpoint=tab-navigation-start journey=fresh-process-suppliers fixture=BASELINE counts="2000 items | 50000 movements | 500 orders" expectedSkus=2000 invoiceReadiness="No invoices yet" loginTimeoutMs=15000 warmups=2 samples=5 pollIntervalMs=100 visibleBoundsWaitUpToMs=500
+12-21 20:26:39.703 25500 25521 I ShoppiBenchmark: Benchmark fixture ready: shoppi-b04-v1/BASELINE/2026-12-21 | 2000 items | 50000 movements | 500 orders
+12-21 20:26:50.404 25500 25521 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:26:50.430 25500 25521 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:26:50.498 25500 25521 I ShoppiBenchmark: Local login fields populated
+12-21 20:27:07.180 25500 25521 I ShoppiProbe: begin=discard-suppliers
+12-21 20:27:12.296 27427 27427 I ShoppiProbe: supplierRows=1 contentNodes=77 firstContentDrawNs=205156510
+12-21 20:27:12.669 25500 25521 I ShoppiProbe: end=discard-suppliers
+12-21 20:27:12.669 25500 25521 I ShoppiBenchmark: checkpoint=discard-suppliers elapsedMs=5489
+12-21 20:27:22.856 25500 25521 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:27:22.882 25500 25521 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:27:22.954 25500 25521 I ShoppiBenchmark: Local login fields populated
+12-21 20:27:35.226 25500 25521 I ShoppiProbe: begin=discard-suppliers
+12-21 20:27:44.860 27649 27649 I ShoppiProbe: supplierRows=1 contentNodes=77 firstContentDrawNs=180724167
+12-21 20:27:45.267 25500 25521 I ShoppiProbe: end=discard-suppliers
+12-21 20:27:45.267 25500 25521 I ShoppiBenchmark: checkpoint=discard-suppliers elapsedMs=10041
+12-21 20:27:51.061 25500 25521 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:27:51.086 25500 25521 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:27:51.168 25500 25521 I ShoppiBenchmark: Local login fields populated
+12-21 20:28:14.541 25500 25521 I ShoppiProbe: begin=sample-suppliers
+12-21 20:28:24.063 27790 27790 I ShoppiProbe: supplierRows=1 contentNodes=77 firstContentDrawNs=195034687
+12-21 20:28:24.454 25500 25521 I ShoppiProbe: end=sample-suppliers
+12-21 20:28:24.455 25500 25521 I ShoppiBenchmark: checkpoint=sample-suppliers elapsedMs=9914
+12-21 20:28:40.154 25500 25521 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:28:40.184 25500 25521 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:28:40.250 25500 25521 I ShoppiBenchmark: Local login fields populated
+12-21 20:28:55.006 25500 25521 I ShoppiProbe: begin=sample-suppliers
+12-21 20:29:05.222 28080 28080 I ShoppiProbe: supplierRows=1 contentNodes=77 firstContentDrawNs=195620469
+12-21 20:29:05.886 25500 25521 I ShoppiProbe: end=sample-suppliers
+12-21 20:29:05.886 25500 25521 I ShoppiBenchmark: checkpoint=sample-suppliers elapsedMs=10880
+12-21 20:29:17.475 25500 25521 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:29:17.497 25500 25521 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:29:17.557 25500 25521 I ShoppiBenchmark: Local login fields populated
+12-21 20:29:36.152 25500 25521 I ShoppiProbe: begin=sample-suppliers
+12-21 20:29:46.011 28331 28331 I ShoppiProbe: supplierRows=1 contentNodes=77 firstContentDrawNs=189899479
+12-21 20:29:46.417 25500 25521 I ShoppiProbe: end=sample-suppliers
+12-21 20:29:46.417 25500 25521 I ShoppiBenchmark: checkpoint=sample-suppliers elapsedMs=10265
+12-21 20:30:02.620 25500 25521 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:30:02.643 25500 25521 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:30:02.719 25500 25521 I ShoppiBenchmark: Local login fields populated
+12-21 20:30:16.637 25500 25521 I ShoppiProbe: begin=sample-suppliers
+12-21 20:30:26.699 28563 28563 I ShoppiProbe: supplierRows=1 contentNodes=77 firstContentDrawNs=207710260
+12-21 20:30:27.063 25500 25521 I ShoppiProbe: end=sample-suppliers
+12-21 20:30:27.063 25500 25521 I ShoppiBenchmark: checkpoint=sample-suppliers elapsedMs=10426
+12-21 20:30:43.128 25500 25521 I ShoppiBenchmark: Looking for local login field (password=false)
+12-21 20:30:43.150 25500 25521 I ShoppiBenchmark: Looking for local login field (password=true)
+12-21 20:30:43.217 25500 25521 I ShoppiBenchmark: Local login fields populated
+12-21 20:30:57.900 25500 25521 I ShoppiProbe: begin=sample-suppliers
+12-21 20:31:07.993 28816 28816 I ShoppiProbe: supplierRows=1 contentNodes=77 firstContentDrawNs=204265937
+12-21 20:31:08.346 25500 25521 I ShoppiProbe: end=sample-suppliers
+12-21 20:31:08.347 25500 25521 I ShoppiBenchmark: checkpoint=sample-suppliers elapsedMs=10447

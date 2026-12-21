@@ -10,7 +10,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
-import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
@@ -147,10 +146,17 @@ internal object BenchAppDriver {
             if (full == "Suppliers") {
                 // The phone drawer scrolls independently of the Dashboard behind it.
                 val drawer = By.pkg(PACKAGE).scrollable(true).hasDescendant(text("Overview"))
-                val list = device.wait(Until.findObject(drawer), WAIT_MS)
+                device.wait(Until.findObject(drawer), WAIT_MS)
                     ?: error("Missing scrollable navigation drawer")
-                if (!list.hasObject(text(full))) {
-                    list.scroll(Direction.DOWN, 0.65f)
+                device.waitForIdle(5_000)
+                val area = device.requireVisible(drawer).visibleBounds
+                for (attempt in 1..3) {
+                    if (device.visible(text(full)) != null) break
+                    check(!area.isEmpty)
+                    check(device.swipe(area.centerX(), area.bottom - area.height() / 6,
+                        area.centerX(), area.top + area.height() / 4, 90))
+                    device.waitForIdle(5_000)
+                    device.wait(Until.hasObject(text(full)), 1_500)
                 }
             }
             // The Compose label appears during the slide. Require the enabled

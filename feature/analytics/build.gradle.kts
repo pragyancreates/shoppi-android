@@ -13,7 +13,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    buildTypes {
+        create("benchmark") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "ANALYTICS_PERF_PROBES", "true")
+        }
+        debug { buildConfigField("boolean", "ANALYTICS_PERF_PROBES", "false") }
+        release { buildConfigField("boolean", "ANALYTICS_PERF_PROBES", "false") }
+    }
+
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 

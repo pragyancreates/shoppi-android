@@ -384,6 +384,7 @@ class AnalyticsViewModel(
 
     fun setDayRange(days: Int) {
         if (days == _uiState.value.filters.days) return
+        if (BuildConfig.ANALYTICS_PERF_PROBES) RangeProbe.select(days)
         _uiState.value = _uiState.value.copy(
             filters = _uiState.value.filters.copy(days = days),
         )
@@ -671,13 +672,22 @@ class AnalyticsViewModel(
             costByCategory = pendingUnlessFailed(sources.items, sources.categories),
         )
         stockDerivationJob = viewModelScope.launch {
-            val resolved = withContext(computationDispatcher) {
+            val dispatcher = if (BuildConfig.ANALYTICS_PERF_PROBES &&
+                android.util.Log.isLoggable("ShoppiMain", android.util.Log.VERBOSE)
+            ) Dispatchers.Main.immediate else computationDispatcher
+            val resolved = withContext(dispatcher) {
                 val computation = coroutineContext
-                deriveStock(sources, filters, now) { computation.ensureActive() }
+                if (BuildConfig.ANALYTICS_PERF_PROBES) RangeProbe.mark("start", filters.days)
+                deriveStock(sources, filters, now) { computation.ensureActive() }.also {
+                    if (BuildConfig.ANALYTICS_PERF_PROBES) RangeProbe.mark("end", filters.days)
+                }
             }
             // withContext delivers no result to a cancelled Main-side request.
             // Read the latest UI state so concurrent tab, export and role changes survive.
             _uiState.value = resolved.applyTo(_uiState.value)
+            if (BuildConfig.ANALYTICS_PERF_PROBES && resolved.movements is AnalyticsSectionState.Ready) {
+                RangeProbe.mark("published", filters.days)
+            }
         }
         if (supplierSourcesChanged) recomputeSupplierReports()
     }

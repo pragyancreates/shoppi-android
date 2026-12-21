@@ -1,5 +1,7 @@
 package com.shoppi.feature.analytics
 
+import androidx.compose.ui.draw.drawWithContent
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -183,7 +185,13 @@ fun AnalyticsScreen(
             AnalyticsExportState.Idle -> Unit
         }
     }
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val measured = if (BuildConfig.ANALYTICS_PERF_PROBES &&
+        state.movements is AnalyticsSectionState.Ready && state.cards is AnalyticsSectionState.Ready
+    ) modifier.drawWithContent {
+        drawContent()
+        RangeProbe.mark("draw", state.filters.days)
+    } else modifier
+    BoxWithConstraints(modifier = measured.fillMaxSize()) {
         val expanded = maxWidth >= ExpandedBreakpoint
         val wide600 = maxWidth >= MediumBreakpoint
         Column(
