@@ -51,9 +51,9 @@ object SyncScheduling {
     }
 
     /** Public API Task 9's Sync-now button calls (MANUAL). Unique REPLACE coalesces. */
-    suspend fun enqueueNow(context: Context, trigger: SyncTrigger) {
-        val deps = SyncGraph.schedulingDeps ?: return
-        if (!shouldEnqueue(deps.isConfigured(), deps.isEligible())) return
+    suspend fun enqueueNow(context: Context, trigger: SyncTrigger): androidx.work.Operation? {
+        val deps = SyncGraph.schedulingDeps ?: return null
+        if (!shouldEnqueue(deps.isConfigured(), deps.isEligible())) return null
         // Expedited one-time request deliberately has NO constraints: WorkManager
         // rejects expedited work with constraints. The connectivity trigger is
         // gated by the validated-network callback; the worker contains failures.
@@ -61,7 +61,7 @@ object SyncScheduling {
             .setInputData(workDataOf(KEY_TRIGGER to trigger.name))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
+        return WorkManager.getInstance(context).enqueueUniqueWork(
             UNIQUE_NOW, ExistingWorkPolicy.REPLACE, request,
         )
     }

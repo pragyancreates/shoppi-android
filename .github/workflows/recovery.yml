@@ -64,7 +64,7 @@ jobs:
         if: always()
         run: |
           find app/build/outputs -name '*.apk' -exec sha256sum {} \;
-          adb logcat -d -b crash | tail -60
+          "$ANDROID_HOME/platform-tools/adb" logcat -d -b crash | tail -60
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET

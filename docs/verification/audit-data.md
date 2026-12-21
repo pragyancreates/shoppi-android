@@ -132,6 +132,20 @@ No historical DA01 spike is credited.
   passed, including a separate PID probing the production lock. Debug test APK
   `501ddbeb5c53fd85dd5eb08b5d6b367fbc97aff2949fb38f75c38318f1da2cdd`.
   This revision predates the full app worker and scheduling checks.
+- `24fde98a79f9f345c4a8df0e6888070af9f4b54f`:
+  [JVM passed](https://github.com/pragyancreates/shoppi-android/actions/runs/50783883674).
+  [Emulator failed](https://github.com/pragyancreates/shoppi-android/actions/runs/50783883636)
+  after the provider and backup checks passed, in the app instrumentation step.
+- `e05d6d674e044d5cbdfc3abbc9130bdb020697e2`:
+  [JVM passed](https://github.com/pragyancreates/shoppi-android/actions/runs/50784290118).
+  [Emulator failed](https://github.com/pragyancreates/shoppi-android/actions/runs/50784290119)
+  after 30 provider/backup checks passed. Neither failed app run printed its
+  XML report. Split report collection into an unconditional step.
+- `ab70996`: [JVM passed](https://github.com/pragyancreates/shoppi-android/actions/runs/50786175906);
+  [emulator failed](https://github.com/pragyancreates/shoppi-android/actions/runs/50786175815).
+  The recovery gate passed. The unique-work test saw the same ID twice.
+  Isolate the worker from process graph initialization, require both enqueues
+  to return an operation and await completion before comparing IDs.
 
 # DA03 · Background lock deadline (ticket 09)
 
