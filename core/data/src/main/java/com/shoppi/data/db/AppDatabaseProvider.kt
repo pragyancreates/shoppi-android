@@ -105,7 +105,7 @@ class AppDatabaseProvider(
     }
 
     private fun syncDirectory() {
-        val directory = Os.open(databaseFile().parent!!, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
+        val directory = Os.open(databaseFile().parent!!, OsConstants.O_RDONLY, 0)
         try {
             Os.fsync(directory)
         } finally {

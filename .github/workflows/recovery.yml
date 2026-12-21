@@ -31,9 +31,27 @@ jobs:
           "$sdk/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" emulator "$image"
           echo no | "$sdk/avdmanager" create avd --force -n recovery -k "$image" -p "$ANDROID_AVD_HOME/recovery.avd"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx recovery
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd recovery -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -80 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 150 adb wait-for-device
+          timeout 150 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done' || { adb devices; tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
       - name: Exercise provider and backup restore
         run: |
           ./gradlew :core:data:connectedDebugAndroidTest --no-daemon --max-workers=2 --console=plain \
             -Pandroid.testInstrumentationRunnerArguments.class=com.shoppi.data.db.AppDatabaseProviderRecoveryTest,com.shoppi.data.backup.BackupRestoreTest
+      - name: Record results and APK hashes
+        if: always()
+        run: |
+          find core/data/build/outputs -name '*.apk' -exec sha256sum {} \;
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          tests = [t for p in Path('core/data/build/outputs/androidTest-results').rglob('TEST-*.xml')
+                   for t in ET.parse(p).iter('testcase')]
+          for t in tests:
+              print(t.get('name'))
+              for error in t:
+                  print((error.text or '')[:1200])
+          assert len(tests) >= 23 and all(len(t) == 0 for t in tests)
+          PY
