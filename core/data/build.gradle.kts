@@ -68,6 +68,7 @@ dependencies {
     implementation(libs.ktor.client.android)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.truth)
     // JVM engine for the Task-1 client-construction compile spike.
     testImplementation(libs.ktor.client.okhttp)
