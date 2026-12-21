@@ -501,8 +501,14 @@ class DashboardViewModelTest {
         )
 
         // A PO was created while the dashboard destination was paused.
+        val retained = viewModel.uiState.value.poCounts
+        val gate = CompletableDeferred<Unit>()
+        fake.poCountsGate = gate
         fake.poCountsResult = PoPanelCounts(pendingCount = 2, overdueCount = 1)
         viewModel.onResume()
+        dispatcher.scheduler.runCurrent()
+        assertThat(viewModel.uiState.value.poCounts).isEqualTo(retained)
+        gate.complete(Unit)
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(fake.poCountsCalls).isEqualTo(2)
         assertThat(viewModel.uiState.value.poCounts).isEqualTo(
