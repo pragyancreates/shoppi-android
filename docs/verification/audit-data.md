@@ -132,3 +132,23 @@ No historical DA01 spike is credited.
   passed, including a separate PID probing the production lock. Debug test APK
   `501ddbeb5c53fd85dd5eb08b5d6b367fbc97aff2949fb38f75c38318f1da2cdd`.
   This revision predates the full app worker and scheduling checks.
+
+# DA03 · Background lock deadline (ticket 09)
+
+2026-12-21 · Base `bb505ab`. The [regression run](https://github.com/pragyancreates/shoppi-android/actions/runs/50782612818)
+at `f44c9ef` failed in SessionManagerTest: delayed authentication published an
+unlocked user while stopped. Hosted `:core:model:test testDebugUnitTest` passed
+on [6cd4c5a](https://github.com/pragyancreates/shoppi-android/actions/runs/50782898735)
+and on the [remediation merge 80a6e45](https://github.com/pragyancreates/shoppi-android/actions/runs/50784144666).
+
+Synthetic JVM and Robolectric cases cover a repeated stop during recreation,
+return at 299,999 ms (allowed), 300,000 and 300,001 ms (locked), backwards
+elapsed time (locked), cancelled biometrics, stale password and biometric
+callbacks after expiry, fresh login and rejection of cached Home. The first
+stop governs until foreground. Explicit lock and timeout invalidate pending results.
+
+Web reference `d722949cc40852b50b463e843f49600ef3fd2cfd` (`src/routes/login.tsx`).
+Android retains its native five-minute elapsed-realtime policy so changes to
+wall time cannot extend a session. No unlock layout or motion edits. Lifecycle
+tests simulate callbacks; full rotation, system prompt and visual checks on
+hardware are **deferred — pending device availability**. No APK or timing claims.
