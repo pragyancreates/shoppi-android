@@ -324,6 +324,7 @@ class SettingsViewModel internal constructor(
     private var cloudJob: Job? = null
     private var syncJob: Job? = null
     private var currentActorId: String? = null
+    private var requireAdmin: suspend () -> Unit = { error("No active settings session") }
     // endregion UsersSystem (Task 6)
 
     // region BackupRestore (M20 T5)
@@ -335,6 +336,7 @@ class SettingsViewModel internal constructor(
         viewModelScope.launch {
             sessionManager.state.collect { session ->
                 cancelSectionJobs()
+                requireAdmin = sessionManager.adminCheck(loadRole)
                 when (session) {
                     is SessionState.Locked -> {
                         cleanupBackupForAccessTransition()
@@ -831,6 +833,7 @@ class SettingsViewModel internal constructor(
         }
         viewModelScope.launch {
             val result = try {
+                requireAdmin()
                 saveShopOwner(companyId, trimmed)
             } catch (e: CancellationException) {
                 throw e
@@ -1333,6 +1336,7 @@ class SettingsViewModel internal constructor(
         }
         viewModelScope.launch {
             val saved = try {
+                requireAdmin()
                 saveReorderDefaults(defaults)
             } catch (e: CancellationException) {
                 throw e
@@ -1458,6 +1462,7 @@ class SettingsViewModel internal constructor(
             var failureMessage: String? = null
             for (item in group.items) {
                 val result = try {
+                    requireAdmin()
                     setPresetEnabled(companyId, role, item.key, enabled)
                 } catch (e: CancellationException) {
                     throw e
@@ -1508,6 +1513,7 @@ class SettingsViewModel internal constructor(
         _uiState.update { it.copy(presetBusy = true) }
         viewModelScope.launch {
             val result = try {
+                requireAdmin()
                 setPresetEnabled(companyId, role, key, enabled)
             } catch (e: CancellationException) {
                 throw e
@@ -1632,6 +1638,7 @@ class SettingsViewModel internal constructor(
             val editingId = editor.editingCategoryId
             val draftName = editor.draftName
             val result = try {
+                requireAdmin()
                 if (editingId == null) {
                     createCategory(companyId, draftName)
                 } else {
@@ -1690,6 +1697,7 @@ class SettingsViewModel internal constructor(
         val launchingUserId = launchingUserId() ?: return
         viewModelScope.launch {
             val result = try {
+                requireAdmin()
                 deleteCategory(companyId, target.category.id)
             } catch (e: CancellationException) {
                 throw e
@@ -1958,6 +1966,7 @@ class SettingsViewModel internal constructor(
             var permissionDenied = false
             var genericFailure = false
             try {
+                requireAdmin()
                 result = addUser(actorId, draft, passwordChars)
             } catch (e: CancellationException) {
                 throw e
@@ -2128,6 +2137,7 @@ class SettingsViewModel internal constructor(
             var permissionDenied = false
             var genericFailure = false
             try {
+                requireAdmin()
                 result = resetUserPassword(actorId, draft.userId, passwordChars)
             } catch (e: CancellationException) {
                 throw e
@@ -2208,6 +2218,7 @@ class SettingsViewModel internal constructor(
             var permissionDenied = false
             var genericFailure = false
             try {
+                requireAdmin()
                 result = when (pending) {
                     is SettingsPendingConfirm.DeleteUser ->
                         deleteUserByActor(actorId, pending.userId)
@@ -2326,6 +2337,7 @@ class SettingsViewModel internal constructor(
         _uiState.update { it.copy(sync = it.sync.copy(busy = true)) }
         viewModelScope.launch {
             try {
+                requireAdmin()
                 syncNow()
             } catch (e: CancellationException) {
                 throw e
@@ -2342,6 +2354,7 @@ class SettingsViewModel internal constructor(
     private fun runSyncAction(block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
+                requireAdmin()
                 block()
             } catch (e: CancellationException) {
                 throw e
@@ -2428,6 +2441,16 @@ class SettingsViewModel internal constructor(
         val launchingUserId = launchingUserId() ?: return
         _uiState.update { it.copy(cloud = it.cloud.copy(busy = true)) }
         viewModelScope.launch {
+            try {
+                requireAdmin()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (isStillSessionUser(launchingUserId)) {
+                    _uiState.update { it.copy(cloud = it.cloud.copy(busy = false)) }
+                }
+                return@launch
+            }
             val revokeFailed = try {
                 !cloudSignOut()
             } catch (e: CancellationException) {
@@ -2491,16 +2514,20 @@ class SettingsViewModel internal constructor(
             return
         }
         val destFile = backupTempFile()
+        val authorize = requireAdmin
         _uiState.update { it.copy(backupState = BackupUiState.Exporting) }
         backupJob?.cancel()
         backupJob = viewModelScope.launch {
             try {
+                authorize()
                 val manifest = backupExport(role, passphrase, destFile)
+                authorize()
                 _uiState.update {
                     it.copy(
                         backupState = BackupUiState.ExportReady(
                             destFile,
                             backupFileName(manifest.createdAtEpochMillis),
+                            authorize,
                         ),
                     )
                 }
@@ -2531,6 +2558,10 @@ class SettingsViewModel internal constructor(
     }
 
     private fun backupFileChosen(file: File) {
+        if (_uiState.value.access != SettingsAccess.Ready) {
+            deleteQuietly(file)
+            return
+        }
         _uiState.update { current ->
             when (current.backupState) {
                 is BackupUiState.Idle, is BackupUiState.Message -> {
@@ -2549,7 +2580,15 @@ class SettingsViewModel internal constructor(
         if (backupJob?.isActive == true) return
         backupJob = viewModelScope.launch {
             try {
+                val authorize = requireAdmin
+                authorize()
                 val verified = backupInspect(passphraseState.file, passphrase)
+                try {
+                    authorize()
+                } catch (e: Exception) {
+                    discardQuietly(verified)
+                    throw e
+                }
                 val currentCompanyId = loadedCompanyId
                 val replaceWarning =
                     currentCompanyId != null && verified.companyId != currentCompanyId
@@ -2615,15 +2654,19 @@ class SettingsViewModel internal constructor(
             return
         }
         _uiState.update { it.copy(backupState = BackupUiState.Working) }
+        val authorize = requireAdmin
         backupJob?.cancel()
         backupJob = viewModelScope.launch {
             try {
+                authorize()
                 when (backupInstall(confirm.verified, confirm.passphrase, role)) {
                     InstallOutcome.INSTALLED_RESTARTING -> Unit
                 }
                 deletePendingPickFile()
                 _uiState.update { it.copy(backupState = BackupUiState.Idle) }
             } catch (e: CancellationException) {
+                discardQuietly(confirm.verified)
+                deletePendingPickFile()
                 throw e
             } catch (e: BackupException) {
                 discardQuietly(confirm.verified)

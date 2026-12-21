@@ -14,9 +14,9 @@ See [recovery and session tickets](../../../.scratch/master-plan/map.md#04-11-re
 
 ## DA02 · Revalidate live roles
 
-- [ ] Inspect RolePermissions, ShellViewModel, SettingsViewModel and backup entry points alongside web roles.ts.
-- [ ] Observe active local account changes. Invalidate stale dialogs and routes. Recheck the actor at privileged mutations, including immediately before swapping a database.
-- [ ] Verify demotion, deactivation and sign-out between inspection and confirmation, including sync-driven changes. Require no unauthorized swap or export.
+- [x] Inspect RolePermissions, ShellViewModel, SettingsViewModel and backup entry points alongside web roles.ts.
+- [x] Observe active local account changes. Invalidate stale dialogs and routes. Recheck the actor at privileged mutations, including immediately before swapping a database.
+- [x] Verify demotion, deactivation and sign-out between inspection and confirmation, including sync-driven changes. Require no unauthorized swap or export. [Evidence](../../verification/audit-data.md)
 
 ## DA03 · Preserve background lock time
 

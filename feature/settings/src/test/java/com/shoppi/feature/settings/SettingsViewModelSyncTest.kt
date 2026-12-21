@@ -38,6 +38,8 @@ class SettingsViewModelSyncTest {
     @After
     fun tearDown() { Dispatchers.resetMain() }
 
+    private var liveRole = Role.ADMIN
+
     private fun newVm(
         status: SyncStatusSnapshot = sampleStatus(),
         rows: List<SyncReportRow> = emptyList(),
@@ -53,7 +55,7 @@ class SettingsViewModelSyncTest {
     ): SettingsViewModel = SettingsViewModel(
         sessionManager = sessionManager,
         loadCompanyId = { "company-1" },
-        loadRole = { Role.ADMIN },
+        loadRole = { liveRole },
         observeCompany = { flowOf(sampleCompany()) },
         saveShopOwner = { id, _ -> SettingsResult.Success(id) },
         loadCloudLink = { CloudLinkSnapshot(configured = true, linked = true, email = "owner@example.invalid") },
@@ -166,6 +168,20 @@ class SettingsViewModelSyncTest {
         advanceUntilIdle()
         assertThat(retries).containsExactly("op-1")
         assertThat(statusCalls.size).isGreaterThan(before)
+    }
+
+    @Test
+    fun `demotion before discard confirmation leaves upload pending`() = runTest(dispatcher) {
+        unlockAdmin()
+        val discards = mutableListOf<String>()
+        val vm = newVm(rows = listOf(sampleRow(opId = "op-1")), discardCalls = discards)
+        advanceUntilIdle()
+        vm.onEvent(SettingsEvent.SyncConflictDiscardRequested("op-1"))
+        assertThat(vm.uiState.value.sync.pendingConfirm).isNotNull()
+        liveRole = Role.INVENTOR
+        vm.onEvent(SettingsEvent.SyncConfirmConfirmed)
+        advanceUntilIdle()
+        assertThat(discards).isEmpty()
     }
 
     @Test

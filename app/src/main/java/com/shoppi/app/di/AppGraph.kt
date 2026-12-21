@@ -695,7 +695,10 @@ class AppGraph(
         // Built here (M20 Task 5) so the Settings Backup & Restore
         // flows consume one graph-scoped repository; the notice
         // store reuses the shared per-file DataStore registry.
+        sessionManager = SessionManager(ElapsedRealtimeClock)
+        syncUiScope.launch { sessionManager.monitorAccount(localUserDao::observeActiveRole) }
         backupRepository = BackupRepository(
+            captureAdminCheck = { sessionManager.adminCheck(::activeRole) },
             context = appContext,
             databaseProvider = databaseProvider,
             keyManager = keyManager,
@@ -706,7 +709,6 @@ class AppGraph(
             clock = WallClock,
             restartApp = { restartApp() },
         )
-        sessionManager = SessionManager(ElapsedRealtimeClock)
         // M22 Task 6: the SDK client is constructed only for a configured
         // build. The session store is the encrypted sync_state row owned by
         // Task 2; same gateway instance feeds auth and the downloader.
@@ -868,7 +870,7 @@ class AppGraph(
         sessionManager = sessionManager,
         loadCompanyId = { companyDao.getFirstLiveCompany()?.id },
         loadRole = { id ->
-            localUserDao.getById(id)?.let { Role.fromStorage(it.role) }
+            activeRole(id)
         },
         companySettingsRepository = companySettingsRepository,
         reorderDefaultsRepository = reorderDefaultsRepository,
@@ -954,7 +956,7 @@ class AppGraph(
         sessionManager = sessionManager,
         loadCompanyId = { companyDao.getFirstLiveCompany()?.id },
         loadRole = { id ->
-            localUserDao.getById(id)?.let { Role.fromStorage(it.role) }
+            activeRole(id)
         },
         catalogRepository = catalogRepository,
         categoryRepository = categoryRepository,
@@ -1013,7 +1015,7 @@ class AppGraph(
         sessionManager = sessionManager,
         loadCompanyId = { companyDao.getFirstLiveCompany()?.id },
         loadRole = { id ->
-            localUserDao.getById(id)?.let { Role.fromStorage(it.role) }
+            activeRole(id)
         },
         mode = mode,
         companyPresetRepository = companyPresetRepository,
@@ -1033,12 +1035,14 @@ class AppGraph(
      */
     suspend fun resolveCatalogActor(): Pair<String, Role>? = resolveSessionActor()
 
+    suspend fun activeRole(id: String): Role? =
+        localUserDao.getById(id)?.takeIf { it.isActive }?.let { Role.fromStorage(it.role) }
+
     suspend fun resolveSessionActor(): Pair<String, Role>? {
-        val userId = (sessionManager.state.value as? SessionState.Unlocked)?.userId
-            ?: return null
-        val role = localUserDao.getById(userId)?.let { Role.fromStorage(it.role) }
-            ?: return null
+        val actor = sessionManager.state.value as? SessionState.Unlocked ?: return null
         val companyId = companyDao.getFirstLiveCompany()?.id ?: return null
+        val role = activeRole(actor.userId) ?: return null
+        if (sessionManager.state.value !== actor) return null
         return companyId to role
     }
 

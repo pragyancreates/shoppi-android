@@ -43,6 +43,9 @@ interface LocalUserDao {
     )
     suspend fun getById(id: String): LocalUserEntity?
 
+    @Query("SELECT role FROM local_users WHERE id = :id AND deleted_at IS NULL AND is_active = 1")
+    fun observeActiveRole(id: String): Flow<String?>
+
     /**
      * Finds a user by username or email, case-insensitively.
      *

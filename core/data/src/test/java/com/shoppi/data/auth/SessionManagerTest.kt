@@ -2,6 +2,9 @@ package com.shoppi.data.auth
 
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.clock.Clock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class SessionManagerTest {
@@ -15,6 +18,21 @@ class SessionManagerTest {
 
     private val clock = FakeClock()
     private val manager = SessionManager(clock)
+
+    @Test
+    fun `account updates revoke open routes on demotion or deactivation`() = runTest {
+        val role = MutableStateFlow<String?>("admin")
+        backgroundScope.launch { manager.monitorAccount { role } }
+        for (change in listOf("inventor", null)) {
+            role.value = "admin"
+            manager.unlock("actor")
+            testScheduler.runCurrent()
+            assertThat(manager.isLocked).isFalse()
+            role.value = change
+            testScheduler.runCurrent()
+            assertThat(manager.isLocked).isTrue()
+        }
+    }
 
     @Test
     fun `delayed unlock waits for return and respects first stop across recreation`() {

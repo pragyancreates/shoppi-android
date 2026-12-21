@@ -50,10 +50,12 @@ class SettingsViewModelBackupTest {
         Dispatchers.resetMain()
     }
 
+    private var liveRole: Role? = Role.ADMIN
+
     private fun newViewModel(role: Role? = Role.ADMIN): SettingsViewModel = SettingsViewModel(
         sessionManager = sessionManager,
         loadCompanyId = { "company-1" },
-        loadRole = { role },
+        loadRole = { if (role == Role.ADMIN) liveRole else role },
         observeCompany = { MutableStateFlow(sampleCompany()) },
         saveShopOwner = { id, _ -> SettingsResult.Success(id) },
         savedStateHandle = SavedStateHandle(),
@@ -319,6 +321,51 @@ class SettingsViewModelBackupTest {
     }
 
     @Test
+    fun `inactive account cannot start export`() = runTest(dispatcher) {
+        unlockAdmin()
+        val vm = newViewModel()
+        advanceUntilIdle()
+        reachExportPassphrase(vm)
+        liveRole = null
+        vm.onEvent(SettingsEvent.BackupExportPassphraseConfirmed("backup-pass-123", "backup-pass-123"))
+        advanceUntilIdle()
+        assertThat(fake.exportCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `picker cannot release export after logout and same account reentry`() = runTest(dispatcher) {
+        unlockAdmin()
+        val vm = newViewModel()
+        advanceUntilIdle()
+        reachExportPassphrase(vm)
+        vm.onEvent(SettingsEvent.BackupExportPassphraseConfirmed("backup-pass-123", "backup-pass-123"))
+        advanceUntilIdle()
+        val ready = vm.uiState.value.backupState as BackupUiState.ExportReady
+        ready.authorize()
+        sessionManager.lock()
+        unlockAdmin()
+        assertThat(runCatching { ready.authorize() }.isFailure).isTrue()
+        vm.onEvent(SettingsEvent.BackupDismissed)
+    }
+
+    @Test
+    fun `demotion after inspection prevents install`() = runTest(dispatcher) {
+        fake.inspectResult = verifiedBackup()
+        unlockAdmin()
+        val vm = newViewModel()
+        advanceUntilIdle()
+        val pick = File.createTempFile("pick-", ".zip")
+        reachRestoreConfirm(vm, pick)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.backupState).isInstanceOf(BackupUiState.RestoreConfirm::class.java)
+        liveRole = Role.INVENTOR
+        vm.onEvent(SettingsEvent.BackupInstallConfirmed)
+        advanceUntilIdle()
+        assertThat(fake.installCalls).isEqualTo(0)
+        assertThat(pick.exists()).isFalse()
+    }
+
+    @Test
     fun `install passes current role and passphrase then idles`() = runTest(dispatcher) {
         val verified = verifiedBackup()
         fake.inspectResult = verified
@@ -366,7 +413,7 @@ class SettingsViewModelBackupTest {
     }
 
     @Test
-    fun `null role install refused without repo call`() = runTest(dispatcher) {
+    fun `null role refuses picked file before inspection`() = runTest(dispatcher) {
         val verified = verifiedBackup()
         fake.inspectResult = verified
         unlockAdmin()
@@ -375,17 +422,9 @@ class SettingsViewModelBackupTest {
         val pick = File.createTempFile("pick-", ".zip")
         reachRestoreConfirm(vm, pick)
         advanceUntilIdle()
-        assertThat(vm.uiState.value.backupState)
-            .isInstanceOf(BackupUiState.RestoreConfirm::class.java)
-
-        vm.onEvent(SettingsEvent.BackupInstallConfirmed)
-        advanceUntilIdle()
-
+        assertThat(fake.inspectCalls).isEqualTo(0)
         assertThat(fake.installCalls).isEqualTo(0)
-        assertThat(vm.uiState.value.backupState).isEqualTo(
-            BackupUiState.Message("Could not restore the backup. Your current data is unchanged."),
-        )
-        assertThat(fake.discarded).containsExactly(verified)
+        assertThat(vm.uiState.value.backupState).isEqualTo(BackupUiState.Idle)
     }
 
     @Test

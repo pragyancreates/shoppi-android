@@ -288,7 +288,11 @@ sealed interface BackupUiState {
 
     data object Exporting : BackupUiState
 
-    data class ExportReady(val file: File, val suggestedName: String) : BackupUiState
+    data class ExportReady(
+        val file: File,
+        val suggestedName: String,
+        val authorize: suspend () -> Unit = { error("Missing export authority") },
+    ) : BackupUiState
 
     data class RestorePassphrase(val file: File, val error: String?) : BackupUiState
 

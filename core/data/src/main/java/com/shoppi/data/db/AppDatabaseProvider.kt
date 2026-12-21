@@ -127,11 +127,17 @@ class AppDatabaseProvider(
         if (journal.pristine()) keyManager.getOrCreateKey() else keyManager.existingKey()
     }
 
-    internal suspend fun installCandidate(candidate: File, digest: String, afterClose: () -> Unit) =
+    internal suspend fun installCandidate(
+        candidate: File,
+        digest: String,
+        authorize: suspend () -> Unit,
+        afterClose: () -> Unit,
+    ) =
         StoreSync.restoreStore { closed ->
             owned {
                 check(journal.clean())
                 val key = keyManager.existingKey()
+                authorize()
                 closeLocked()
                 closed()
                 retiring = requireRestartAfterInstall

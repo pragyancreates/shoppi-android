@@ -66,6 +66,7 @@ class BackupRepository(
     private val databaseProvider: AppDatabaseProvider,
     private val keyManager: DatabaseKeyManager,
     private val hasCompletedOnboarding: suspend () -> Boolean,
+    private val captureAdminCheck: () -> suspend () -> Unit,
     private val noticeStore: BackupNoticeStore,
     private val clock: Clock,
     private val restartApp: () -> Unit,
@@ -96,9 +97,11 @@ class BackupRepository(
      */
     suspend fun exportBackup(role: Role, passphrase: String, destFile: File): BackupManifest {
         RolePermissions.require(role, Permission.BACKUP_RESTORE)
+        val authorize = captureAdminCheck()
         return withContext(ioDispatcher) {
             val database = databaseProvider.database()
             val (company, snapshot) = checkNotNull(databaseProvider.withStoreAccess {
+                authorize()
                 val identity = readLiveCompany(database) ?: throw BackupException.NoLiveCompany
                 identity to createSnapshot(passphrase)
             }) { "Database unavailable during restore" }
@@ -115,6 +118,7 @@ class BackupRepository(
                     sha256Hex = sha256Hex,
                 )
                 currentCoroutineContext().ensureActive()
+                authorize()
                 writeZip(destFile, manifest, snapshot.file)
                 manifest
             } finally {
@@ -196,12 +200,22 @@ class BackupRepository(
         verified: VerifiedBackup,
         passphrase: String,
         actorRole: Role?,
-    ): InstallOutcome = withContext(ioDispatcher) {
-        if (actorRole != null) {
+    ): InstallOutcome {
+        val authorize: suspend () -> Unit = if (actorRole != null) {
             RolePermissions.require(actorRole, Permission.BACKUP_RESTORE)
-        } else if (hasCompletedOnboarding()) {
-            throw BackupException.InvalidBackup()
+            captureAdminCheck()
+        } else {
+            { if (hasCompletedOnboarding()) throw BackupException.InvalidBackup() }
         }
+        return withContext(ioDispatcher) { installAuthorized(verified, passphrase, authorize) }
+    }
+
+    private suspend fun installAuthorized(
+        verified: VerifiedBackup,
+        passphrase: String,
+        authorize: suspend () -> Unit,
+    ): InstallOutcome {
+        authorize()
         currentCoroutineContext().ensureActive()
         val deviceKey = databaseProvider.keyForVerifiedImport()
         currentCoroutineContext().ensureActive()
@@ -211,24 +225,24 @@ class BackupRepository(
         currentCoroutineContext().ensureActive()
         var closed = false
         try {
-            databaseProvider.installCandidate(verified.candidateFile, digest) {
+            databaseProvider.installCandidate(verified.candidateFile, digest, authorize) {
                 closed = true
                 afterCloseHookForTest?.invoke()
             }
             deleteCandidateFiles(verified.candidateFile)
         } catch (e: CancellationException) {
             if (!closed) throw e
-            return@withContext handlePostCloseFailure()
+            return handlePostCloseFailure()
         } catch (e: Exception) {
             if (!closed) throw e
-            return@withContext handlePostCloseFailure()
+            return handlePostCloseFailure()
         }
         try {
             restartApp()
         } catch (_: Exception) {
             // Restart seam is best-effort once the swap has completed.
         }
-        InstallOutcome.INSTALLED_RESTARTING
+        return InstallOutcome.INSTALLED_RESTARTING
     }
 
     private suspend fun handlePostCloseFailure(): InstallOutcome = withContext(NonCancellable) {

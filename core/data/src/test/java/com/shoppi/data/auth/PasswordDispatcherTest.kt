@@ -171,6 +171,7 @@ class PasswordDispatcherTest {
     private fun fakeLocalUserDao(): LocalUserDao = object : LocalUserDao {
         override suspend fun insert(user: LocalUserEntity) = Unit
         override suspend fun getById(id: String): LocalUserEntity? = null
+        override fun observeActiveRole(id: String): Flow<String?> = MutableStateFlow(null)
         override suspend fun findByIdentifier(identifier: String): LocalUserEntity? = user()
         // M22/M23 cloud sync additions to LocalUserDao: unused by the
         // dispatcher test, kept as no-ops so the fake satisfies the interface.

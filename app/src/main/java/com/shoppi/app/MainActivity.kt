@@ -520,7 +520,7 @@ private fun HomeShell(
     val seeds = remember(seedHolder) { seedHolder.takeOnce() }
     var userVerified by remember(userId) { mutableStateOf(false) }
     val loadRole: suspend (String) -> Role? = remember(graph) {
-        { id -> graph.localUserDao.getById(id)?.let { Role.fromStorage(it.role) } }
+        graph::activeRole
     }
     LaunchedEffect(userId) {
         val role = try {

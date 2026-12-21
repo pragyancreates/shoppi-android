@@ -65,6 +65,7 @@ class BackupExportTest {
         )
         provider = AppDatabaseProvider(context, keyManager, databaseName)
         repository = BackupRepository(
+            captureAdminCheck = { {} },
             context = context,
             databaseProvider = provider,
             keyManager = keyManager,
