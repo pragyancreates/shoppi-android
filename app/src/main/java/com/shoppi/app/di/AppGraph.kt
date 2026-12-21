@@ -391,7 +391,7 @@ class AppGraph(
     @Volatile
     private var initialized = false
 
-    suspend fun init(): AppGraph {
+    suspend fun init(allowFirstInstall: Boolean = true): AppGraph {
         if (initialized) {
             check(databaseProvider.availableForSync())
             publishSyncProvidersIfNeeded()
@@ -403,7 +403,16 @@ class AppGraph(
                 publishSyncProvidersIfNeeded()
                 return@withLock this
             }
-            buildGraph()
+            try {
+                buildGraph(allowFirstInstall)
+            } catch (failure: Throwable) {
+                if (::databaseProvider.isInitialized) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        runCatching { databaseProvider.closeForRestore() }
+                    }
+                }
+                throw failure
+            }
             this
         }
     }
@@ -448,13 +457,16 @@ class AppGraph(
         }
     }
 
-    private suspend fun buildGraph() {
+    private suspend fun buildGraph(allowFirstInstall: Boolean) {
         val datastoreDir = File(appContext.filesDir, "datastore").apply { mkdirs() }
         val storeFile = File(datastoreDir, keyStoreFileName)
         val store = sharedDataStore(storeFile)
         dataStore = store
         keyManager = DatabaseKeyManager(store)
-        databaseProvider = AppDatabaseProvider(appContext, keyManager, databaseName, requireRestartAfterInstall = true)
+        databaseProvider = AppDatabaseProvider(
+            appContext, keyManager, databaseName,
+            requireRestartAfterInstall = true, allowFirstInstall = allowFirstInstall,
+        )
         transactionRunner = TransactionRunner(databaseProvider)
 
         val database = databaseProvider.database()
@@ -1204,7 +1216,8 @@ fun processAppGraph(context: Context): AppGraph = synchronized(processGraphLock)
     processGraphInstance ?: AppGraph(context.applicationContext).also { processGraphInstance = it }
 }
 
-suspend fun initializeProcessAppGraph(context: Context): AppGraph = processAppGraph(context).init()
+suspend fun initializeProcessAppGraph(context: Context): AppGraph =
+    processAppGraph(context).init(allowFirstInstall = false)
 
 /** Test seam: forget the process graph (never closes an already-open database). */
 internal fun resetProcessAppGraphForTests() {

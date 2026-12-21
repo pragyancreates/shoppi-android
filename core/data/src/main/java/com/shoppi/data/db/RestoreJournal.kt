@@ -7,9 +7,10 @@ import kotlinx.coroutines.ensureActive
 import java.io.File
 
 internal enum class Boundary(val rollback: Boolean = false, val committed: Boolean = false) {
-    STAGED, PREPARED, ORIGINAL_MOVED, REPLACED,
+    STAGED, PREPARE_SYNCED, PREPARED, ORIGINAL_MOVED, REPLACED, COMMIT_SYNCED,
     ROLLBACK_COPIED(rollback = true), REINSTATED(rollback = true),
-    COMMITTED(committed = true), ROLLBACK_REMOVED(committed = true), CLEARED(committed = true)
+    COMMITTED(committed = true), BEFORE_READ(committed = true), REPROVED(committed = true),
+    ROLLBACK_REMOVED(committed = true), CLEARED(committed = true)
 }
 
 /** Each digest identifies the complete checkpointed store, including company,
@@ -39,6 +40,7 @@ internal class RestoreJournal(
 ) {
     private val stage = File(live.path + ".restore-stage")
     private val pending = File(marker.path + ".new")
+    private val established = File(live.path + ".established")
     private val sidecars = listOf("-wal", "-shm", "-journal")
 
     fun clean() = !marker.exists() && !rollback.exists() &&
@@ -46,6 +48,17 @@ internal class RestoreJournal(
 
     fun pristine() = clean() && !live.exists() && !stage.exists() && !pending.exists() &&
         sidecars.none { File(live.path + it).exists() }
+
+    // Independent of the key preferences. Losing both the main and the wrapped
+    // key must not turn the next launch into first-run onboarding.
+    fun wasOpened() = established.exists()
+
+    fun rememberStore() {
+        if (!wasOpened()) {
+            check(established.createNewFile())
+            syncDirectory()
+        }
+    }
 
     private fun syncDirectory() {
         val fd = Os.open(live.parent!!, OsConstants.O_RDONLY, 0)
@@ -62,6 +75,8 @@ internal class RestoreJournal(
             it.write(value.encode().toByteArray())
             it.fd.sync()
         }
+        boundary(if (value.committed) Boundary.COMMIT_SYNCED else Boundary.PREPARE_SYNCED)
+        check(RestoreRecord.decode(pending.readText()) == value)
         publish(pending, marker)
     }
 
@@ -148,7 +163,9 @@ internal class RestoreJournal(
             }
         }
         RecoveryValidator.revalidate(live, key, expected)
+        boundary(Boundary.BEFORE_READ)
         readLive()
+        boundary(Boundary.REPROVED)
         currentCoroutineContext().ensureActive()
         check(RecoveryValidator.closedDigest(live) == expected)
         for (file in listOf(stage, pending) + sidecars.map { File(rollback.path + it) } + rollback) {

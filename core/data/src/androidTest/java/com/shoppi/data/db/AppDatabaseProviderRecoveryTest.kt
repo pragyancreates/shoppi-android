@@ -161,6 +161,48 @@ class AppDatabaseProviderRecoveryTest {
     }
 
     @Test
+    fun partialRollbackCopyAndFullDiskLeaveOriginalRecoverable() = runBlocking {
+        val (invoice, entry) = seedFinancialRows()
+        val live = provider.databaseFile()
+        val original = live.readBytes()
+        moveLiveToRollback()
+        writeMarker()
+        val stage = File(live.path + ".restore-stage")
+        provider.interrupt = {
+            if (it == Boundary.ROLLBACK_COPIED) stage.writeBytes(byteArrayOf(1))
+        }
+        check(runCatching { provider.database() }.isFailure)
+        check(!live.exists() && markerFile().exists())
+        check(provider.rollbackFile().readBytes().contentEquals(original))
+        provider.interrupt = {
+            if (it == Boundary.ROLLBACK_COPIED) throw android.system.ErrnoException("write", android.system.OsConstants.ENOSPC)
+        }
+        check(runCatching { provider.database() }.exceptionOrNull() is android.system.ErrnoException)
+        check(!live.exists() && markerFile().exists())
+        check(provider.rollbackFile().readBytes().contentEquals(original))
+        provider.interrupt = null
+        repeat(2) {
+            val db = provider.database()
+            assertThat(db.invoiceDao().getById("original", "inv1")).isEqualTo(invoice)
+            assertThat(db.syncOutboxDao().pending(2)).containsExactly(entry)
+            provider.closeForRestore()
+        }
+    }
+
+    @Test
+    fun headlessOpenAndLostKeyWithMissingMainCannotInitialize() = runBlocking {
+        val worker = AppDatabaseProvider(context, keyManager, databaseName, allowFirstInstall = false)
+        check(runCatching { worker.database() }.isFailure)
+        check(!worker.databaseFile().exists())
+        seedCompany("original", "First")
+        provider.closeForRestore()
+        check(provider.databaseFile().delete())
+        keyManager.clearForTests()
+        check(runCatching { provider.database() }.isFailure)
+        check(!provider.databaseFile().exists())
+    }
+
+    @Test
     fun secondProcessExcludedUntilClose() = runBlocking {
         fun available(): Boolean {
             val uri = android.net.Uri.parse("content://${context.packageName}.recoveryprobe")

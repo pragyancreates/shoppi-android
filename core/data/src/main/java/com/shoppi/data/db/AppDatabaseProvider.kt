@@ -16,6 +16,7 @@ class AppDatabaseProvider(
     private val keyManager: DatabaseKeyManager,
     val databaseName: String = "shoppi.db",
     private val requireRestartAfterInstall: Boolean = false,
+    private val allowFirstInstall: Boolean = true,
 ) {
     private val appContext = context.applicationContext
     private val mutex = Mutex()
@@ -95,7 +96,9 @@ class AppDatabaseProvider(
         check(journal.clean()) { "Unresolved rollback" }
         val firstInstall = !live.exists()
         val key = if (firstInstall) {
-            check(!recovering && journal.pristine()) { "Explicit recovery required" }
+            check(allowFirstInstall && !recovering && journal.pristine() && !journal.wasOpened()) {
+                "Explicit recovery required"
+            }
             keyManager.createFirstInstallKey()
         } else {
             check(live.isFile && live.length() > 0) { "Empty database" }
@@ -106,6 +109,7 @@ class AppDatabaseProvider(
             // Materialize before caching: worker eligibility cannot precede the first read.
             val company = opened.companyDao().getFirstLiveCompany()
             if (recovering) checkNotNull(company)
+            journal.rememberStore()
             return opened
         } catch (failure: Throwable) {
             opened.close()
