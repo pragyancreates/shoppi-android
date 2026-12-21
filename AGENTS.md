@@ -23,9 +23,9 @@ Use a single-context layout with `GLOSSARY.md` and `docs/adr/`. See `docs/agents
 
 ## Testing and device policy
 
-**Current temporary policy (effective 2026-12-21): physical phone tests are paused.** The Samsung test device (`5db0e007`) is currently unavailable. Ignore/defer all physical-phone-related tests for now and do **not** block ticket progress waiting on device access. Complete implementations and improvements using hosted GitHub Actions PC tests only (JVM and Robolectric tests, Python and PowerShell tests, lint, and simulated-device/emulator suites), and record any remaining physical-device checks as **deferred — pending device availability** (never as a pass). Once the phone is available again, we will run the deferred device/APK tests and debug any issues together.
+**Physical phone tests resumed on 2026-12-21.** Run applicable device checks, including previously deferred checks, on the Samsung J810G (`5db0e007`). Before each run, verify the device is connected, awake and free of competing instrumentation or installs. Run one device test at a time and record its actual outcome. If the phone becomes unavailable, mark unfinished checks **deferred — pending device availability**.
 
-All tests run on a PC must run exclusively on hosted GitHub Actions. This includes JVM and Robolectric tests, Python and PowerShell tests, lint, and simulated-device/emulator suites. Route APK builds through GitHub Actions as well; do not build APKs locally. Local static inspection and editing are allowed. Once physical-device testing resumes, orchestrating tests on a physical Samsung device is allowed subject to the device safeguards below.
+All tests run on a PC must run exclusively on hosted GitHub Actions. This includes JVM and Robolectric tests, Python and PowerShell tests, lint, and simulated-device/emulator suites. Route APK builds through GitHub Actions as well; do not build APKs locally. Local static inspection, editing and physical Samsung test orchestration are allowed subject to the device safeguards below.
 
 The secondary Samsung J810G, device ID `5db0e007`, is explicitly authorized for testing-only reboots and battery-optimization changes. You can also uninstall the app as an when required. Also the data inside the app is fabricated and not sensitive, so you can modify anything inside. 
 
