@@ -10,6 +10,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -142,13 +144,22 @@ internal object BenchAppDriver {
             ?: device.visible(By.desc("Expand sidebar").pkg(PACKAGE))
         if (menu != null) {
             menu.click()
+            if (full == "Suppliers") {
+                // The phone drawer scrolls independently of the Dashboard behind it.
+                val drawer = By.pkg(PACKAGE).scrollable(true).hasDescendant(text("Overview"))
+                val list = device.wait(Until.findObject(drawer), WAIT_MS)
+                    ?: error("Missing scrollable navigation drawer")
+                if (!list.hasObject(text(full))) {
+                    list.scroll(Direction.DOWN, 0.65f)
+                }
+            }
             // The Compose label appears during the slide. Require the enabled
             // row at the same bounds in consecutive observations before tapping.
             var previous: android.graphics.Rect? = null
             val bounds = device.wait(object : SearchCondition<android.graphics.Rect>() {
                 override fun apply(searchable: Searchable): android.graphics.Rect? {
                     val current = try {
-                        searchable.findObject(text(full))?.parent
+                        searchable.findObject(text(full))?.let { if (it.isClickable) it else it.parent }
                             ?.takeIf { it.isClickable && it.isEnabled }?.visibleBounds
                             ?.takeUnless { it.isEmpty }
                     } catch (_: StaleObjectException) {

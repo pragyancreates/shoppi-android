@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
       - name: Run frame timing analyzer tests
         working-directory: scripts/performance
-        run: python3 -m unittest -v test_analyze_frame_timing.py
+        run: python3 -m unittest -v test_analyze_frame_timing.py test_search_evidence.py
       - name: Verify five Samsung CPU samples per cell and fixed-settle J4 series
         working-directory: docs/verification/navigation-0332207
         run: |
