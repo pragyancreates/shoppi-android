@@ -65,6 +65,9 @@ if ($all -match 'am instrument') {
     ''
     if ($scenario.Variant -eq 'wrong-summary') { 'OK (2 tests)' } else { 'OK (1 test)' }
     if ($scenario.Variant -eq 'skip') { 'INSTRUMENTATION_STATUS_CODE: -3' }
+    # Samsung API 29 emits two empty lines after the one-test summary.
+    ''
+    ''
     'INSTRUMENTATION_CODE: -1'
     if ($scenario.ConflictingOutput) { 'INSTRUMENTATION_CODE: 0'; 'FAILURES!!!' }
     exit 0

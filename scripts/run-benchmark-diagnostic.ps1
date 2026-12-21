@@ -90,7 +90,7 @@ try {
     $codes = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_CODE:\s*(-?\d+)\s*$'))
     $class = if ($Mode -ceq 'navigationFrames') { "com.shoppi.benchmark.TabNavigationBenchmark" } else { "com.shoppi.benchmark.WorkloadSelectorDiagnostics" }
     $identity = [regex]::Escape($class) + '(?:\r?\n)INSTRUMENTATION_STATUS: current=1(?:\r?\n)INSTRUMENTATION_STATUS: id=AndroidJUnitRunner(?:\r?\n)INSTRUMENTATION_STATUS: numtests=1(?:\r?\n)INSTRUMENTATION_STATUS: stream=[^\r\n]*(?:\r?\n' + [regex]::Escape($class) + ':)?(?:\r?\n)INSTRUMENTATION_STATUS: test=' + [regex]::Escape($Method)
-    $expected = '(?m)^INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 1(?:\r?\n)INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 0(?:\r?\n)INSTRUMENTATION_RESULT: stream=[^\r\n]*(?:\r?\n){0,2}Time:\s*[0-9.]+(?:\r?\n){0,2}OK \(1 test\)(?:\r?\n){0,2}INSTRUMENTATION_CODE: -1\s*$'
+    $expected = '(?m)^INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 1(?:\r?\n)INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 0(?:\r?\n)INSTRUMENTATION_RESULT: stream=[^\r\n]*(?:\r?\n){1,2}Time:\s*[0-9.]+(?:\r?\n){1,2}OK \(1 test\)(?:\r?\n){1,3}INSTRUMENTATION_CODE: -1\s*\z'
     $summaries = @([regex]::Matches($text,'(?m)^OK \(1 test\)\s*$'))
     $statuses = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_STATUS_CODE:'))
     if ($codes.Count -ne 1 -or $codes[0].Groups[1].Value -cne '-1' -or $summaries.Count -ne 1 -or $statuses.Count -ne 2 -or
