@@ -93,7 +93,7 @@ jobs:
         run: pwsh -NoProfile -File ./scripts/tests/run-benchmark-diagnostic-integration.ps1
 
   benchmark-apks:
-    if: contains(fromJSON('["ticket/15-invoice-search","ticket/02-navigation-baselines","ticket/03-search-baselines","integration/baselines","ticket/03-phone-resume","ticket/12-phone-resume"]'), github.ref_name) && github.ref_type == 'branch'
+    if: contains(fromJSON('["ticket/02-navigation-baselines","ticket/03-search-baselines","integration/baselines","ticket/03-phone-resume","ticket/12-phone-resume"]'), github.ref_name) && github.ref_type == 'branch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
