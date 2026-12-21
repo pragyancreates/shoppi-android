@@ -4,9 +4,9 @@ import android.content.Context
 import android.os.StatFs
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.db.AppDatabaseProvider
+import com.shoppi.data.db.RecoveryValidator
 import com.shoppi.data.user.RolePermissions
 import com.shoppi.database.ShoppiDatabase
-import com.shoppi.data.db.RecoveryValidator
 import com.shoppi.database.security.DatabaseKeyManager
 import com.shoppi.model.auth.Permission
 import com.shoppi.model.auth.Role
@@ -182,8 +182,8 @@ class BackupRepository(
     /**
      * Install a verified backup (M20 T4, spec 5.3 phase 2 steps 1-7):
      * actor guard -> device key -> rekey candidate to the raw device key
-     * -> proof-open via Room (migrations run on the candidate) -> write
-     * marker -> close provider -> move live to rollback -> move candidate
+     * -> proof-open via Room (migrations run on the candidate) -> checkpoint
+     * and close provider -> write marker -> move live to rollback -> move candidate
      * into place -> restart. Pre-close failures throw typed errors with
      * live data untouched and no restart; any failure after close
      * leaves recovery to the provider, saves [RESTORE_FAILED_NOTICE],
@@ -201,7 +201,11 @@ class BackupRepository(
             throw BackupException.InvalidBackup()
         }
         currentCoroutineContext().ensureActive()
-        val deviceKey = keyManager.getOrCreateKey()
+        val deviceKey = if (databaseProvider.databaseFile().exists() || databaseProvider.restoreMarkerFile().exists()) {
+            keyManager.existingKey()
+        } else {
+            keyManager.getOrCreateKey()
+        }
         currentCoroutineContext().ensureActive()
         rekeyCandidate(verified.candidateFile, passphrase, deviceKey)
         currentCoroutineContext().ensureActive()
@@ -499,7 +503,7 @@ class BackupRepository(
     private data class Snapshot(val file: File, val schemaVersion: Int)
 
     private suspend fun createSnapshot(passphrase: String): Snapshot {
-        val key = keyManager.getOrCreateKey()
+        val key = keyManager.existingKey()
         var lastError: Exception? = null
         repeat(MAX_SNAPSHOT_ATTEMPTS) {
             val snapshotFile = File(
