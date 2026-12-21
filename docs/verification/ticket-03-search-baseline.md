@@ -161,6 +161,19 @@ No successful before timing exists. [Suppliers](phone-b5d0228/Suppliers.log)
 reached content in discard one but failed drawer selection in discard two;
 exclude both from the reference.
 
+### Suppliers reference · `6e71a24`
+
+[Hosted build](https://github.com/pragyancreates/shoppi-android/actions/runs/50825233829),
+fresh verified target `6f21c583ad535bdf88a49b4224669a59d723c50d65bee5a601a963f186a70d07`,
+runner `f9090641ab7456e53e1aaef7eb20b3ac99a08859b8d38e6ba19fe224d71c9905`.
+Same Samsung and anchor, BASELINE, None. After two discards, five
+[first draws](phone-6e71a24/Suppliers.log) took 195.035, 195.620, 189.899,
+207.710 and 204.266 ms from composition start (median 195.620 ms).
+One supplier row, 77 attached content nodes each time. This small reference
+does not measure large supplier lists. [Whole journey](phone-6e71a24/Suppliers.json)
+CPU p50/90/95/99 ms 10.398/13.628/17.487/74.333 includes drawer gestures.
+Web reference `d722949cc40852b50b463e843f49600ef3fd2cfd`; no presentation changes.
+
 - [J6](search-853404f/J6.txt), guard `85f89284`: first discard failed
   on Back acknowledgement. Two additional 1000-row fetches followed
   `detail-return`. Anchor restoration was never established. `920daea`
