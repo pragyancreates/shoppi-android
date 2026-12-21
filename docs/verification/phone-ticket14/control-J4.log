@@ -1,0 +1,55 @@
+﻿12-21 23:05:36.263 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=1 settleMs=5000 pssKiB=117268 javaHeapKiB=40232
+12-21 23:05:44.282 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=2 settleMs=5000 pssKiB=110022 javaHeapKiB=32556
+12-21 23:05:52.454 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=3 settleMs=5000 pssKiB=117764 javaHeapKiB=39372
+12-21 23:06:00.424 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=4 settleMs=5000 pssKiB=110500 javaHeapKiB=32944
+12-21 23:06:09.034 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=5 settleMs=5000 pssKiB=119090 javaHeapKiB=39244
+12-21 23:06:17.094 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=6 settleMs=5000 pssKiB=111430 javaHeapKiB=33180
+12-21 23:06:25.223 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=7 settleMs=5000 pssKiB=116312 javaHeapKiB=36812
+12-21 23:06:33.284 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=8 settleMs=5000 pssKiB=112580 javaHeapKiB=33572
+12-21 23:06:41.703 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=9 settleMs=5000 pssKiB=117746 javaHeapKiB=39776
+12-21 23:06:50.264 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=10 settleMs=5000 pssKiB=136226 javaHeapKiB=54608
+12-21 23:06:50.571 17702 17724 I ShoppiBenchmark: checkpoint=J4-complete cycles=10 finalIdleMs=5000
+12-21 23:07:27.733 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=1 settleMs=5000 pssKiB=139268 javaHeapKiB=56656
+12-21 23:07:36.054 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=2 settleMs=5000 pssKiB=131184 javaHeapKiB=47240
+12-21 23:07:44.460 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=3 settleMs=5000 pssKiB=132592 javaHeapKiB=51136
+12-21 23:07:52.803 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=4 settleMs=5000 pssKiB=129928 javaHeapKiB=47748
+12-21 23:08:01.444 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=5 settleMs=5000 pssKiB=132548 javaHeapKiB=50872
+12-21 23:08:09.823 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=6 settleMs=5000 pssKiB=131952 javaHeapKiB=47760
+12-21 23:08:18.343 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=7 settleMs=5000 pssKiB=133472 javaHeapKiB=50684
+12-21 23:08:26.724 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=8 settleMs=5000 pssKiB=132708 javaHeapKiB=48268
+12-21 23:08:35.263 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=9 settleMs=5000 pssKiB=132964 javaHeapKiB=49172
+12-21 23:08:43.634 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=10 settleMs=5000 pssKiB=132978 javaHeapKiB=49312
+12-21 23:08:43.972 17702 17724 I ShoppiBenchmark: checkpoint=J4-complete cycles=10 finalIdleMs=5000
+12-21 23:09:15.594 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=1 settleMs=5000 pssKiB=101885 javaHeapKiB=28072
+12-21 23:09:23.633 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=2 settleMs=5000 pssKiB=116765 javaHeapKiB=36268
+12-21 23:09:31.649 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=3 settleMs=5000 pssKiB=113885 javaHeapKiB=33648
+12-21 23:09:39.706 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=4 settleMs=5000 pssKiB=117493 javaHeapKiB=37112
+12-21 23:09:47.754 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=5 settleMs=5000 pssKiB=114096 javaHeapKiB=32288
+12-21 23:09:55.873 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=6 settleMs=5000 pssKiB=121700 javaHeapKiB=39816
+12-21 23:10:03.773 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=7 settleMs=5000 pssKiB=112038 javaHeapKiB=32084
+12-21 23:10:11.753 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=8 settleMs=5000 pssKiB=116712 javaHeapKiB=36836
+12-21 23:10:19.594 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=9 settleMs=5000 pssKiB=112456 javaHeapKiB=32244
+12-21 23:10:27.664 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=10 settleMs=5000 pssKiB=117960 javaHeapKiB=37212
+12-21 23:10:27.991 17702 17724 I ShoppiBenchmark: checkpoint=J4-complete cycles=10 finalIdleMs=5000
+12-21 23:11:02.013 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=1 settleMs=5000 pssKiB=140318 javaHeapKiB=56292
+12-21 23:11:10.513 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=2 settleMs=5000 pssKiB=133478 javaHeapKiB=49460
+12-21 23:11:18.974 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=3 settleMs=5000 pssKiB=133630 javaHeapKiB=49148
+12-21 23:11:27.263 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=4 settleMs=5000 pssKiB=134178 javaHeapKiB=49328
+12-21 23:11:35.573 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=5 settleMs=5000 pssKiB=134002 javaHeapKiB=48820
+12-21 23:11:43.990 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=6 settleMs=5000 pssKiB=134142 javaHeapKiB=49692
+12-21 23:11:52.414 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=7 settleMs=5000 pssKiB=134858 javaHeapKiB=49000
+12-21 23:12:00.813 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=8 settleMs=5000 pssKiB=134442 javaHeapKiB=49340
+12-21 23:12:09.232 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=9 settleMs=5000 pssKiB=133806 javaHeapKiB=49128
+12-21 23:12:17.663 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=10 settleMs=5000 pssKiB=134278 javaHeapKiB=49488
+12-21 23:12:18.001 17702 17724 I ShoppiBenchmark: checkpoint=J4-complete cycles=10 finalIdleMs=5000
+12-21 23:12:49.154 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=1 settleMs=5000 pssKiB=123086 javaHeapKiB=41084
+12-21 23:12:57.014 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=2 settleMs=5000 pssKiB=113474 javaHeapKiB=33028
+12-21 23:13:05.104 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=3 settleMs=5000 pssKiB=118270 javaHeapKiB=36564
+12-21 23:13:12.974 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=4 settleMs=5000 pssKiB=115814 javaHeapKiB=32604
+12-21 23:13:21.114 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=5 settleMs=5000 pssKiB=119022 javaHeapKiB=37364
+12-21 23:13:29.014 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=6 settleMs=5000 pssKiB=113018 javaHeapKiB=33272
+12-21 23:13:37.125 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=7 settleMs=5000 pssKiB=120066 javaHeapKiB=38200
+12-21 23:13:45.603 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=8 settleMs=5000 pssKiB=141462 javaHeapKiB=56464
+12-21 23:13:53.953 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=9 settleMs=5000 pssKiB=130202 javaHeapKiB=46296
+12-21 23:14:02.356 17702 17724 I ShoppiBenchmark: checkpoint=J4-heap cycle=10 settleMs=5000 pssKiB=134994 javaHeapKiB=52108
+12-21 23:14:02.687 17702 17724 I ShoppiBenchmark: checkpoint=J4-complete cycles=10 finalIdleMs=5000
