@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Web list page size as the paging page size (customers precedent). */
@@ -47,7 +49,7 @@ data class InvoiceListUiState(
  * mirroring CustomersViewModel: tests drive fakes, production
  * delegates to the repository.
  *
- * Query lifecycle: every search/status change publishes a fresh
+ * Query lifecycle: settled text and immediate status changes publish a fresh
  * QueryKey; [items] flatMapLatest-creates a new Pager per key and
  * caches pages in the ViewModel scope (cachedIn, catalog/parties
  * precedent). [refresh] bumps the generation so an unchanged query
@@ -103,6 +105,8 @@ class InvoiceListViewModel internal constructor(
     )
 
     private val queryKey = MutableStateFlow<QueryKey?>(null)
+    private var appliedQuery = ""
+    private var pendingSearch: Job? = null
 
     /** Bumped by [refresh] so an unchanged query still republishes. */
     private var queryGeneration = 0
@@ -124,8 +128,8 @@ class InvoiceListViewModel internal constructor(
         .filterNotNull()
         .flatMapLatest { query ->
             pagingFlow(query.companyId, query.query, query.status, query.initialSize)
-                .cachedIn(viewModelScope)
         }
+        .cachedIn(viewModelScope)
         .stateIn(viewModelScope, SharingStarted.Eagerly, PagingData.empty())
 
     init {
@@ -145,8 +149,15 @@ class InvoiceListViewModel internal constructor(
     }
 
     fun onQueryChange(text: String) {
+        if (text == _uiState.value.query) return
         _uiState.update { it.copy(query = text) }
-        publishQuery()
+        pendingSearch?.cancel()
+        if (text == appliedQuery) return
+        pendingSearch = viewModelScope.launch {
+            delay(300)
+            appliedQuery = text
+            publishQuery()
+        }
     }
 
     fun onStatusChange(status: PaymentStatus?) {
@@ -224,7 +235,7 @@ class InvoiceListViewModel internal constructor(
         queryKey.value = QueryKey(
             initialSize = initialSize,
             companyId = companyId,
-            query = state.query,
+            query = appliedQuery,
             status = state.status,
             generation = queryGeneration,
         )
