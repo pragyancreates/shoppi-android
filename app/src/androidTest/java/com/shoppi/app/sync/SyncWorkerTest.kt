@@ -123,6 +123,8 @@ class SyncWorkerTest {
         // created, SyncGraph was cleared, and the default provider must lazily
         // initialize/re-publish the process graph from Application's appContext.
         SyncWorker.provider = originalProvider
+        // A worker can reopen a store, but cannot perform first installation.
+        com.shoppi.app.di.processAppGraph(context).init(allowFirstInstall = true)
         SyncGraph.clearForTests()
         SyncGraph.appContext = context
 

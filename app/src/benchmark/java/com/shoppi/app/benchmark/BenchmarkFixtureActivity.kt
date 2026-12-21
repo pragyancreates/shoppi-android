@@ -6,7 +6,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.shoppi.app.BuildConfig
-import com.shoppi.app.di.initializeProcessAppGraph
+import com.shoppi.app.di.processAppGraph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -29,7 +29,7 @@ class BenchmarkFixtureActivity : ComponentActivity() {
                         check(BuildConfig.SUPABASE_URL.isEmpty() && BuildConfig.SUPABASE_ANON_KEY.isEmpty())
                         val fixture = BenchmarkFixture.valueOf(requireNotNull(intent.getStringExtra("fixture")))
                         val anchor = LocalDate.parse(requireNotNull(intent.getStringExtra("anchor")))
-                        val graph = initializeProcessAppGraph(applicationContext)
+                        val graph = processAppGraph(applicationContext).init(allowFirstInstall = true)
                         check(!graph.isCloudConfigured())
                         fixture.prepare(graph, anchor)
                     }

@@ -1,7 +1,7 @@
 name: Encrypted recovery
 on:
   push:
-    branches: [ticket/04-recovery, integration/04-recovery]
+    branches: [ticket/04-recovery, integration/04-recovery, ticket/05-crash-safe-restore, integration/05-crash-safe-restore]
     paths-ignore: ['docs/**']
   workflow_dispatch:
 permissions:
@@ -53,5 +53,19 @@ jobs:
               print(t.get('name'))
               for error in t:
                   print((error.text or '')[:1200])
-          assert len(tests) >= 24 and all(len(t) == 0 for t in tests)
+          assert len(tests) >= 30 and all(len(t) == 0 for t in tests)
+          PY
+      - name: Exercise graph and worker with synthetic configuration
+        run: |
+          printf 'SUPABASE_URL=https://example.invalid\nSUPABASE_ANON_KEY=fixture\n' > local.properties
+          ./gradlew :app:connectedDebugAndroidTest --no-daemon --max-workers=2 --console=plain \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.shoppi.app.sync.AppGraphSyncWiringTest,com.shoppi.app.sync.SyncWorkerTest
+          find app/build/outputs -name '*.apk' -exec sha256sum {} \;
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          tests = [t for p in Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml')
+                   for t in ET.parse(p).iter('testcase')]
+          assert any(t.get('name') == 'unresolvedRecoveryBlocksGraphWorkerAndScheduling' for t in tests)
+          assert len(tests) >= 9 and all(len(t) == 0 for t in tests)
           PY

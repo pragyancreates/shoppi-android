@@ -39,7 +39,7 @@ class AppGraphSyncWiringTest {
 
     @After fun tearDown() {
         try { WorkManager.getInstance(context).cancelUniqueWork(SyncScheduling.UNIQUE_PERIODIC).getResult().get() } catch (_: Exception) {}
-        try { runBlocking { graph.databaseProvider.database() }.close() } catch (_: Exception) {}
+        try { runBlocking { graph.databaseProvider.closeForRestore() } } catch (_: Exception) {}
         try { context.deleteDatabase(databaseName) } catch (_: Exception) {}
         val path = context.getDatabasePath(databaseName).path
         File(path).delete(); File("$path-journal").delete()
@@ -64,7 +64,7 @@ class AppGraphSyncWiringTest {
         seedGraph.syncStateDao.put(
             SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_ID, "cloud-company-1", 0L),
         )
-        seedGraph.databaseProvider.database().close()
+        seedGraph.databaseProvider.closeForRestore()
 
         // Fresh init now sees the staged link and must enqueue periodic work.
         graph.init()
@@ -72,6 +72,28 @@ class AppGraphSyncWiringTest {
             .getWorkInfosForUniqueWork(SyncScheduling.UNIQUE_PERIODIC).get()
         assertThat(infos).hasSize(1)
         assertThat(infos[0].state).isEqualTo(WorkInfo.State.ENQUEUED)
+    }
+
+    @Test fun unresolvedRecoveryBlocksGraphWorkerAndScheduling() = runBlocking {
+        graph.init()
+        org.junit.Assume.assumeTrue(graph.isCloudConfigured())
+        val engine = checkNotNull(SyncGraph.engineProvider)
+        val scheduling = checkNotNull(SyncGraph.schedulingDeps)
+        val marker = graph.databaseProvider.restoreMarkerFile()
+        try {
+            check(marker.createNewFile())
+            check(runCatching { graph.init() }.isFailure)
+            check(engine.current() == null)
+            engine.withEngine { error("recovery bypass") }
+            check(!scheduling.isEligible())
+            scheduling.stampForeground(42)
+            check(scheduling.lastForegroundAt() == null)
+            val worker = androidx.work.testing.TestListenableWorkerBuilder.from(context, SyncWorker::class.java).build()
+            assertThat(worker.doWork()).isEqualTo(androidx.work.ListenableWorker.Result.success())
+        } finally {
+            marker.delete()
+        }
+        check(scheduling.lastForegroundAt() != 42L)
     }
 
     @Test fun engineHolderMatchesConfiguredBuild() = runBlocking {

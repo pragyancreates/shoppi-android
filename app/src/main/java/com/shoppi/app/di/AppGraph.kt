@@ -391,17 +391,28 @@ class AppGraph(
     @Volatile
     private var initialized = false
 
-    suspend fun init(): AppGraph {
+    suspend fun init(allowFirstInstall: Boolean = true): AppGraph {
         if (initialized) {
+            check(databaseProvider.availableForSync())
             publishSyncProvidersIfNeeded()
             return this
         }
         return initMutex.withLock {
             if (initialized) {
+                check(databaseProvider.availableForSync())
                 publishSyncProvidersIfNeeded()
                 return@withLock this
             }
-            buildGraph()
+            try {
+                buildGraph(allowFirstInstall)
+            } catch (failure: Throwable) {
+                if (::databaseProvider.isInitialized) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        runCatching { databaseProvider.closeForRestore() }
+                    }
+                }
+                throw failure
+            }
             this
         }
     }
@@ -420,30 +431,42 @@ class AppGraph(
                 ?.takeIf { it.isNotBlank() }
         }
         SyncGraph.engineProvider = object : SyncEngineProvider {
+            override suspend fun withEngine(block: suspend (SyncEngine) -> Unit) {
+                if (initialized && cloudConfig.isConfigured) databaseProvider.withStoreAccess { block(syncEngine) }
+            }
             override suspend fun current(): SyncEngine? =
                 if (initialized && cloudConfig.isConfigured && databaseProvider.availableForSync()) syncEngine else null
         }
         SyncGraph.schedulingDeps = object : SyncSchedulingDeps {
             override fun isConfigured(): Boolean = cloudConfig.isConfigured
             override suspend fun isEligible(): Boolean =
-                cloudSessionStore.load() != null && !currentCompanyId().isNullOrBlank()
+                databaseProvider.withStoreAccess {
+                    cloudSessionStore.load() != null && !currentCompanyId().isNullOrBlank()
+                } == true
             override suspend fun lastForegroundAt(): Long? =
-                syncStateDao.getByKey(SyncStateKeys.SYNC_LAST_FOREGROUND_AT)?.value?.toLongOrNull()
+                databaseProvider.withStoreAccess {
+                    syncStateDao.getByKey(SyncStateKeys.SYNC_LAST_FOREGROUND_AT)?.value?.toLongOrNull()
+                }
             override suspend fun stampForeground(nowMillis: Long) {
-                syncStateDao.put(
-                    SyncStateEntity(SyncStateKeys.SYNC_LAST_FOREGROUND_AT, nowMillis.toString(), nowMillis),
-                )
+                databaseProvider.withStoreAccess {
+                    syncStateDao.put(
+                        SyncStateEntity(SyncStateKeys.SYNC_LAST_FOREGROUND_AT, nowMillis.toString(), nowMillis),
+                    )
+                }
             }
         }
     }
 
-    private suspend fun buildGraph() {
+    private suspend fun buildGraph(allowFirstInstall: Boolean) {
         val datastoreDir = File(appContext.filesDir, "datastore").apply { mkdirs() }
         val storeFile = File(datastoreDir, keyStoreFileName)
         val store = sharedDataStore(storeFile)
         dataStore = store
         keyManager = DatabaseKeyManager(store)
-        databaseProvider = AppDatabaseProvider(appContext, keyManager, databaseName)
+        databaseProvider = AppDatabaseProvider(
+            appContext, keyManager, databaseName,
+            requireRestartAfterInstall = true, allowFirstInstall = allowFirstInstall,
+        )
         transactionRunner = TransactionRunner(databaseProvider)
 
         val database = databaseProvider.database()
@@ -757,26 +780,7 @@ class AppGraph(
                 // Gate fix SECONDARY: live ack resync of master row_version.
                 versionWriter = ProductionMasterVersionWriter(database),
             )
-            SyncGraph.engineProvider = object : SyncEngineProvider {
-                override suspend fun current(): SyncEngine? =
-                    if (initialized && cloudConfig.isConfigured && databaseProvider.availableForSync()) syncEngine else null
-            }
-            SyncGraph.schedulingDeps = object : SyncSchedulingDeps {
-                override fun isConfigured(): Boolean = cloudConfig.isConfigured
-                override suspend fun isEligible(): Boolean =
-                    cloudSessionStore.load() != null && !currentCompanyId().isNullOrBlank()
-                override suspend fun lastForegroundAt(): Long? =
-                    syncStateDao.getByKey(SyncStateKeys.SYNC_LAST_FOREGROUND_AT)?.value?.toLongOrNull()
-                override suspend fun stampForeground(nowMillis: Long) {
-                    syncStateDao.put(
-                        SyncStateEntity(
-                            SyncStateKeys.SYNC_LAST_FOREGROUND_AT,
-                            nowMillis.toString(),
-                            nowMillis,
-                        ),
-                    )
-                }
-            }
+            publishSyncProvidersIfNeeded()
             // FIX R1: Application.onCreate's seed runs before init() has
             // published schedulingDeps, so it is a no-op. Seed HERE as well:
             // upgraded pre-M23 linked stores never re-import, so the post-import
@@ -1209,7 +1213,8 @@ fun processAppGraph(context: Context): AppGraph = synchronized(processGraphLock)
     processGraphInstance ?: AppGraph(context.applicationContext).also { processGraphInstance = it }
 }
 
-suspend fun initializeProcessAppGraph(context: Context): AppGraph = processAppGraph(context).init()
+suspend fun initializeProcessAppGraph(context: Context): AppGraph =
+    processAppGraph(context).init(allowFirstInstall = false)
 
 /** Test seam: forget the process graph (never closes an already-open database). */
 internal fun resetProcessAppGraphForTests() {

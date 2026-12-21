@@ -134,7 +134,8 @@ class BackupRestoreTest {
         repository.installVerifiedBackup(verified, PASSPHRASE, Role.ADMIN)
         val live = provider.databaseFile()
         val closed = sha256Hex(live)
-        assertThat(provider.restoreMarkerFile().readText()).isEqualTo(closed)
+        val marker = provider.restoreMarkerFile().readText()
+        assertThat(marker).contains(closed)
         val rollback = sha256Hex(provider.rollbackFile())
         live.appendBytes(byteArrayOf(1))
         val altered = sha256Hex(live)
@@ -145,7 +146,7 @@ class BackupRestoreTest {
             assertThat(failure).hasMessageThat().contains("before open")
             assertThat(sha256Hex(live)).isEqualTo(altered)
             assertThat(sha256Hex(provider.rollbackFile())).isEqualTo(rollback)
-            assertThat(provider.restoreMarkerFile().readText()).isEqualTo(closed)
+            assertThat(provider.restoreMarkerFile().readText()).isEqualTo(marker)
         }
     }
 

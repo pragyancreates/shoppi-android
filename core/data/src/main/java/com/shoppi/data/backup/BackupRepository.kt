@@ -98,9 +98,11 @@ class BackupRepository(
         RolePermissions.require(role, Permission.BACKUP_RESTORE)
         return withContext(ioDispatcher) {
             val database = databaseProvider.database()
-            val (companyId, companyName) = readLiveCompany(database)
-                ?: throw BackupException.NoLiveCompany
-            val snapshot = createSnapshot(passphrase)
+            val (company, snapshot) = checkNotNull(databaseProvider.withStoreAccess {
+                val identity = readLiveCompany(database) ?: throw BackupException.NoLiveCompany
+                identity to createSnapshot(passphrase)
+            }) { "Database unavailable during restore" }
+            val (companyId, companyName) = company
             try {
                 val (sha256Hex, dbBytes) = hashAndSize(snapshot.file)
                 val manifest = BackupManifest(
@@ -201,11 +203,7 @@ class BackupRepository(
             throw BackupException.InvalidBackup()
         }
         currentCoroutineContext().ensureActive()
-        val deviceKey = if (databaseProvider.databaseFile().exists() || databaseProvider.restoreMarkerFile().exists()) {
-            keyManager.existingKey()
-        } else {
-            keyManager.getOrCreateKey()
-        }
+        val deviceKey = databaseProvider.keyForVerifiedImport()
         currentCoroutineContext().ensureActive()
         rekeyCandidate(verified.candidateFile, passphrase, deviceKey)
         currentCoroutineContext().ensureActive()

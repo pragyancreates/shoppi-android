@@ -6,6 +6,9 @@ import com.shoppi.data.cloud.sync.SyncEngine
  * substitute a fake. Production wires it once from AppGraph when configured. */
 interface SyncEngineProvider {
     suspend fun current(): SyncEngine?
+    suspend fun withEngine(block: suspend (SyncEngine) -> Unit) {
+        current()?.let { block(it) }
+    }
 }
 
 /** Scheduling decisions need build config + link truth + the foreground stamp,

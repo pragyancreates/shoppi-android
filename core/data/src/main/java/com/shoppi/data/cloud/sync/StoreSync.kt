@@ -19,6 +19,11 @@ internal object StoreSync {
     @Volatile var databaseGeneration = 0L
         private set
 
+    // A refused checkpoint or a busy worker must leave the current engine usable.
+    // The transition holds the lane until publication finishes, even after close.
+    suspend fun <T> restoreStore(action: suspend (closed: () -> Unit) -> T): T =
+        changeLink { action { databaseGeneration++ } }
+
     suspend fun <T> run(database: Long, action: suspend () -> T): T {
         val ticket = synchronized(monitor) {
             if (changing) throw CancellationException("Link changing")

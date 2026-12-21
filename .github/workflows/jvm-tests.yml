@@ -2,6 +2,9 @@ name: JVM tests
 # Manually dispatched JVM verification.
 
 on:
+  push:
+    branches: [ticket/05-crash-safe-restore, integration/05-crash-safe-restore]
+    paths-ignore: ['docs/**']
   workflow_dispatch:
 
 permissions:

@@ -133,6 +133,7 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
 
     private val startState = mutableStateOf<AppStartState>(AppStartState.Loading)
+    private val recoveryFailed = mutableStateOf(false)
     private val onboardingCompleted = MutableStateFlow<Boolean?>(null)
     // Null until bootstrap reads the graph, so routing stays in Loading.
     private val hasLiveCompany = MutableStateFlow<Boolean?>(null)
@@ -232,6 +233,19 @@ class MainActivity : FragmentActivity() {
         setContent {
             ShoppiTheme {
                 val state by startState
+                if (recoveryFailed.value) {
+                    com.shoppi.designsystem.components.ShoppiConfirmDialog(
+                        title = "Can’t open the local database",
+                        message = "Check available storage and try again. Keep the app installed and don’t clear its data.",
+                        confirmText = "Try again",
+                        dismissText = "Close",
+                        onConfirm = {
+                            recoveryFailed.value = false
+                            recreate()
+                        },
+                        onDismiss = { if (recoveryFailed.value) finish() },
+                    )
+                }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -253,7 +267,16 @@ class MainActivity : FragmentActivity() {
 
         lifecycleScope.launch {
             val ready = bootstrapAppStart(
-                init = { graph.init() },
+                init = {
+                    try {
+                        graph.init(allowFirstInstall = true)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        recoveryFailed.value = true
+                        throw failure
+                    }
+                },
                 onboardingCompleted = onboardingCompleted,
                 hasLiveCompany = hasLiveCompany,
                 onSessionManagerReady = { manager ->

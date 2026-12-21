@@ -70,12 +70,20 @@ class AppDatabaseProviderRecoveryTest {
             val dir = context.getDatabasePath(name).parentFile
             listOf("", "-wal", "-shm", "-journal").forEach { s -> File(dir, name + ".rollback" + s).delete() }
             File(dir, name + ".restore-marker").delete()
+            listOf(".store-lock", ".established", ".restore-stage", ".restore-marker.new").forEach {
+                File(dir, name + it).delete()
+            }
             context.deleteDatabase(name)
         }
     }
 
     @Test
     fun transientKeyReadPreservesSoleCopyAndTwoReopensRecoverFinancialRows() = runBlocking {
+        val (invoice, entry) = seedFinancialRows()
+        checkTransientRead(invoice, entry)
+    }
+
+    private suspend fun seedFinancialRows(): Pair<InvoiceEntity, SyncOutboxEntity> {
         seedCompany("original", "First")
         val db = provider.database()
         val invoice = InvoiceEntity(
@@ -96,6 +104,161 @@ class AppDatabaseProviderRecoveryTest {
         db.invoiceDao().insert(invoice)
         db.syncOutboxDao().insert(entry)
         provider.closeForRestore()
+        return invoice to entry
+    }
+
+    @Test
+    fun publicationAndCleanupInterruptionsRetainFinancialRows() = runBlocking {
+        val (invoice, entry) = seedFinancialRows()
+        val live = provider.databaseFile()
+        val candidate = File(live.path + ".fixture")
+        // Different encrypted bytes, same business rows. Assert the exact chosen file as well.
+        live.copyTo(candidate)
+        val other = ShoppiDatabaseFactory.create(context, keyManager.existingKey(), candidate.path)
+        other.companyDao().insert(company("second", "Second"))
+        RecoveryValidator.checkpoint(other)
+        other.close()
+        val digest = RecoveryValidator.closedDigest(candidate)
+        try {
+            for (point in Boundary.entries) {
+                val original = live.readBytes()
+                var hit = false
+                provider.interrupt = {
+                    if (it == point) {
+                        hit = true
+                        throw java.io.IOException("simulated storage failure: $point")
+                    }
+                }
+                if (point.rollback) {
+                    provider.interrupt = {
+                        if (it == Boundary.ORIGINAL_MOVED) throw CancellationException()
+                    }
+                    check(runCatching { provider.installCandidate(candidate, digest) {} }.isFailure)
+                    provider.interrupt = {
+                        if (it == point) {
+                            hit = true
+                            throw java.io.IOException("rollback interrupted")
+                        }
+                    }
+                }
+                val result = runCatching {
+                    if (!point.rollback) provider.installCandidate(candidate, digest) {}
+                    provider.database()
+                }
+                check(hit && result.isFailure) { "Missed $point" }
+                provider.interrupt = null
+                assertThat(provider.availableForSync()).isFalse()
+                repeat(2) {
+                    val db = provider.database()
+                    assertThat(db.invoiceDao().getById("original", "inv1")).isEqualTo(invoice)
+                    assertThat(db.syncOutboxDao().pending(2)).containsExactly(entry)
+                    assertThat(db.companyDao().getById("second") != null).isEqualTo(point.committed)
+                    provider.closeForRestore()
+                }
+                check(!markerFile().exists() && !provider.rollbackFile().exists())
+                live.writeBytes(original)
+            }
+        } finally {
+            candidate.delete()
+        }
+    }
+
+    @Test
+    fun undoAfterRollbackDeletionStillRequiresOriginalDigest() = runBlocking {
+        val (invoice, entry) = seedFinancialRows()
+        val live = provider.databaseFile()
+        val original = live.readBytes()
+        moveLiveToRollback()
+        writeMarker()
+        provider.interrupt = {
+            if (it == Boundary.ROLLBACK_REMOVED) throw java.io.IOException("interrupted cleanup")
+        }
+        check(runCatching { provider.database() }.isFailure)
+        check(markerFile().exists() && !provider.rollbackFile().exists())
+        provider.interrupt = null
+        live.appendBytes(byteArrayOf(1))
+        check(runCatching { provider.database() }.isFailure)
+        check(markerFile().exists())
+        live.writeBytes(original)
+        repeat(2) {
+            val db = provider.database()
+            assertThat(db.invoiceDao().getById("original", "inv1")).isEqualTo(invoice)
+            assertThat(db.syncOutboxDao().pending(2)).containsExactly(entry)
+            provider.closeForRestore()
+        }
+    }
+
+    @Test
+    fun partialRollbackCopyAndFullDiskLeaveOriginalRecoverable() = runBlocking {
+        val (invoice, entry) = seedFinancialRows()
+        val live = provider.databaseFile()
+        val original = live.readBytes()
+        moveLiveToRollback()
+        writeMarker()
+        val stage = File(live.path + ".restore-stage")
+        provider.interrupt = {
+            if (it == Boundary.ROLLBACK_COPIED) stage.writeBytes(byteArrayOf(1))
+        }
+        check(runCatching { provider.database() }.isFailure)
+        check(!live.exists() && markerFile().exists())
+        check(provider.rollbackFile().readBytes().contentEquals(original))
+        provider.interrupt = {
+            if (it == Boundary.ROLLBACK_COPIED) throw android.system.ErrnoException("write", android.system.OsConstants.ENOSPC)
+        }
+        check(runCatching { provider.database() }.exceptionOrNull() is android.system.ErrnoException)
+        check(!live.exists() && markerFile().exists())
+        check(provider.rollbackFile().readBytes().contentEquals(original))
+        provider.interrupt = null
+        repeat(2) {
+            val db = provider.database()
+            assertThat(db.invoiceDao().getById("original", "inv1")).isEqualTo(invoice)
+            assertThat(db.syncOutboxDao().pending(2)).containsExactly(entry)
+            provider.closeForRestore()
+        }
+    }
+
+    @Test
+    fun headlessOpenAndLostKeyWithMissingMainCannotInitialize() = runBlocking {
+        val worker = AppDatabaseProvider(context, keyManager, databaseName, allowFirstInstall = false)
+        check(runCatching { worker.database() }.isFailure)
+        check(!worker.databaseFile().exists())
+        seedCompany("original", "First")
+        provider.closeForRestore()
+        check(provider.databaseFile().delete())
+        keyManager.clearForTests()
+        check(runCatching { provider.database() }.isFailure)
+        check(!provider.databaseFile().exists())
+    }
+
+    @Test
+    fun secondProcessExcludedUntilClose() = runBlocking {
+        fun available(): Boolean {
+            val uri = android.net.Uri.parse("content://${context.packageName}.recoveryprobe")
+            val reply = checkNotNull(context.contentResolver.call(uri, "try", databaseName, null))
+            check(reply.getInt("pid") != android.os.Process.myPid())
+            return reply.getBoolean("available")
+        }
+        seedCompany("original", "First")
+        val duplicate = AppDatabaseProvider(context, keyManager, databaseName)
+        check(runCatching { duplicate.database() }.isFailure)
+        check(!available())
+        provider.closeForRestore()
+        check(available())
+    }
+
+    @Test
+    fun workerLeaseExcludesPublicationAndUnresolvedRollbackBlocksCachedAccess() = runBlocking {
+        seedCompany("original", "First")
+        provider.withStoreAccess {
+            check(runCatching { provider.closeForRestore() }.isFailure)
+        }
+        provider.rollbackFile().createNewFile()
+        check(runCatching { provider.database() }.isFailure)
+        provider.withStoreAccess { error("worker bypass") }
+        Unit
+    }
+
+    private suspend fun checkTransientRead(invoice: InvoiceEntity, entry: SyncOutboxEntity) {
         val closed = provider.databaseFile().readBytes()
         writeMarker()
         val flaky = object : DataStore<Preferences> by keyStore {
