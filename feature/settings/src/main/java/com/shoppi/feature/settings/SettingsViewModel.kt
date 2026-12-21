@@ -2441,8 +2441,17 @@ class SettingsViewModel internal constructor(
         val launchingUserId = launchingUserId() ?: return
         _uiState.update { it.copy(cloud = it.cloud.copy(busy = true)) }
         viewModelScope.launch {
-            val revokeFailed = try {
+            try {
                 requireAdmin()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (isStillSessionUser(launchingUserId)) {
+                    _uiState.update { it.copy(cloud = it.cloud.copy(busy = false)) }
+                }
+                return@launch
+            }
+            val revokeFailed = try {
                 !cloudSignOut()
             } catch (e: CancellationException) {
                 throw e
@@ -2549,6 +2558,10 @@ class SettingsViewModel internal constructor(
     }
 
     private fun backupFileChosen(file: File) {
+        if (_uiState.value.access != SettingsAccess.Ready) {
+            deleteQuietly(file)
+            return
+        }
         _uiState.update { current ->
             when (current.backupState) {
                 is BackupUiState.Idle, is BackupUiState.Message -> {
@@ -2567,7 +2580,15 @@ class SettingsViewModel internal constructor(
         if (backupJob?.isActive == true) return
         backupJob = viewModelScope.launch {
             try {
+                val authorize = requireAdmin
+                authorize()
                 val verified = backupInspect(passphraseState.file, passphrase)
+                try {
+                    authorize()
+                } catch (e: Exception) {
+                    discardQuietly(verified)
+                    throw e
+                }
                 val currentCompanyId = loadedCompanyId
                 val replaceWarning =
                     currentCompanyId != null && verified.companyId != currentCompanyId

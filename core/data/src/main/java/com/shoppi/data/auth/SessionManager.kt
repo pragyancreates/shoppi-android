@@ -1,6 +1,8 @@
 package com.shoppi.data.auth
 
 import com.shoppi.data.clock.Clock
+import com.shoppi.data.user.RolePermissions
+import com.shoppi.model.auth.Permission
 import com.shoppi.model.auth.Role
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -46,8 +48,10 @@ class SessionManager(
     fun adminCheck(loadActiveRole: suspend (String) -> Role?): suspend () -> Unit {
         val actor = state.value as? SessionState.Unlocked
         return {
-            check(actor != null && state.value === actor &&
-                loadActiveRole(actor.userId) == Role.ADMIN && state.value === actor)
+            check(actor != null && state.value === actor)
+            val role = checkNotNull(loadActiveRole(actor.userId))
+            check(state.value === actor)
+            RolePermissions.require(role, Permission.MANAGE_SETTINGS)
         }
     }
 

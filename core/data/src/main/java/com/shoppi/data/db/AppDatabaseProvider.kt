@@ -130,7 +130,7 @@ class AppDatabaseProvider(
     internal suspend fun installCandidate(
         candidate: File,
         digest: String,
-        authorize: suspend () -> Unit = {},
+        authorize: suspend () -> Unit,
         afterClose: () -> Unit,
     ) =
         StoreSync.restoreStore { closed ->

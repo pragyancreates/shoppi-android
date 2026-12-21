@@ -413,7 +413,7 @@ class SettingsViewModelBackupTest {
     }
 
     @Test
-    fun `null role install refused without repo call`() = runTest(dispatcher) {
+    fun `null role refuses picked file before inspection`() = runTest(dispatcher) {
         val verified = verifiedBackup()
         fake.inspectResult = verified
         unlockAdmin()
@@ -422,17 +422,9 @@ class SettingsViewModelBackupTest {
         val pick = File.createTempFile("pick-", ".zip")
         reachRestoreConfirm(vm, pick)
         advanceUntilIdle()
-        assertThat(vm.uiState.value.backupState)
-            .isInstanceOf(BackupUiState.RestoreConfirm::class.java)
-
-        vm.onEvent(SettingsEvent.BackupInstallConfirmed)
-        advanceUntilIdle()
-
+        assertThat(fake.inspectCalls).isEqualTo(0)
         assertThat(fake.installCalls).isEqualTo(0)
-        assertThat(vm.uiState.value.backupState).isEqualTo(
-            BackupUiState.Message("Could not restore the backup. Your current data is unchanged."),
-        )
-        assertThat(fake.discarded).containsExactly(verified)
+        assertThat(vm.uiState.value.backupState).isEqualTo(BackupUiState.Idle)
     }
 
     @Test

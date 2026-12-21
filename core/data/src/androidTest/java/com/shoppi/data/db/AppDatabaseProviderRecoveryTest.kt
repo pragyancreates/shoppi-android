@@ -133,7 +133,7 @@ class AppDatabaseProviderRecoveryTest {
                     provider.interrupt = {
                         if (it == Boundary.ORIGINAL_MOVED) throw CancellationException()
                     }
-                    check(runCatching { provider.installCandidate(candidate, digest) {} }.isFailure)
+                    check(runCatching { provider.installCandidate(candidate, digest, {}) {} }.isFailure)
                     provider.interrupt = {
                         if (it == point) {
                             hit = true
@@ -142,7 +142,7 @@ class AppDatabaseProviderRecoveryTest {
                     }
                 }
                 val result = runCatching {
-                    if (!point.rollback) provider.installCandidate(candidate, digest) {}
+                    if (!point.rollback) provider.installCandidate(candidate, digest, {}) {}
                     provider.database()
                 }
                 check(hit && result.isFailure) { "Missed $point" }
