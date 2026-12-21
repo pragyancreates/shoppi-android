@@ -5,7 +5,7 @@
 M0–M23 are merged on GitHub `master`. The [audit](docs/audit/m0-m23/README.md) is complete. Remediation is open. Check `git status -sb` and compare the working revision with `origin/master` before switching branches. Preserve uncommitted work.
 
 ## Workflow
-The base project is alrreay made but we are working on optimisations, improvving performance and fixing bugs. We follow a ticket driven development. Every feature/branch has been listed as a ticket in `.scratch/master-plan/issues`. Also a ticket mapping is available at `.scratch/master-plan/map.md`. You will do the work yourself but use subagents (GPT 6 Luna medium via OpenAI provider) for grunt work, or auditing, or repeatitive coding and testing. Also while working on each ticket, you will work on a seperate branch. 
+The base project is alrreay made but we are working on optimisations, improvving performance and fixing bugs. We follow a ticket driven development. Every feature/branch has been listed as a ticket in `.scratch/master-plan/issues`. Also a ticket mapping is available at `.scratch/master-plan/map.md`. You will do the work yourself. Also while working on each ticket, you will work on a seperate branch. 
 
 ## Agent skills
 
