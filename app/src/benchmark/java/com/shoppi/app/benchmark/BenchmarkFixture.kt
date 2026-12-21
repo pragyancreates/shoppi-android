@@ -311,7 +311,7 @@ internal enum class BenchmarkFixture(
 
     // Fixed row counts, not chosen dynamically from the planner: before/after must use the same input.
     // Document orders are the three newest orders. Page count is verified through the real planner.
-    private fun documents() = if (this == BASELINE || this == POPULATED) listOf(Triple(0, 1, 1), Triple(1, 20, 820), Triple(2, 100, 4_270))
+    private fun documents() = if (this == BASELINE || this == POPULATED || this == ANALYTICS_OFF) listOf(Triple(0, 1, 1), Triple(1, 20, 820), Triple(2, 100, 4_270))
     else emptyList()
 }
 

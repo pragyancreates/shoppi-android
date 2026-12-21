@@ -27,6 +27,9 @@ if ($Mode -ceq 'navigationFrames' -and $Method -notin ($invoiceMethods + @('warm
 if ($Method -in $invoiceMethods -and $Fixture -ne 'POPULATED') {
     throw 'Invoice journey requires POPULATED.'
 }
+if ($Method -eq 'supplierReferenceFrames' -and $Fixture -ne 'BASELINE') {
+    throw 'Supplier reference requires BASELINE.'
+}
 if ($Fixture -eq 'ANALYTICS_OFF' -and $Method -notin @('warmInvoiceToDashboardFrames','dashboardInvoicePingPongFrames')) {
     throw 'Analytics control requires J2 or J4.'
 }

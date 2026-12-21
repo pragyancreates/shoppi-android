@@ -270,12 +270,6 @@ class TabNavigationBenchmark {
         Log.i("ShoppiBenchmark", "checkpoint=J4-heap cycle=$cycle settleMs=$J4_HEAP_SETTLE_MS pssKiB=$pss javaHeapKiB=$javaHeap")
     }
 
-    /**
-     * Direction-isolated frame series. Every iteration discards a complete
-     * Dashboard→Invoice→Dashboard warmup round trip (two transitions), verifies
-     * the final Dashboard endpoint, then establishes and verifies the requested
-     * starting endpoint before tracing exactly one direction.
-     */
     @Test fun invoiceKeyboardFrames() = listJourney("keyboard")
     @Test fun invoiceSearchFrames() = listJourney("search")
     @Test fun invoiceFlingFrames() = listJourney("fling")
@@ -284,7 +278,8 @@ class TabNavigationBenchmark {
     private fun listJourney(stage: String) {
         val device = BenchAppDriver.device()
         val fixture = requestedFixture()
-        require(stage == "suppliers" || isPopulated(fixture))
+        require(if (stage == "suppliers") fixture == BenchAppDriver.Fixture.BASELINE else isPopulated(fixture))
+        logJourneyStart(fixture, "fresh-process-$stage")
         val actions = ListActions(device)
         var primed = false
         benchmarkRule.measureRepeated(
