@@ -1,3 +1,36 @@
+# DA02 · Live authority (ticket 08)
+
+2026-12-21. Android base `81b601a`; web `d722949cc40852b50b463e843f49600ef3fd2cfd`
+(`src/lib/roles.ts`, `src/hooks/usePermissions.tsx`, `src/routes/app.settings.tsx`,
+read-only). Settings remains admin-only. Android locks on an inactive, missing or
+changed account, including promotion, to discard role-bound routes and drafts.
+This requires a fresh unlock and avoids carrying privileged state across roles.
+No visual or motion changes. The pre-onboarding import exception is rechecked.
+
+The [regression](https://github.com/pragyancreates/shoppi-android/actions/runs/50791564572)
+at `3e90d1f` reproduced installation after demotion. Hosted JVM tests passed at
+[`b1b3518`](https://github.com/pragyancreates/shoppi-android/actions/runs/50792357160)
+and [`3b69048`](https://github.com/pragyancreates/shoppi-android/actions/runs/50793238851).
+They cover role observation, discard confirmation, restore, export and picker
+release after re-entry. The first [emulator attempt](https://github.com/pragyancreates/shoppi-android/actions/runs/50791997673)
+at `cf8b077` failed resolving the Kotlin plugin before tests.
+
+[Encrypted recovery](https://github.com/pragyancreates/shoppi-android/actions/runs/50793238714)
+passed at `3b69048` (hosted API 35 x86_64 debug emulator, proxy — non-gate).
+After candidate proof, sync demotion, local deactivation and logout each left
+the live database open with its sentinel item intact and no restart. A fresh
+authorized install replaced the sentinel and restarted once. APK SHA-256:
+
+    data-debug-androidTest 4ebffcdd088522f7aa699e5a7292eebc83427deda7ffc4c66a6a5ac4483d9099
+    app-debug-androidTest  1ba254745c5fe27c9668c21cb3dda7ff5d4f6df685b6513726c97efacd992ff2
+    app-debug              c1ec52b33d572b9d865536f2dead6fd5d9b204741a6c2fdc34bc6d60508aa3ed
+
+Scope: the final live database read runs inside restore ownership before close.
+It cannot revoke a swap already committed or recall bytes already written to a
+document provider. Sync coverage uses the production Room merge writer with
+synthetic data; no live cloud account. Physical checks **deferred — pending
+device availability**. No performance or screenshot measurements.
+
 # DA01 · Encrypted recovery validation (ticket 04)
 
 2026-12-21. Android base `a2ff9e6`; web reference `d722949cc40852b50b463e843f49600ef3fd2cfd`
