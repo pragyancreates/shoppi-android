@@ -143,6 +143,7 @@ class LoginViewModel internal constructor(
         // AuthRepository does not clear the caller's array.
         val password = current.password.toCharArray()
 
+        val completeUnlock = sessionManager.beginUnlock()
         viewModelScope.launch {
             val result = try {
                 login(identifier, password)
@@ -163,7 +164,10 @@ class LoginViewModel internal constructor(
 
             when (result) {
                 is LoginResult.Success -> {
-                    sessionManager.unlock(result.userId)
+                    if (!completeUnlock(result.userId)) {
+                        _uiState.update { it.copy(loading = false, password = "") }
+                        return@launch
+                    }
                     // Best-effort persistence of the last user: the login
                     // already succeeded, so a storage failure here must
                     // not fail the sign-in.
@@ -213,6 +217,7 @@ class LoginViewModel internal constructor(
         }
 
         biometricInFlight = true
+        val completeUnlock = sessionManager.beginUnlock()
         viewModelScope.launch {
             try {
                 val authenticated = authenticator.authenticate()
@@ -222,7 +227,7 @@ class LoginViewModel internal constructor(
                 if (authenticated) {
                     val userId = storedUserIdOrNull()
                     if (userId != null) {
-                        sessionManager.unlock(userId)
+                        completeUnlock(userId)
                     }
                 }
             } finally {
