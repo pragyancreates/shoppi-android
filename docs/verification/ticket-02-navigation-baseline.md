@@ -61,7 +61,82 @@ The standalone diagnostic reached both fields at 12:10:23. The owner authorized
 a separate successor. `895694d` seeds once inside unmeasured setup after the
 ART reset and restores Dashboard when a preceding J3 ended on Invoices.
 
-## Acceptance gaps and follow-up
+### J2 diagnostic only — `895694dd823541242b83179e8ef5eed8cca69df5`
+
+[JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/50745200455)
+passed. [Performance verification](https://github.com/pragyancreates/shoppi-android/actions/runs/50745158224)
+built the APKs and passed the analyzer but failed a guard source check that
+looked for Kotlin constants in PowerShell. After the old pair failed signature
+compatibility, both synthetic packages were removed while idle. Fresh install
+verified target `768efac4676d8434a1c510152f84c79cb135874912d6033560a1f5b654da19ad`
+and runner `1cce152c4d65f18841c7b1e51afac311ca2ee7b95b7a7fcc3152c062ff364232`.
+
+Samsung API 29, BASELINE, anchor 2026-12-21, `CompilationMode.None()`, two
+unmeasured primes per iteration. Login and five measured returns completed.
+The raw runner log `20261221-122313-945-2972-fa3f9507.log` ends `OK (1 test)`,
+but the host rejected AndroidX status-2 metadata. This run also predates the
+Needs Attention/PO readiness marker. Exclude it from baseline comparisons.
+
+| Iteration | CPU frames | Automation-inclusive observation (ms) |
+|---|---:|---:|
+| 1 | 13 | 946 |
+| 2 | 17 | 871 |
+| 3 | 18 | 865 |
+| 4 | 18 | 865 |
+| 5 | 19 | 864 |
+
+AndroidX pooled CPU duration p50/p90/p95/p99: 8.156/32.316/153.134/244.712 ms.
+No frame-overrun metric on API 29. The JSON and five traces were pulled to
+`%TEMP%\opencode\ticket02-j2-895694d` before replacing the build.
+
+## Successor `03322071257e18680841e9f7ec1daa157dd8a053` — Samsung CPU diagnostics
+
+[Hosted APK, analyzer and guard checks](https://github.com/pragyancreates/shoppi-android/actions/runs/50747086928)
+and [JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/50747099651)
+passed. A different CI signer required removing the previous synthetic pair
+while idle. Fresh install verified target `1b90f8948b14700442eff6bfd2dbdbd3475deef8ed58422c219a7a3fb34324c6`
+and runner `14ecfbca8068f135c9e77ed5a5da2a5c24133a99472e8561e6451d55ad3410a2`.
+Same Samsung, night mode on, thermal status 0, full battery (23.7 °C prior
+to installation), 2026-12-21 anchor. No display settings changed. Compilation
+None, two discarded primes before each of five iterations. Dashboard checks
+now require Ready metrics, Needs Attention and PO counts plus visible text.
+Invoice checks use the empty state or newest `BINV-1000` with title and action.
+
+| Journey / fixture | Frames per run | CPU p50 / p90 / p95 / p99 (ms) | Automation-inclusive observations (ms) |
+|---|---|---|---|
+| J1 BASELINE | 1275, 1280, 1292, 1268, 1284 | 6.721 / 11.332 / 17.027 / 30.354 | 26724, 26997, 27054, 26599, 26891 |
+| J2 BASELINE | 11, 21, 23, 24, 22 | 8.738 / 41.826 / 63.421 / 210.760 | 1193, 900, 889, 885, 887 |
+| J3 POPULATED | 22, 19, 23, 22, 24 | 10.252 / 28.379 / 35.752 / 119.102 | 824, 811, 855, 816, 800 |
+| J4 BASELINE | 490, 528, 529, 535, 526 | 8.930 / 27.546 / 45.361 / 176.609 | [Per-leg checkpoints](navigation-0332207/J4-final.log) |
+| J2 MOVEMENTS_ISOLATION | 12, 22, 21, 22, 22 | 8.970 / 38.136 / 91.667 / 212.491 | 1215, 965, 964, 867, 884 |
+
+[Raw AndroidX runs](navigation-0332207/) are separated by method and fixture.
+J4 `d0e0493d` includes ten complete round trips per run, including five seconds
+of idle time and a meminfo query after each cycle. CPU frames cover the full
+iteration, not individual cycles. Java Heap here is the meminfo category,
+not a count of live objects. Without GC correlation H4 remains open.
+
+| Run | Java Heap KiB, cycle 1 → 10 | Total PSS KiB, cycle 1 → 10 |
+|---|---|---|
+| 1 | 41700 → 42140 | 114317 → 117460 |
+| 2 | 20960 → 42168 | 93527 → 120289 |
+| 3 | 46420 → 42340 | 128921 → 124027 |
+| 4 | 46492 → 42680 | 128376 → 120940 |
+| 5 | 21020 → 26544 | 95786 → 108080 |
+
+J2 `961fbe4f` used 200 items / 50,000 movements. J2 `6b93361a` with
+2,000 items / 2,000 movements stopped at the busy-SKU guard: all movements
+are openings, leaving zero sales. No samples accepted for that cell on this SHA.
+Both isolation tiers use single-line orders, unlike BASELINE's document mix.
+
+J1 includes cold launch and automated sign-in. Warm observer clocks stop at
+first observed content; collection includes outgoing-label disappearance.
+No time was subtracted. AndroidX pools CPU frames within each cell only.
+API 29 supplied no frame-overrun share. These are endpoint-bounded windows;
+they do not establish first-frame spinner absence or isolate the first 600 ms.
+Local guard log suffixes: J1 `92680237`, J2 `634fb35b`, J3 `74734bee`.
+
+## Pinned acceptance gaps and follow-up
 
 - The pinned frame attempts are setup failures; therefore no per-run frame
   values, pooled p50/p90/p95/p99, overrun share, latency, or cycle-1→10 heap
