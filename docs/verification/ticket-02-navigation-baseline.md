@@ -136,6 +136,26 @@ API 29 supplied no frame-overrun share. These are endpoint-bounded windows;
 they do not establish first-frame spinner absence or isolate the first 600 ms.
 Local guard log suffixes: J1 `92680237`, J2 `634fb35b`, J3 `74734bee`.
 
+## J2 isolation reruns — `415c66ec4019d776783e21399c8ec4668bd9f6b0`
+
+[Performance verification](https://github.com/pragyancreates/shoppi-android/actions/runs/50752959817)
+and [JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/50752971574)
+passed. The hosted analyzer checked the preceding `0332207` data. After an
+idle check, the new CI signer required a fresh synthetic pair install:
+target `ba3a79add2ecab57bae3657d8b3204a943f22e3260176af7315cc0a1233e2880`,
+runner `4e6ed51b5e1551144fd3b7965af87de242a67c7fb7e5549897411d1d0986f823`.
+Same Samsung, anchor, compilation and primes. Both guarded runs finished;
+the device was idle afterward. AndroidX CPU results only, separate from `0332207`.
+
+| Items / movements | Frames per run | CPU p50 / p90 / p95 / p99 (ms) | Automation-inclusive observations (ms) |
+|---|---|---|---|
+| [2000 / 2000](J2-items-415c66e.json) | 21, 23, 24, 25, 20 | 9.112 / 34.082 / 48.580 / 205.761 | 1618, 1075, 1050, 971, 1044 |
+| [200 / 50000](J2-movements-415c66e.json) | 12, 21, 22, 21, 22 | 8.289 / 42.352 / 95.101 / 226.485 | 1225, 870, 864, 869, 867 |
+
+Guard logs `b7eb57f8` and `bc1bf780`. The movement-heavy run had a higher
+CPU p95 but a lower median. Both counts changed and run order was fixed;
+this comparison cannot identify a cause. H1–H7 remain open.
+
 ## Pinned acceptance gaps and follow-up
 
 - The pinned frame attempts are setup failures; therefore no per-run frame
