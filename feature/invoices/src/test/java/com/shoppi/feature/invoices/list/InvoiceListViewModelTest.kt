@@ -2,6 +2,7 @@ package com.shoppi.feature.invoices.list
 
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import com.google.common.truth.Truth.assertThat
@@ -9,7 +10,9 @@ import com.shoppi.data.invoice.InvoiceListRow
 import com.shoppi.data.invoice.PaymentStatus
 import com.shoppi.database.entity.InvoiceDraftEntity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -148,6 +151,40 @@ class InvoiceListViewModelTest {
         clock.advanceTimeBy(1)
         clock.runCurrent()
         assertThat(fake.queries.map { it.query }).containsExactly("", "42").inOrder()
+    }
+
+    @Test
+    fun newerSearchCancelsSlowPagerBeforeItCanReplaceResults() {
+        val events = mutableListOf<String>()
+        val vm = InvoiceListViewModel(
+            companyId = "company-1",
+            pagingFlow = { _, query, _, _ ->
+                flow {
+                    if (query == "4") {
+                        try {
+                            delay(1_000)
+                        } finally {
+                            events += "old stopped"
+                        }
+                    }
+                    emit(PagingData.from(listOf(row(query, query, "Buyer", PaymentStatus.PAID))))
+                    events += "published $query"
+                }
+            },
+            observeDraft = { MutableStateFlow(null) },
+            deleteDraft = {},
+        )
+        val clock = dispatcher.scheduler
+        clock.runCurrent()
+        events.clear()
+        vm.onQueryChange("4")
+        clock.advanceTimeBy(301)
+        vm.onQueryChange("42")
+        clock.advanceTimeBy(301)
+        val current = vm.items.value
+        clock.advanceUntilIdle()
+        assertThat(events).containsExactly("old stopped", "published 42").inOrder()
+        assertThat(vm.items.value).isSameInstanceAs(current)
     }
 
     @Test
