@@ -10,6 +10,7 @@ try {
     $out=Join-Path $root 'stdout capture with spaces.log'
     $err=Join-Path $root 'stderr capture with spaces.log'
     $code=Invoke-BoundedProcess $env:ComSpec @('/d','/s','/c','echo success & exit /b 0') 5 $out $err 'exit-code zero regression'
+    if ($code -isnot [int]) { throw 'Process output must be exactly one integer exit code.' }
     Assert-Equal 0 $code 'zero process exit code was not captured'
     Assert-Equal $true ((Get-Content -Raw $out) -match 'success') 'redirected stdout was not captured'
     $passed++

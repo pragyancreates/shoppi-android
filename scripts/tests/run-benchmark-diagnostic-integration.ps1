@@ -7,7 +7,7 @@ if (-not $source.Contains("'$originalMutexName'")) {
     throw "Runner mutex invariant changed; expected exact name '$originalMutexName'."
 }
 $script:mutexName = 'Local\ShoppiFakeIntegration-' + [guid]::NewGuid().ToString('N')
-$guard = Join-Path $env:TEMP ("run-benchmark-diagnostic-fake-" + [guid]::NewGuid().ToString('N') + '.ps1')
+$guard = Join-Path (Split-Path $productionGuard -Parent) ("run-benchmark-diagnostic-fake-" + [guid]::NewGuid().ToString('N') + '.ps1')
 $isolatedSource = $source.Replace("'$originalMutexName'", "'$script:mutexName'")
 Set-Content -LiteralPath $guard -Value $isolatedSource -NoNewline
 $fake = Join-Path $PSScriptRoot 'fake-adb.ps1'

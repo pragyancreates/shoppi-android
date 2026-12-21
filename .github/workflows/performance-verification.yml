@@ -50,19 +50,22 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      - name: Run offline benchmark diagnostic guard suites
+      - name: Check diagnostic guard source
         shell: pwsh
-        run: |
-          ./scripts/tests/run-benchmark-diagnostic-offline.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/tests/run-benchmark-diagnostic-integration.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/tests/benchmark-pair-offline.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/tests/process-exit-code-tests.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          pwsh -NoProfile -File ./scripts/tests/process-exit-code-tests.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: ./scripts/tests/run-benchmark-diagnostic-offline.ps1
+      - name: Check Windows PowerShell process results
+        shell: powershell
+        run: ./scripts/tests/process-exit-code-tests.ps1
+      - name: Check PowerShell Core process results
+        shell: pwsh
+        run: ./scripts/tests/process-exit-code-tests.ps1
+      - name: Exercise APK pair installer
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/tests/benchmark-pair-offline.ps1
+      - name: Exercise diagnostic runner
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/tests/run-benchmark-diagnostic-integration.ps1
 
   benchmark-apks:
     if: github.ref == 'refs/heads/codex/expressive-integration' || github.ref == 'refs/heads/ticket/01-benchmark-harness'

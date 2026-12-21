@@ -64,10 +64,10 @@ try {
     $expectedTest = (Get-FileHash -LiteralPath $TestApk -Algorithm SHA256).Hash.ToLowerInvariant()
     $expectedTarget = (Get-FileHash -LiteralPath $TargetApk -Algorithm SHA256).Hash.ToLowerInvariant()
     foreach ($item in @(@{Role='test'; Package='com.shoppi.benchmark'; Hash=$expectedTest},@{Role='target';Package='com.shoppi.app.benchmark';Hash=$expectedTarget})) {
-        $paths = @(Invoke-Captured ($deviceArgs + @('shell','pm','path','--user','0',$item.Package)) | Select-String '^package:(/.+/base\.apk)\s*$')
-        if ($paths.Count -ne 1) { throw "Expected one installed base APK for $($item.Package); no splits accepted." }
+        $paths = @((Invoke-Captured ($deviceArgs + @('shell','pm','path','--user','0',$item.Package))) -split '\r?\n' | Where-Object { $_.Trim() })
+        if ($paths.Count -ne 1 -or $paths[0] -notmatch '^package:(/.+/base\.apk)$') { throw "Expected one installed base APK for $($item.Package); no splits accepted." }
         $pulled = Join-Path $logDir "installed-$run-$($item.Role).apk"
-        Invoke-Captured ($deviceArgs + @('pull',$paths[0].Matches[0].Groups[1].Value,$pulled)) | Out-Null
+        Invoke-Captured ($deviceArgs + @('pull',$Matches[1],$pulled)) | Out-Null
         if ((Get-FileHash -LiteralPath $pulled -Algorithm SHA256).Hash.ToLowerInvariant() -cne $item.Hash) { throw "Installed $($item.Role) APK hash mismatch." }
         Remove-Item -LiteralPath $pulled -Force
     }
@@ -89,7 +89,7 @@ try {
     $text = (Get-Content -Raw -LiteralPath $out) + "`n" + (Get-Content -Raw -LiteralPath $err)
     $codes = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_CODE:\s*(-?\d+)\s*$'))
     $class = if ($Mode -ceq 'navigationFrames') { "com.shoppi.benchmark.TabNavigationBenchmark" } else { "com.shoppi.benchmark.WorkloadSelectorDiagnostics" }
-    $identity = [regex]::Escape($class) + '(?:\r?\n)INSTRUMENTATION_STATUS: current=1(?:\r?\n)INSTRUMENTATION_STATUS: id=AndroidJUnitRunner(?:\r?\n)INSTRUMENTATION_STATUS: numtests=1(?:\r?\n)INSTRUMENTATION_STATUS: stream=[^\r\n]*(?:\r?\n)INSTRUMENTATION_STATUS: test=' + [regex]::Escape($Method)
+    $identity = [regex]::Escape($class) + '(?:\r?\n)INSTRUMENTATION_STATUS: current=1(?:\r?\n)INSTRUMENTATION_STATUS: id=AndroidJUnitRunner(?:\r?\n)INSTRUMENTATION_STATUS: numtests=1(?:\r?\n)INSTRUMENTATION_STATUS: stream=[^\r\n]*(?:\r?\n' + [regex]::Escape($class) + ':)?(?:\r?\n)INSTRUMENTATION_STATUS: test=' + [regex]::Escape($Method)
     $expected = '(?m)^INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 1(?:\r?\n)INSTRUMENTATION_STATUS: class=' + $identity + '(?:\r?\n)INSTRUMENTATION_STATUS_CODE: 0(?:\r?\n)INSTRUMENTATION_RESULT: stream=[^\r\n]*(?:\r?\n){0,2}Time:\s*[0-9.]+(?:\r?\n){0,2}OK \(1 test\)(?:\r?\n){0,2}INSTRUMENTATION_CODE: -1\s*$'
     $summaries = @([regex]::Matches($text,'(?m)^OK \(1 test\)\s*$'))
     $statuses = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_STATUS_CODE:'))

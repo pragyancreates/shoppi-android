@@ -47,6 +47,7 @@ if ($all -match 'am instrument') {
         'INSTRUMENTATION_STATUS: id=AndroidJUnitRunner'
         'INSTRUMENTATION_STATUS: numtests=1'
         'INSTRUMENTATION_STATUS: stream='
+        "${class}:"
         "INSTRUMENTATION_STATUS: test=$startTest"
         'INSTRUMENTATION_STATUS_CODE: 1'
     }

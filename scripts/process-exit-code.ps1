@@ -66,11 +66,11 @@ function Invoke-BoundedProcess(
             $retained=$true
             throw "$Operation timed out after ${TimeoutSeconds}s; process $($process.Id) left alone. Inspect $StdOutPath and $StdErrPath; do not retry."
         }
-        # The bounded wait already established process exit. The second wait is
-        # immediate and makes redirected-stream completion deterministic on .NET 4.x.
-        $process.WaitForExit()
-        $stdoutCopy.GetAwaiter().GetResult()
-        $stderrCopy.GetAwaiter().GetResult()
+        # WaitAll observes copy failures without emitting .NET Framework's
+        # VoidTaskResult objects alongside the native exit code.
+        if (-not [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($stdoutCopy,$stderrCopy), 5000)) {
+            throw "$Operation output streams did not close within 5 seconds."
+        }
         $stdout.Flush(); $stderr.Flush()
         return [int]$process.ExitCode
     } finally {
