@@ -2,6 +2,9 @@ package com.shoppi.benchmark
 
 import android.os.Bundle
 import android.os.SystemClock
+import androidx.test.uiautomator.SearchCondition
+import androidx.test.uiautomator.Searchable
+import androidx.test.uiautomator.StaleObjectException
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -137,7 +140,6 @@ internal object BenchAppDriver {
             // Drawer semantics can appear while the row is still sliding into view.
             device.requireText(full)
             device.waitForIdle(1_000)
-            SystemClock.sleep(400)
         }
         device.tapText(full)
     }
@@ -158,7 +160,13 @@ internal object BenchAppDriver {
         val visibleEnabled = enabled.filter { !it.visibleBounds.isEmpty }
         val fullyVisible = if (scrollables.size == 1) {
             val scrollBounds = scrollables.single().visibleBounds
-            visibleEnabled.filter { scrollBounds.contains(it.visibleBounds) }
+            // A field clipped at the bottom can still have nonempty visibleBounds.
+            // Reserve space for the first suggestion before typing, in setup.
+            visibleEnabled.filter {
+                val field = it.visibleBounds
+                scrollBounds.contains(field) &&
+                    scrollBounds.bottom - field.bottom >= scrollBounds.height() / 4
+            }
         } else {
             emptyList()
         }
@@ -173,12 +181,13 @@ internal object BenchAppDriver {
     }
 
     fun UiDevice.requireVisible(selector: BySelector, timeout: Long = WAIT_MS): UiObject2 {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        do {
-            visible(selector)?.let { return it }
-            SystemClock.sleep(100)
-        } while (SystemClock.uptimeMillis() < deadline)
-        error("Missing visible $selector after ${timeout}ms (window=$currentPackageName)")
+        return wait(object : SearchCondition<UiObject2>() {
+            override fun apply(searchable: Searchable): UiObject2? = try {
+                searchable.findObjects(selector).firstOrNull { !it.visibleBounds.isEmpty }
+            } catch (_: StaleObjectException) {
+                null
+            }
+        }, timeout) ?: error("Missing visible $selector after ${timeout}ms (window=$currentPackageName)")
     }
 
     fun UiDevice.requireText(label: String, timeout: Long = WAIT_MS): UiObject2 =

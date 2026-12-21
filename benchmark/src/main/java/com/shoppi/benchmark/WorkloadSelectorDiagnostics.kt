@@ -20,7 +20,7 @@ import java.util.regex.Pattern
 @RunWith(AndroidJUnit4::class)
 class WorkloadSelectorDiagnostics {
     @Test
-    fun dashboardSettledContentSelectors() {
+    fun dashboardSettledContentSelectors() = diagnostic("dashboard", 45_000) {
         val device = setupSmokePath()
         val fixture = BenchAppDriver.Fixture.BASELINE
         BenchAppDriver.navigate(device, "Dashboard")
@@ -49,13 +49,12 @@ class WorkloadSelectorDiagnostics {
         )
         check(visible.size == selectors.size) {
             "Dashboard settled-content selectors not all visible before 45000ms: " +
-                "visible=${visible.joinToString(",")} window=${device.currentPackageName} " +
-                "hierarchy=${sanitizedHierarchy(device)}"
+                "visible=${visible.joinToString(",")} window=${device.currentPackageName}"
         }
     }
 
     /** Bounded, text-free failure hierarchy summary; never logs labels or values. */
-    private fun sanitizedHierarchy(device: UiDevice): String = runCatching {
+    private fun sanitizedHierarchy(): String = runCatching {
         val deadline = SystemClock.uptimeMillis() + 300
         val root = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
             .uiAutomation.rootInActiveWindow ?: return@runCatching "unavailable"
@@ -66,10 +65,17 @@ class WorkloadSelectorDiagnostics {
         var editable = 0
         var clickable = 0
         var maxDepth = 0
+        val tree = StringBuilder()
         while (pending.isNotEmpty() && nodes < 200 && SystemClock.uptimeMillis() < deadline) {
             val (node, depth) = pending.removeFirst()
             if (node.packageName?.toString() != BenchAppDriver.PACKAGE) continue
             nodes++
+            if (nodes <= 80) {
+                val bounds = android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                tree.append("$depth:${if (node.isEditable) 'E' else if (node.isClickable) 'C' else 'N'}")
+                    .append(bounds.toShortString()).append(';')
+            }
             if (node.isEditable) editable++
             if (node.isClickable) clickable++
             maxDepth = maxOf(maxDepth, depth)
@@ -81,15 +87,22 @@ class WorkloadSelectorDiagnostics {
                 }
             }
         }
-        if (pending.isNotEmpty() || nodes == 0 || SystemClock.uptimeMillis() >= deadline) {
-            "unavailable"
-        } else {
-            "nodes=$nodes editable=$editable clickable=$clickable depth=$maxDepth"
-        }
+        "nodes=$nodes editable=$editable clickable=$clickable depth=$maxDepth partial=${pending.isNotEmpty() || nodes > 80} tree=$tree"
     }.getOrDefault("unavailable")
 
+    private inline fun diagnostic(journey: String, endpointMs: Long, block: () -> Unit) {
+        Log.i(TAG, "journey=$journey endpointDeadlineMs=$endpointMs")
+        try {
+            block()
+        } catch (failure: Throwable) {
+            val evidence = "journey=$journey endpointDeadlineMs=$endpointMs hierarchy=${sanitizedHierarchy()}"
+            Log.e(TAG, evidence)
+            throw AssertionError(evidence, failure)
+        }
+    }
+
     @Test
-    fun catalogPagingSelector() {
+    fun catalogPagingSelector() = diagnostic("catalog-paging", 90_000) {
         val device = setupSmokePath()
         Log.i(TAG, "journey=catalog-paging stage=setup-complete")
 
@@ -107,7 +120,7 @@ class WorkloadSelectorDiagnostics {
                         (deadline - SystemClock.uptimeMillis()).coerceAtLeast(1),
                     )
                     Log.i(TAG, "journey=catalog-paging result=content-visible elapsedMs=${90_000 - (deadline - SystemClock.uptimeMillis())}")
-                    return
+                    return@diagnostic
                 }
             } catch (_: StaleObjectException) {
                 // Retry only while the diagnostic deadline remains.
@@ -119,7 +132,7 @@ class WorkloadSelectorDiagnostics {
     }
 
     @Test
-    fun invoiceDescriptionSelectorAndSuggestion() {
+    fun invoiceDescriptionSelectorAndSuggestion() = diagnostic("invoice-typing", 30_000) {
         val device = setupSmokePath()
         Log.i(TAG, "journey=invoice-typing stage=setup-complete")
         openInvoiceEditorWithStages(device, "invoice-typing")
@@ -130,7 +143,7 @@ class WorkloadSelectorDiagnostics {
     }
 
     @Test
-    fun invoiceDescriptionSelectorAfterCatalogReady() {
+    fun invoiceDescriptionSelectorAfterCatalogReady() = diagnostic("invoice-typing-ready", 30_000) {
         val device = setupSmokePath()
         Log.i(TAG, "journey=invoice-typing-ready stage=setup-complete")
         openInvoiceEditorWithStages(device, "invoice-typing-ready")
@@ -234,7 +247,10 @@ class WorkloadSelectorDiagnostics {
             check(SystemClock.uptimeMillis() < deadline) {
                 "Unique fully visible first-line description field deadline expired"
             }
-            swipeInvoiceScroll(device, deadline, initiallyTowardEarlierContent)
+            val field = device.visible(description)
+            val towardEarlier = field?.let { it.visibleBounds.centerY() < device.displayHeight / 2 }
+                ?: initiallyTowardEarlierContent
+            swipeInvoiceScroll(device, deadline, towardEarlier)
         }
         error("Unique fully visible first-line description field deadline expired")
     }

@@ -123,7 +123,7 @@ class WorkloadBenchmark {
         }) {
             recordLatency("invoice-description-to-stock-suggestion") {
                 field.text = "Bench TV 0001"
-                device.reveal(BenchAppDriver.text("Bench TV 0001 · BMODEL-0001"), maxSwipes = 3)
+                device.requireText("Bench TV 0001 · BMODEL-0001", 30_000)
             }
         }
     }
