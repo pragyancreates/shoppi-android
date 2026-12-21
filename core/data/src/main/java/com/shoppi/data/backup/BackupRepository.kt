@@ -4,9 +4,9 @@ import android.content.Context
 import android.os.StatFs
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.db.AppDatabaseProvider
+import com.shoppi.data.db.RecoveryValidator
 import com.shoppi.data.user.RolePermissions
 import com.shoppi.database.ShoppiDatabase
-import com.shoppi.database.ShoppiDatabaseFactory
 import com.shoppi.database.security.DatabaseKeyManager
 import com.shoppi.model.auth.Permission
 import com.shoppi.model.auth.Role
@@ -25,7 +25,6 @@ import net.zetetic.database.sqlcipher.SQLiteDatabase
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipEntry
@@ -183,11 +182,11 @@ class BackupRepository(
     /**
      * Install a verified backup (M20 T4, spec 5.3 phase 2 steps 1-7):
      * actor guard -> device key -> rekey candidate to the raw device key
-     * -> proof-open via Room (migrations run on the candidate) -> write
-     * marker -> close provider -> move live to rollback -> move candidate
+     * -> proof-open via Room (migrations run on the candidate) -> checkpoint
+     * and close provider -> write marker -> move live to rollback -> move candidate
      * into place -> restart. Pre-close failures throw typed errors with
      * live data untouched and no restart; any failure after close
-     * reinstates rollback best-effort, saves [RESTORE_FAILED_NOTICE],
+     * leaves recovery to the provider, saves [RESTORE_FAILED_NOTICE],
      * restarts and returns INSTALLED_RESTARTING (never throws post-close).
      * CancellationException propagates pre-close only.
      */
@@ -202,23 +201,22 @@ class BackupRepository(
             throw BackupException.InvalidBackup()
         }
         currentCoroutineContext().ensureActive()
-        val deviceKey = keyManager.getOrCreateKey()
+        val deviceKey = if (databaseProvider.databaseFile().exists() || databaseProvider.restoreMarkerFile().exists()) {
+            keyManager.existingKey()
+        } else {
+            keyManager.getOrCreateKey()
+        }
         currentCoroutineContext().ensureActive()
         rekeyCandidate(verified.candidateFile, passphrase, deviceKey)
         currentCoroutineContext().ensureActive()
-        proofOpenCandidate(verified, deviceKey)
+        val digest = proofOpenCandidate(verified, deviceKey)
         currentCoroutineContext().ensureActive()
-        writeRestoreMarker()
         var closed = false
         try {
-            databaseProvider.closeForRestore()
-            closed = true
-            afterCloseHookForTest?.invoke()
-            moveLiveToRollback()
-            moveStrict(verified.candidateFile, databaseProvider.databaseFile())
-            val livePath = databaseProvider.databaseFile().path
-            File(livePath + "-wal").delete()
-            File(livePath + "-shm").delete()
+            databaseProvider.installCandidate(verified.candidateFile, digest) {
+                closed = true
+                afterCloseHookForTest?.invoke()
+            }
             deleteCandidateFiles(verified.candidateFile)
         } catch (e: CancellationException) {
             if (!closed) throw e
@@ -236,7 +234,6 @@ class BackupRepository(
     }
 
     private suspend fun handlePostCloseFailure(): InstallOutcome = withContext(NonCancellable) {
-        reinstateRollbackBestEffort()
         try {
             noticeStore.save(RESTORE_FAILED_NOTICE)
         } catch (_: Exception) {
@@ -296,71 +293,16 @@ class BackupRepository(
      * onboardingCompletedAt set (OnboardingRepository predicate, narrowed
      * to the verified company via CompanyDao.getById).
      */
-    private suspend fun proofOpenCandidate(verified: VerifiedBackup, deviceKey: ByteArray) {
+    private suspend fun proofOpenCandidate(verified: VerifiedBackup, deviceKey: ByteArray): String {
         currentCoroutineContext().ensureActive()
-        val proofDb = ShoppiDatabaseFactory.create(context, deviceKey, verified.candidateFile.absolutePath)
-        try {
-            val company = proofDb.companyDao().getById(verified.companyId)
-            if (company == null || company.onboardingCompletedAt == null) {
-                throw BackupException.InvalidBackup()
-            }
+        return try {
+            RecoveryValidator.prepareCandidate(context, verified.candidateFile, deviceKey, verified.companyId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: BackupException) {
             throw e
         } catch (e: Exception) {
             throw BackupException.InvalidBackup()
-        } finally {
-            try {
-                proofDb.close()
-            } catch (_: Exception) {
-                // Best-effort close of the proof database.
-            }
-        }
-        currentCoroutineContext().ensureActive()
-    }
-
-    private fun writeRestoreMarker() {
-        val marker = databaseProvider.restoreMarkerFile()
-        marker.parentFile?.mkdirs()
-        marker.outputStream().use { }
-    }
-
-    private fun moveLiveToRollback() {
-        val livePath = databaseProvider.databaseFile().path
-        for (suffix in FILE_SUFFIXES) {
-            val src = File(livePath + suffix)
-            if (src.exists()) moveStrict(src, databaseProvider.rollbackFile(suffix))
-        }
-    }
-
-    private fun moveStrict(src: File, dest: File) {
-        if (!src.exists()) throw IOException("Restore source file is missing")
-        dest.parentFile?.mkdirs()
-        if (dest.exists()) dest.delete()
-        if (src.renameTo(dest)) return
-        src.inputStream().use { input -> dest.outputStream().use { out -> input.copyTo(out) } }
-        if (!src.delete()) throw IOException("Restore move cleanup failed")
-    }
-
-    private fun reinstateRollbackBestEffort() {
-        val livePath = databaseProvider.databaseFile().path
-        for (suffix in FILE_SUFFIXES) {
-            try {
-                val rollback = databaseProvider.rollbackFile(suffix)
-                if (!rollback.exists()) continue
-                val live = File(livePath + suffix)
-                live.parentFile?.mkdirs()
-                live.delete()
-                if (!rollback.renameTo(live)) {
-                    rollback.inputStream().use { input ->
-                        live.outputStream().use { out -> input.copyTo(out) }
-                    }
-                    rollback.delete()
-                }
-            } catch (_: Exception) {
-                // Best-effort reinstatement; startup recovery retries next launch.
-            }
         }
     }
 
@@ -561,7 +503,7 @@ class BackupRepository(
     private data class Snapshot(val file: File, val schemaVersion: Int)
 
     private suspend fun createSnapshot(passphrase: String): Snapshot {
-        val key = keyManager.getOrCreateKey()
+        val key = keyManager.existingKey()
         var lastError: Exception? = null
         repeat(MAX_SNAPSHOT_ATTEMPTS) {
             val snapshotFile = File(
@@ -591,7 +533,10 @@ class BackupRepository(
     private fun exportSnapshotOnce(key: ByteArray, passphrase: String, snapshotFile: File): Int {
         System.loadLibrary("sqlcipher")
         val liveFile = databaseProvider.databaseFile()
-        val flags = SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY
+        // ATTACH inherits the main connection's no-create flag. Create only
+        // the disposable export target, never a missing live database.
+        check(snapshotFile.createNewFile())
+        val flags = SQLiteDatabase.OPEN_READWRITE
         val raw = SQLiteDatabase.openDatabase(
             liveFile.absolutePath, key, null, flags, null,
         )
@@ -701,7 +646,6 @@ class BackupRepository(
         const val MANIFEST_ENTRY = "manifest.json"
         const val DATABASE_ENTRY = "shoppi.db"
         const val BUSY_TIMEOUT_MS = 5000
-        val FILE_SUFFIXES = listOf("", "-wal", "-shm", "-journal")
         const val BUFFER_SIZE = 64 * 1024
         const val MAX_MANIFEST_BYTES = 64L * 1024
         val SHA256_HEX = Regex("^[0-9a-f]{64}$")
