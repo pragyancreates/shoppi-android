@@ -1,0 +1,279 @@
+﻿12-21 19:22:37.535  2991  3004 I i.app.benchmar: NativeAlloc concurrent copying GC freed 442382(13MB) AllocSpace objects, 0(0B) LOS objects, 70% free, 7533KB/25MB, paused 152us total 225.302ms
+12-21 19:23:11.942  3157  3171 I i.app.benchmar: NativeAlloc concurrent copying GC freed 451128(15MB) AllocSpace objects, 3(92KB) LOS objects, 76% free, 5615KB/23MB, paused 271us total 133.739ms
+12-21 19:23:14.538  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 172704(6743KB) AllocSpace objects, 4(116KB) LOS objects, 23% free, 17MB/23MB, paused 172us total 207.869ms
+12-21 19:23:15.529  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 124215(4643KB) AllocSpace objects, 3(72KB) LOS objects, 49% free, 19MB/38MB, paused 151us total 238.283ms
+12-21 19:23:16.532  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 684781(14MB) AllocSpace objects, 0(0B) LOS objects, 31% free, 26MB/38MB, paused 182us total 113.663ms
+12-21 19:23:17.029  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 406239(10MB) AllocSpace objects, 0(0B) LOS objects, 10% free, 34MB/38MB, paused 215us total 168.563ms
+12-21 19:23:17.680  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 820635(26MB) AllocSpace objects, 0(0B) LOS objects, 40% free, 35MB/59MB, paused 356us total 572.696ms
+12-21 19:23:20.158  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1211886(29MB) AllocSpace objects, 5(160KB) LOS objects, 24% free, 44MB/59MB, paused 1.280ms total 453.384ms
+12-21 19:23:20.780  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1757832(47MB) AllocSpace objects, 7(232KB) LOS objects, 49% free, 24MB/48MB, paused 434us total 311.699ms
+12-21 19:23:21.733  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 872735(20MB) AllocSpace objects, 0(0B) LOS objects, 27% free, 35MB/48MB, paused 417us total 489.550ms
+12-21 19:23:25.806  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 667231(20MB) AllocSpace objects, 0(0B) LOS objects, 54% free, 14MB/32MB, paused 403us total 310.119ms
+12-21 19:23:28.032  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 588271(14MB) AllocSpace objects, 3(92KB) LOS objects, 27% free, 23MB/32MB, paused 402us total 146.554ms
+12-21 19:23:28.425  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 852244(22MB) AllocSpace objects, 5(196KB) LOS objects, 50% free, 17MB/35MB, paused 525us total 202.780ms
+12-21 19:23:28.915  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 783602(18MB) AllocSpace objects, 0(0B) LOS objects, 35% free, 23MB/35MB, paused 447us total 141.025ms
+12-21 19:23:29.855  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 892534(22MB) AllocSpace objects, 0(0B) LOS objects, 42% free, 32MB/56MB, paused 445us total 696.218ms
+12-21 19:23:34.277  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 587765(17MB) AllocSpace objects, 0(0B) LOS objects, 54% free, 15MB/33MB, paused 415us total 293.778ms
+12-21 19:23:36.946  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 671356(16MB) AllocSpace objects, 2(48KB) LOS objects, 38% free, 20MB/33MB, paused 653us total 105.226ms
+12-21 19:23:37.312  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 529694(12MB) AllocSpace objects, 0(0B) LOS objects, 24% free, 25MB/33MB, paused 461us total 123.751ms
+12-21 19:23:38.078  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 817885(21MB) AllocSpace objects, 1(20KB) LOS objects, 39% free, 36MB/60MB, paused 455us total 612.713ms
+12-21 19:23:42.701  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 694696(19MB) AllocSpace objects, 0(0B) LOS objects, 50% free, 17MB/35MB, paused 416us total 375.170ms
+12-21 19:23:44.913  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 583259(14MB) AllocSpace objects, 3(92KB) LOS objects, 21% free, 27MB/35MB, paused 461us total 184.366ms
+12-21 19:23:45.280  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 847556(23MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 19MB/39MB, paused 416us total 240.649ms
+12-21 19:23:45.846  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 939110(21MB) AllocSpace objects, 0(0B) LOS objects, 38% free, 24MB/39MB, paused 438us total 159.111ms
+12-21 19:23:46.495  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 583785(13MB) AllocSpace objects, 0(0B) LOS objects, 0% free, 40MB/40MB, paused 412us total 351.754ms
+12-21 19:23:47.074  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 680523(19MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 22MB/44MB, paused 520us total 579.231ms
+12-21 19:23:50.769  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 315253(10035KB) AllocSpace objects, 0(0B) LOS objects, 58% free, 12MB/30MB, paused 393us total 199.243ms
+12-21 19:23:52.835  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 589149(14MB) AllocSpace objects, 3(92KB) LOS objects, 33% free, 20MB/30MB, paused 966us total 108.942ms
+12-21 19:23:53.128  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 476240(11MB) AllocSpace objects, 1(24KB) LOS objects, 30% free, 21MB/30MB, paused 539us total 104.688ms
+12-21 19:23:53.517  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 797635(20MB) AllocSpace objects, 4(172KB) LOS objects, 50% free, 17MB/35MB, paused 458us total 197.490ms
+12-21 19:23:54.117  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 615532(15MB) AllocSpace objects, 0(0B) LOS objects, 13% free, 30MB/35MB, paused 492us total 249.809ms
+12-21 19:23:54.664  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 716952(18MB) AllocSpace objects, 0(0B) LOS objects, 43% free, 30MB/54MB, paused 516us total 454.659ms
+12-21 19:23:58.807  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 517509(15MB) AllocSpace objects, 0(0B) LOS objects, 53% free, 15MB/33MB, paused 478us total 301.366ms
+12-21 19:24:01.619  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 585709(14MB) AllocSpace objects, 3(92KB) LOS objects, 26% free, 24MB/33MB, paused 440us total 153.365ms
+12-21 19:24:02.036  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 771852(21MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 20MB/41MB, paused 440us total 258.278ms
+12-21 19:24:02.642  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 977435(22MB) AllocSpace objects, 0(0B) LOS objects, 36% free, 26MB/41MB, paused 438us total 177.933ms
+12-21 19:24:03.306  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 605994(14MB) AllocSpace objects, 0(0B) LOS objects, 1% free, 40MB/41MB, paused 485us total 366.889ms
+12-21 19:24:03.868  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 800262(23MB) AllocSpace objects, 0(0B) LOS objects, 50% free, 17MB/35MB, paused 404us total 408.933ms
+12-21 19:24:07.437  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 159241(5099KB) AllocSpace objects, 0(0B) LOS objects, 58% free, 12MB/30MB, paused 398us total 199.606ms
+12-21 19:24:09.489  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 586412(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 20MB/30MB, paused 529us total 115.738ms
+12-21 19:24:10.572  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 248471(6335KB) AllocSpace objects, 0(0B) LOS objects, 0% free, 31MB/31MB, paused 407us total 159.884ms
+12-21 19:24:11.004  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 541024(16MB) AllocSpace objects, 5(196KB) LOS objects, 41% free, 33MB/57MB, paused 455us total 431.613ms
+12-21 19:24:15.680  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 852799(22MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 20MB/40MB, paused 396us total 481.240ms
+12-21 19:24:17.963  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 698338(16MB) AllocSpace objects, 3(92KB) LOS objects, 21% free, 32MB/40MB, paused 482us total 228.043ms
+12-21 19:24:18.380  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1108064(30MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 19MB/39MB, paused 473us total 236.569ms
+12-21 19:24:19.005  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 799254(18MB) AllocSpace objects, 0(0B) LOS objects, 24% free, 29MB/39MB, paused 434us total 231.611ms
+12-21 19:24:19.935  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1047718(26MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 24MB/48MB, paused 408us total 743.454ms
+12-21 19:24:23.735  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 363997(12MB) AllocSpace objects, 0(0B) LOS objects, 58% free, 12MB/30MB, paused 417us total 206.148ms
+12-21 19:24:26.595  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 528329(12MB) AllocSpace objects, 0(0B) LOS objects, 25% free, 22MB/30MB, paused 433us total 129.642ms
+12-21 19:24:27.313  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 696740(17MB) AllocSpace objects, 1(20KB) LOS objects, 38% free, 37MB/61MB, paused 477us total 571.849ms
+12-21 19:24:31.971  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 712500(19MB) AllocSpace objects, 0(0B) LOS objects, 50% free, 18MB/36MB, paused 395us total 391.569ms
+12-21 19:24:34.127  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 586428(14MB) AllocSpace objects, 3(92KB) LOS objects, 20% free, 28MB/36MB, paused 439us total 191.419ms
+12-21 19:24:34.508  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 858488(24MB) AllocSpace objects, 4(172KB) LOS objects, 50% free, 20MB/41MB, paused 445us total 255.113ms
+12-21 19:24:35.107  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 987489(22MB) AllocSpace objects, 0(0B) LOS objects, 36% free, 26MB/41MB, paused 485us total 174.902ms
+12-21 19:24:35.778  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 614671(14MB) AllocSpace objects, 0(0B) LOS objects, 2% free, 40MB/41MB, paused 410us total 371.980ms
+12-21 19:24:40.191  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 799190(23MB) AllocSpace objects, 1(24KB) LOS objects, 51% free, 17MB/35MB, paused 401us total 366.787ms
+12-21 19:24:56.707  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 774029(16MB) AllocSpace objects, 1(24KB) LOS objects, 36% free, 22MB/35MB, paused 196us total 125.429ms
+12-21 19:24:57.137  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 436487(11MB) AllocSpace objects, 0(0B) LOS objects, 7% free, 32MB/35MB, paused 189us total 194.117ms
+12-21 19:24:57.822  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 886792(23MB) AllocSpace objects, 1(20KB) LOS objects, 42% free, 32MB/56MB, paused 199us total 640.764ms
+12-21 19:25:01.078  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1206996(28MB) AllocSpace objects, 2(48KB) LOS objects, 27% free, 41MB/56MB, paused 176us total 329.547ms
+12-21 19:25:02.252  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1569939(43MB) AllocSpace objects, 0(0B) LOS objects, 39% free, 36MB/60MB, paused 186us total 904.455ms
+12-21 19:25:03.271  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1153329(27MB) AllocSpace objects, 3(92KB) LOS objects, 23% free, 46MB/60MB, paused 213us total 385.281ms
+12-21 19:25:03.943  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1756945(48MB) AllocSpace objects, 4(176KB) LOS objects, 45% free, 28MB/52MB, paused 187us total 388.948ms
+12-21 19:25:04.956  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 944790(22MB) AllocSpace objects, 0(0B) LOS objects, 28% free, 37MB/52MB, paused 204us total 553.989ms
+12-21 19:25:07.423  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1518501(41MB) AllocSpace objects, 5(220KB) LOS objects, 48% free, 25MB/49MB, paused 428us total 385.998ms
+12-21 19:25:08.080  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1239129(30MB) AllocSpace objects, 1(24KB) LOS objects, 49% free, 24MB/48MB, paused 533us total 139.377ms
+12-21 19:25:08.996  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 795403(18MB) AllocSpace objects, 0(0B) LOS objects, 9% free, 43MB/48MB, paused 405us total 442.625ms
+12-21 19:25:13.312  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 905324(26MB) AllocSpace objects, 1(24KB) LOS objects, 50% free, 17MB/35MB, paused 409us total 388.757ms
+12-21 19:25:15.597  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 580286(14MB) AllocSpace objects, 3(92KB) LOS objects, 21% free, 27MB/35MB, paused 452us total 183.789ms
+12-21 19:25:16.023  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 850815(24MB) AllocSpace objects, 4(172KB) LOS objects, 50% free, 22MB/44MB, paused 451us total 293.015ms
+12-21 19:25:16.647  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1054621(24MB) AllocSpace objects, 0(0B) LOS objects, 37% free, 27MB/44MB, paused 477us total 195.478ms
+12-21 19:25:17.371  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 662618(15MB) AllocSpace objects, 0(0B) LOS objects, 10% free, 39MB/44MB, paused 407us total 397.734ms
+12-21 19:25:21.966  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 776342(23MB) AllocSpace objects, 1(24KB) LOS objects, 52% free, 16MB/34MB, paused 412us total 339.075ms
+12-21 19:25:24.583  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 670176(16MB) AllocSpace objects, 2(48KB) LOS objects, 35% free, 22MB/34MB, paused 478us total 121.721ms
+12-21 19:25:24.941  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 531509(12MB) AllocSpace objects, 0(0B) LOS objects, 23% free, 26MB/34MB, paused 422us total 125.300ms
+12-21 19:25:25.660  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 810434(21MB) AllocSpace objects, 1(20KB) LOS objects, 38% free, 38MB/62MB, paused 478us total 566.427ms
+12-21 19:25:30.322  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 719153(20MB) AllocSpace objects, 0(0B) LOS objects, 50% free, 18MB/36MB, paused 412us total 397.561ms
+12-21 19:25:32.459  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 590421(14MB) AllocSpace objects, 3(92KB) LOS objects, 20% free, 29MB/36MB, paused 479us total 194.120ms
+12-21 19:25:32.875  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 894374(25MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 22MB/44MB, paused 450us total 285.259ms
+12-21 19:25:33.549  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1038708(23MB) AllocSpace objects, 0(0B) LOS objects, 33% free, 29MB/44MB, paused 468us total 220.017ms
+12-21 19:25:34.620  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1111161(28MB) AllocSpace objects, 0(0B) LOS objects, 48% free, 25MB/49MB, paused 412us total 786.720ms
+12-21 19:25:38.264  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 388622(12MB) AllocSpace objects, 0(0B) LOS objects, 58% free, 12MB/30MB, paused 398us total 204.895ms
+12-21 19:25:40.291  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 589190(14MB) AllocSpace objects, 3(92KB) LOS objects, 33% free, 20MB/30MB, paused 527us total 111.852ms
+12-21 19:25:40.585  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 489269(11MB) AllocSpace objects, 0(0B) LOS objects, 24% free, 23MB/30MB, paused 477us total 100.631ms
+12-21 19:25:40.880  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 405289(9723KB) AllocSpace objects, 1(24KB) LOS objects, 17% free, 25MB/30MB, paused 565us total 123.165ms
+12-21 19:25:41.215  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 744265(19MB) AllocSpace objects, 4(172KB) LOS objects, 49% free, 18MB/37MB, paused 450us total 225.597ms
+12-21 19:25:41.917  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 592629(14MB) AllocSpace objects, 0(0B) LOS objects, 0% free, 37MB/37MB, paused 528us total 336.918ms
+12-21 19:25:42.653  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 750810(19MB) AllocSpace objects, 0(0B) LOS objects, 47% free, 26MB/50MB, paused 398us total 735.522ms
+12-21 19:25:46.207  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 404917(13MB) AllocSpace objects, 0(0B) LOS objects, 58% free, 12MB/30MB, paused 399us total 204.839ms
+12-21 19:25:48.247  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 580384(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 20MB/30MB, paused 527us total 115.502ms
+12-21 19:25:49.740  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 643384(17MB) AllocSpace objects, 4(172KB) LOS objects, 40% free, 35MB/59MB, paused 461us total 503.091ms
+12-21 19:25:54.388  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 848965(22MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 20MB/40MB, paused 399us total 477.446ms
+12-21 19:25:56.770  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 700750(16MB) AllocSpace objects, 3(92KB) LOS objects, 21% free, 32MB/40MB, paused 479us total 228.425ms
+12-21 19:25:57.230  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1084977(29MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 22MB/45MB, paused 483us total 289.602ms
+12-21 19:25:57.963  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 957618(22MB) AllocSpace objects, 0(0B) LOS objects, 23% free, 34MB/45MB, paused 434us total 284.639ms
+12-21 19:25:58.859  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1033508(26MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 24MB/48MB, paused 391us total 694.955ms
+12-21 19:26:02.638  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 336435(11MB) AllocSpace objects, 0(0B) LOS objects, 58% free, 12MB/30MB, paused 408us total 206.899ms
+12-21 19:26:04.639  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 587350(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 20MB/30MB, paused 471us total 113.511ms
+12-21 19:26:04.927  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 488254(11MB) AllocSpace objects, 0(0B) LOS objects, 29% free, 21MB/30MB, paused 507us total 100.588ms
+12-21 19:26:05.725  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 255190(6279KB) AllocSpace objects, 0(0B) LOS objects, 0% free, 31MB/31MB, paused 392us total 162.452ms
+12-21 19:26:06.157  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 529263(15MB) AllocSpace objects, 5(196KB) LOS objects, 41% free, 34MB/58MB, paused 404us total 431.889ms
+12-21 19:26:10.756  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 828809(22MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 20MB/40MB, paused 406us total 468.733ms
+12-21 19:26:13.069  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 689516(16MB) AllocSpace objects, 3(92KB) LOS objects, 20% free, 31MB/40MB, paused 1.318ms total 221.846ms
+12-21 19:26:13.499  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1072974(29MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 20MB/41MB, paused 469us total 258.944ms
+12-21 19:26:14.168  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 872160(20MB) AllocSpace objects, 0(0B) LOS objects, 24% free, 31MB/41MB, paused 433us total 249.567ms
+12-21 19:26:15.084  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1045669(26MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 24MB/48MB, paused 522us total 717.967ms
+12-21 19:26:18.807  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 354370(11MB) AllocSpace objects, 0(0B) LOS objects, 58% free, 13MB/31MB, paused 410us total 207.845ms
+12-21 19:26:20.798  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 589775(14MB) AllocSpace objects, 3(92KB) LOS objects, 33% free, 20MB/31MB, paused 427us total 109.987ms
+12-21 19:26:21.096  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 490561(11MB) AllocSpace objects, 0(0B) LOS objects, 27% free, 22MB/31MB, paused 536us total 104.352ms
+12-21 19:26:21.377  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 447461(10MB) AllocSpace objects, 0(0B) LOS objects, 22% free, 24MB/31MB, paused 415us total 102.104ms
+12-21 19:26:21.747  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 696265(19MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 20MB/41MB, paused 422us total 228.227ms
+12-21 19:26:22.560  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 723901(17MB) AllocSpace objects, 0(0B) LOS objects, 4% free, 40MB/41MB, paused 412us total 400.573ms
+12-21 19:26:26.862  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 783866(22MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 18MB/36MB, paused 411us total 393.921ms
+12-21 19:26:42.194  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 779698(17MB) AllocSpace objects, 1(24KB) LOS objects, 35% free, 23MB/36MB, paused 161us total 130.903ms
+12-21 19:26:42.625  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 438282(11MB) AllocSpace objects, 0(0B) LOS objects, 6% free, 33MB/36MB, paused 200us total 199.351ms
+12-21 19:26:43.111  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 739185(19MB) AllocSpace objects, 1(20KB) LOS objects, 39% free, 36MB/60MB, paused 193us total 444.270ms
+12-21 19:26:46.529  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1349357(32MB) AllocSpace objects, 2(48KB) LOS objects, 28% free, 43MB/60MB, paused 292us total 378.423ms
+12-21 19:26:47.795  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1746309(47MB) AllocSpace objects, 0(0B) LOS objects, 41% free, 33MB/57MB, paused 224us total 963.281ms
+12-21 19:26:48.930  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1073974(26MB) AllocSpace objects, 1(24KB) LOS objects, 22% free, 44MB/57MB, paused 282us total 316.259ms
+12-21 19:26:50.083  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1631461(43MB) AllocSpace objects, 1(24KB) LOS objects, 42% free, 32MB/56MB, paused 162us total 917.541ms
+12-21 19:26:53.112  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 975110(23MB) AllocSpace objects, 3(92KB) LOS objects, 17% free, 46MB/56MB, paused 427us total 379.277ms
+12-21 19:26:53.615  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1667991(45MB) AllocSpace objects, 4(176KB) LOS objects, 49% free, 22MB/45MB, paused 475us total 306.311ms
+12-21 19:26:54.475  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 762250(19MB) AllocSpace objects, 0(0B) LOS objects, 3% free, 43MB/45MB, paused 453us total 414.918ms
+12-21 19:26:58.923  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 886119(24MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 19MB/38MB, paused 498us total 429.443ms
+12-21 19:27:01.791  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 633859(15MB) AllocSpace objects, 3(92KB) LOS objects, 20% free, 30MB/38MB, paused 429us total 203.005ms
+12-21 19:27:02.195  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 985918(27MB) AllocSpace objects, 5(196KB) LOS objects, 50% free, 20MB/40MB, paused 479us total 245.942ms
+12-21 19:27:02.822  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 891724(20MB) AllocSpace objects, 0(0B) LOS objects, 29% free, 28MB/40MB, paused 419us total 212.827ms
+12-21 19:27:03.814  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1077641(27MB) AllocSpace objects, 0(0B) LOS objects, 48% free, 25MB/49MB, paused 401us total 758.781ms
+12-21 19:27:07.541  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 379985(12MB) AllocSpace objects, 0(0B) LOS objects, 57% free, 13MB/31MB, paused 411us total 208.454ms
+12-21 19:27:09.518  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 583089(14MB) AllocSpace objects, 3(92KB) LOS objects, 33% free, 20MB/31MB, paused 539us total 111.471ms
+12-21 19:27:10.111  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 416031(9902KB) AllocSpace objects, 1(24KB) LOS objects, 17% free, 25MB/31MB, paused 445us total 119.090ms
+12-21 19:27:10.452  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 725519(19MB) AllocSpace objects, 4(172KB) LOS objects, 50% free, 19MB/39MB, paused 509us total 228.250ms
+12-21 19:27:11.196  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 643171(15MB) AllocSpace objects, 0(0B) LOS objects, 0% free, 39MB/39MB, paused 444us total 363.919ms
+12-21 19:27:11.917  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 699717(18MB) AllocSpace objects, 0(0B) LOS objects, 47% free, 26MB/50MB, paused 395us total 720.492ms
+12-21 19:27:15.499  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 404751(13MB) AllocSpace objects, 0(0B) LOS objects, 57% free, 13MB/31MB, paused 607us total 208.376ms
+12-21 19:27:17.685  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 586244(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 20MB/31MB, paused 6.531ms total 120.687ms
+12-21 19:27:18.617  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 681566(18MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 21MB/42MB, paused 411us total 228.825ms
+12-21 19:27:19.435  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 730215(17MB) AllocSpace objects, 0(0B) LOS objects, 5% free, 40MB/42MB, paused 425us total 401.837ms
+12-21 19:27:23.735  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 782378(22MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 18MB/36MB, paused 409us total 392.539ms
+12-21 19:27:25.904  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 590596(14MB) AllocSpace objects, 3(92KB) LOS objects, 20% free, 28MB/36MB, paused 448us total 189.574ms
+12-21 19:27:26.347  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 876388(24MB) AllocSpace objects, 4(172KB) LOS objects, 50% free, 23MB/46MB, paused 473us total 310.106ms
+12-21 19:27:27.067  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1108442(25MB) AllocSpace objects, 0(0B) LOS objects, 33% free, 31MB/46MB, paused 430us total 237.343ms
+12-21 19:27:28.145  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1115221(28MB) AllocSpace objects, 1(24KB) LOS objects, 48% free, 25MB/49MB, paused 400us total 776.362ms
+12-21 19:27:31.779  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 376765(12MB) AllocSpace objects, 0(0B) LOS objects, 57% free, 13MB/31MB, paused 529us total 208.632ms
+12-21 19:27:33.805  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 587395(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 20MB/31MB, paused 422us total 114.332ms
+12-21 19:27:34.943  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 264497(6470KB) AllocSpace objects, 0(0B) LOS objects, 0% free, 31MB/31MB, paused 409us total 174.448ms
+12-21 19:27:35.390  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 568655(16MB) AllocSpace objects, 5(196KB) LOS objects, 40% free, 34MB/58MB, paused 407us total 445.942ms
+12-21 19:27:39.935  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 763962(20MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 19MB/38MB, paused 401us total 446.245ms
+12-21 19:27:42.287  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 643457(15MB) AllocSpace objects, 3(92KB) LOS objects, 20% free, 30MB/38MB, paused 448us total 206.155ms
+12-21 19:27:42.676  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1036681(28MB) AllocSpace objects, 7(236KB) LOS objects, 49% free, 19MB/38MB, paused 485us total 220.993ms
+12-21 19:27:43.249  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 794174(18MB) AllocSpace objects, 0(0B) LOS objects, 28% free, 27MB/38MB, paused 451us total 193.773ms
+12-21 19:27:44.184  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 952201(23MB) AllocSpace objects, 0(0B) LOS objects, 45% free, 29MB/53MB, paused 476us total 721.089ms
+12-21 19:27:48.249  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 475521(14MB) AllocSpace objects, 0(0B) LOS objects, 55% free, 14MB/32MB, paused 430us total 256.243ms
+12-21 19:27:50.330  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 585627(14MB) AllocSpace objects, 3(92KB) LOS objects, 27% free, 23MB/32MB, paused 410us total 144.351ms
+12-21 19:27:50.771  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 749857(20MB) AllocSpace objects, 5(196KB) LOS objects, 50% free, 21MB/43MB, paused 505us total 276.210ms
+12-21 19:27:51.426  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1014069(23MB) AllocSpace objects, 0(0B) LOS objects, 33% free, 28MB/43MB, paused 476us total 204.850ms
+12-21 19:27:52.100  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 632046(14MB) AllocSpace objects, 0(0B) LOS objects, 9% free, 39MB/43MB, paused 459us total 389.456ms
+12-21 19:27:56.293  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 759948(22MB) AllocSpace objects, 0(0B) LOS objects, 51% free, 16MB/34MB, paused 403us total 340.514ms
+12-21 19:27:58.417  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 587960(14MB) AllocSpace objects, 3(92KB) LOS objects, 23% free, 26MB/34MB, paused 453us total 169.147ms
+12-21 19:27:58.856  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 836638(23MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 22MB/45MB, paused 439us total 292.145ms
+12-21 19:27:59.550  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1048820(23MB) AllocSpace objects, 0(0B) LOS objects, 32% free, 30MB/45MB, paused 423us total 227.213ms
+12-21 19:28:00.610  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1101160(28MB) AllocSpace objects, 0(0B) LOS objects, 48% free, 25MB/49MB, paused 390us total 773.913ms
+12-21 19:28:04.252  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 380490(12MB) AllocSpace objects, 0(0B) LOS objects, 57% free, 13MB/31MB, paused 407us total 211.591ms
+12-21 19:28:06.228  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 585116(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 21MB/31MB, paused 1.114ms total 117.013ms
+12-21 19:28:07.318  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 247438(6303KB) AllocSpace objects, 0(0B) LOS objects, 0% free, 31MB/31MB, paused 532us total 157.571ms
+12-21 19:28:07.857  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 617933(18MB) AllocSpace objects, 4(172KB) LOS objects, 39% free, 37MB/61MB, paused 432us total 538.085ms
+12-21 19:28:12.417  3157  3176 I i.app.benchmar: Explicit concurrent copying GC freed 809025(22MB) AllocSpace objects, 0(0B) LOS objects, 50% free, 19MB/39MB, paused 395us total 454.769ms
+12-21 19:28:27.524  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 886875(19MB) AllocSpace objects, 0(0B) LOS objects, 37% free, 24MB/39MB, paused 161us total 142.152ms
+12-21 19:28:28.062  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 481335(12MB) AllocSpace objects, 0(0B) LOS objects, 0% free, 39MB/39MB, paused 174us total 264.957ms
+12-21 19:28:28.809  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 999018(25MB) AllocSpace objects, 1(20KB) LOS objects, 45% free, 28MB/52MB, paused 198us total 746.449ms
+12-21 19:28:31.657  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 841056(21MB) AllocSpace objects, 3(92KB) LOS objects, 19% free, 42MB/52MB, paused 178us total 304.089ms
+12-21 19:28:32.173  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1508692(41MB) AllocSpace objects, 4(176KB) LOS objects, 49% free, 23MB/47MB, paused 211us total 311.892ms
+12-21 19:28:32.972  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 880382(21MB) AllocSpace objects, 0(0B) LOS objects, 10% free, 41MB/47MB, paused 279us total 371.902ms
+12-21 19:28:33.755  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 951115(25MB) AllocSpace objects, 0(0B) LOS objects, 47% free, 26MB/50MB, paused 226us total 686.361ms
+12-21 19:28:34.483  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 978656(23MB) AllocSpace objects, 1(24KB) LOS objects, 28% free, 35MB/50MB, paused 180us total 223.540ms
+12-21 19:28:35.628  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1363662(35MB) AllocSpace objects, 1(24KB) LOS objects, 41% free, 33MB/57MB, paused 176us total 879.451ms
+12-21 19:28:39.029  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1115376(26MB) AllocSpace objects, 2(48KB) LOS objects, 23% free, 44MB/57MB, paused 439us total 346.608ms
+12-21 19:28:40.147  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1564909(43MB) AllocSpace objects, 0(0B) LOS objects, 39% free, 36MB/60MB, paused 417us total 856.638ms
+12-21 19:28:44.334  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 673731(20MB) AllocSpace objects, 0(0B) LOS objects, 52% free, 16MB/34MB, paused 405us total 318.292ms
+12-21 19:28:46.397  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 598650(14MB) AllocSpace objects, 3(92KB) LOS objects, 25% free, 25MB/34MB, paused 472us total 160.557ms
+12-21 19:28:46.828  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 793990(22MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 21MB/42MB, paused 429us total 275.378ms
+12-21 19:28:47.471  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 992198(22MB) AllocSpace objects, 0(0B) LOS objects, 33% free, 28MB/42MB, paused 481us total 203.285ms
+12-21 19:28:48.131  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 619008(14MB) AllocSpace objects, 0(0B) LOS objects, 7% free, 39MB/42MB, paused 450us total 382.553ms
+12-21 19:28:52.391  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 771516(22MB) AllocSpace objects, 0(0B) LOS objects, 51% free, 17MB/35MB, paused 401us total 355.292ms
+12-21 19:28:54.476  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 586685(14MB) AllocSpace objects, 3(92KB) LOS objects, 22% free, 27MB/35MB, paused 480us total 173.721ms
+12-21 19:28:54.941  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 835119(23MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 24MB/48MB, paused 483us total 323.942ms
+12-21 19:28:55.684  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1132545(25MB) AllocSpace objects, 0(0B) LOS objects, 31% free, 32MB/48MB, paused 459us total 251.898ms
+12-21 19:28:56.749  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1103310(28MB) AllocSpace objects, 0(0B) LOS objects, 48% free, 25MB/49MB, paused 404us total 769.574ms
+12-21 19:29:00.325  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 368260(12MB) AllocSpace objects, 0(0B) LOS objects, 57% free, 13MB/31MB, paused 406us total 216.369ms
+12-21 19:29:02.375  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 580309(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 21MB/31MB, paused 470us total 113.089ms
+12-21 19:29:02.958  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 420945(9964KB) AllocSpace objects, 0(0B) LOS objects, 18% free, 25MB/31MB, paused 491us total 116.697ms
+12-21 19:29:03.300  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 722560(19MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 21MB/42MB, paused 435us total 221.904ms
+12-21 19:29:04.101  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 708473(16MB) AllocSpace objects, 0(0B) LOS objects, 0% free, 42MB/42MB, paused 484us total 390.341ms
+12-21 19:29:04.764  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 657151(18MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 24MB/48MB, paused 396us total 662.280ms
+12-21 19:29:08.267  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 366232(11MB) AllocSpace objects, 0(0B) LOS objects, 57% free, 13MB/31MB, paused 402us total 215.542ms
+12-21 19:29:10.255  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 587391(14MB) AllocSpace objects, 3(92KB) LOS objects, 31% free, 21MB/31MB, paused 1.489ms total 121.163ms
+12-21 19:29:11.343  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 242756(6242KB) AllocSpace objects, 0(0B) LOS objects, 0% free, 31MB/31MB, paused 408us total 158.222ms
+12-21 19:29:11.932  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 666922(19MB) AllocSpace objects, 5(196KB) LOS objects, 38% free, 38MB/62MB, paused 407us total 588.711ms
+12-21 19:29:16.393  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 785072(21MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 19MB/39MB, paused 418us total 444.177ms
+12-21 19:29:18.556  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 661975(16MB) AllocSpace objects, 3(92KB) LOS objects, 19% free, 31MB/39MB, paused 479us total 210.074ms
+12-21 19:29:19.000  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1027134(28MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 21MB/43MB, paused 575us total 276.433ms
+12-21 19:29:19.706  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 936194(21MB) AllocSpace objects, 0(0B) LOS objects, 25% free, 32MB/43MB, paused 426us total 261ms
+12-21 19:29:20.670  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1044400(26MB) AllocSpace objects, 0(0B) LOS objects, 48% free, 25MB/49MB, paused 397us total 737.839ms
+12-21 19:29:24.395  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 350539(11MB) AllocSpace objects, 0(0B) LOS objects, 57% free, 13MB/31MB, paused 401us total 215.288ms
+12-21 19:29:26.401  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 584746(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 21MB/31MB, paused 491us total 112.942ms
+12-21 19:29:27.492  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 249156(6357KB) AllocSpace objects, 0(0B) LOS objects, 0% free, 31MB/31MB, paused 403us total 158.102ms
+12-21 19:29:28.027  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 616270(17MB) AllocSpace objects, 4(172KB) LOS objects, 39% free, 37MB/61MB, paused 469us total 534.803ms
+12-21 19:29:32.539  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 808407(21MB) AllocSpace objects, 0(0B) LOS objects, 50% free, 20MB/40MB, paused 474us total 458.718ms
+12-21 19:29:34.774  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 688712(16MB) AllocSpace objects, 3(92KB) LOS objects, 20% free, 31MB/40MB, paused 471us total 218.746ms
+12-21 19:29:35.257  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1048599(28MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 23MB/47MB, paused 491us total 315.145ms
+12-21 19:29:36.030  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1014789(23MB) AllocSpace objects, 0(0B) LOS objects, 24% free, 35MB/47MB, paused 420us total 298.765ms
+12-21 19:29:36.949  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1031562(26MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 24MB/48MB, paused 427us total 693.097ms
+12-21 19:29:40.603  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 323944(10MB) AllocSpace objects, 0(0B) LOS objects, 57% free, 13MB/31MB, paused 403us total 216.276ms
+12-21 19:29:42.663  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 587065(14MB) AllocSpace objects, 3(92KB) LOS objects, 31% free, 21MB/31MB, paused 438us total 121.654ms
+12-21 19:29:42.948  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 488811(11MB) AllocSpace objects, 0(0B) LOS objects, 27% free, 22MB/31MB, paused 521us total 100.677ms
+12-21 19:29:43.751  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 245861(6259KB) AllocSpace objects, 0(0B) LOS objects, 0% free, 32MB/32MB, paused 416us total 163.216ms
+12-21 19:29:44.343  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 665949(19MB) AllocSpace objects, 4(172KB) LOS objects, 37% free, 39MB/63MB, paused 399us total 592.037ms
+12-21 19:29:48.781  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 782233(21MB) AllocSpace objects, 0(0B) LOS objects, 50% free, 19MB/39MB, paused 419us total 442.079ms
+12-21 19:29:50.948  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 663279(16MB) AllocSpace objects, 3(92KB) LOS objects, 19% free, 31MB/39MB, paused 490us total 210.621ms
+12-21 19:29:51.391  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 997093(27MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 22MB/45MB, paused 494us total 286.435ms
+12-21 19:29:52.122  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 999513(23MB) AllocSpace objects, 0(0B) LOS objects, 26% free, 33MB/45MB, paused 464us total 268.391ms
+12-21 19:29:53.079  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1053830(27MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 24MB/48MB, paused 392us total 718.446ms
+12-21 19:29:56.804  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 340928(11MB) AllocSpace objects, 0(0B) LOS objects, 56% free, 13MB/31MB, paused 409us total 216.818ms
+12-21 19:30:13.371  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 436468(11MB) AllocSpace objects, 0(0B) LOS objects, 9% free, 28MB/31MB, paused 164us total 194.442ms
+12-21 19:30:13.873  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 576587(14MB) AllocSpace objects, 1(20KB) LOS objects, 39% free, 37MB/61MB, paused 195us total 451.531ms
+12-21 19:30:17.321  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1354080(32MB) AllocSpace objects, 2(48KB) LOS objects, 28% free, 44MB/61MB, paused 181us total 378.064ms
+12-21 19:30:18.607  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1761542(47MB) AllocSpace objects, 0(0B) LOS objects, 41% free, 34MB/58MB, paused 195us total 979.281ms
+12-21 19:30:19.683  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1052093(25MB) AllocSpace objects, 1(24KB) LOS objects, 22% free, 45MB/58MB, paused 211us total 309.295ms
+12-21 19:30:20.847  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1623007(43MB) AllocSpace objects, 1(24KB) LOS objects, 41% free, 33MB/57MB, paused 217us total 928.369ms
+12-21 19:30:23.723  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 973617(23MB) AllocSpace objects, 3(92KB) LOS objects, 16% free, 47MB/57MB, paused 444us total 386.509ms
+12-21 19:30:24.244  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1681987(46MB) AllocSpace objects, 4(176KB) LOS objects, 49% free, 24MB/48MB, paused 483us total 324.691ms
+12-21 19:30:25.156  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 829695(20MB) AllocSpace objects, 0(0B) LOS objects, 8% free, 43MB/48MB, paused 412us total 437.680ms
+12-21 19:30:29.548  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 871909(24MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 19MB/38MB, paused 416us total 422.983ms
+12-21 19:30:31.730  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 641537(15MB) AllocSpace objects, 3(92KB) LOS objects, 20% free, 30MB/38MB, paused 437us total 200.002ms
+12-21 19:30:32.154  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 985802(27MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 21MB/42MB, paused 437us total 258.165ms
+12-21 19:30:32.811  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 902522(21MB) AllocSpace objects, 0(0B) LOS objects, 27% free, 30MB/42MB, paused 474us total 229.837ms
+12-21 19:30:33.791  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1060546(26MB) AllocSpace objects, 0(0B) LOS objects, 48% free, 25MB/49MB, paused 397us total 759.421ms
+12-21 19:30:37.511  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 367826(12MB) AllocSpace objects, 0(0B) LOS objects, 56% free, 13MB/31MB, paused 415us total 218.680ms
+12-21 19:30:39.713  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 583058(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 21MB/31MB, paused 422us total 113.742ms
+12-21 19:30:40.813  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 248399(6234KB) AllocSpace objects, 0(0B) LOS objects, 0% free, 32MB/32MB, paused 393us total 164.418ms
+12-21 19:30:41.373  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 641771(18MB) AllocSpace objects, 5(196KB) LOS objects, 38% free, 38MB/62MB, paused 476us total 559.635ms
+12-21 19:30:45.851  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 791335(21MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 19MB/39MB, paused 398us total 448.369ms
+12-21 19:30:48.076  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 682042(16MB) AllocSpace objects, 3(92KB) LOS objects, 21% free, 31MB/39MB, paused 736us total 209.505ms
+12-21 19:30:48.544  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1044759(28MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 22MB/45MB, paused 474us total 289.671ms
+12-21 19:30:49.247  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 956886(22MB) AllocSpace objects, 0(0B) LOS objects, 25% free, 34MB/45MB, paused 421us total 270.030ms
+12-21 19:30:50.188  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1046559(26MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 24MB/48MB, paused 400us total 722.909ms
+12-21 19:30:54.231  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 338941(11MB) AllocSpace objects, 0(0B) LOS objects, 56% free, 13MB/31MB, paused 404us total 219.844ms
+12-21 19:30:56.281  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 577720(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 21MB/31MB, paused 982us total 117.761ms
+12-21 19:30:56.882  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 418554(9961KB) AllocSpace objects, 0(0B) LOS objects, 17% free, 25MB/31MB, paused 461us total 117.609ms
+12-21 19:30:57.227  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 716575(19MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 21MB/42MB, paused 467us total 226.976ms
+12-21 19:30:58.029  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 708364(16MB) AllocSpace objects, 0(0B) LOS objects, 1% free, 41MB/42MB, paused 429us total 387.817ms
+12-21 19:30:58.721  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 662584(17MB) AllocSpace objects, 0(0B) LOS objects, 47% free, 26MB/50MB, paused 397us total 687.467ms
+12-21 19:31:02.209  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 375185(12MB) AllocSpace objects, 0(0B) LOS objects, 56% free, 13MB/31MB, paused 395us total 219.225ms
+12-21 19:31:04.317  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 586549(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 21MB/31MB, paused 456us total 108.574ms
+12-21 19:31:04.610  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 487808(11MB) AllocSpace objects, 0(0B) LOS objects, 27% free, 23MB/31MB, paused 480us total 101.318ms
+12-21 19:31:05.266  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 702276(19MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 21MB/43MB, paused 495us total 237ms
+12-21 19:31:06.112  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 757425(17MB) AllocSpace objects, 0(0B) LOS objects, 8% free, 40MB/43MB, paused 412us total 416.201ms
+12-21 19:31:10.388  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 767144(21MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 18MB/36MB, paused 400us total 396.804ms
+12-21 19:31:12.513  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 602413(14MB) AllocSpace objects, 3(92KB) LOS objects, 21% free, 29MB/36MB, paused 858us total 184.903ms
+12-21 19:31:12.937  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 897144(25MB) AllocSpace objects, 5(196KB) LOS objects, 49% free, 22MB/45MB, paused 472us total 288.817ms
+12-21 19:31:13.639  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1031389(23MB) AllocSpace objects, 0(0B) LOS objects, 30% free, 31MB/45MB, paused 419us total 240.326ms
+12-21 19:31:14.686  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1088528(27MB) AllocSpace objects, 0(0B) LOS objects, 47% free, 26MB/50MB, paused 393us total 785.084ms
+12-21 19:31:18.332  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 375623(12MB) AllocSpace objects, 0(0B) LOS objects, 56% free, 13MB/31MB, paused 434us total 224.596ms
+12-21 19:31:20.300  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 587003(14MB) AllocSpace objects, 3(92KB) LOS objects, 32% free, 21MB/31MB, paused 451us total 115.101ms
+12-21 19:31:20.589  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 487048(11MB) AllocSpace objects, 0(0B) LOS objects, 25% free, 23MB/31MB, paused 439us total 100.420ms
+12-21 19:31:20.872  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 429368(10105KB) AllocSpace objects, 1(24KB) LOS objects, 19% free, 25MB/31MB, paused 447us total 108.568ms
+12-21 19:31:21.245  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 718033(19MB) AllocSpace objects, 4(172KB) LOS objects, 49% free, 22MB/45MB, paused 439us total 242.474ms
+12-21 19:31:22.117  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 778273(18MB) AllocSpace objects, 0(0B) LOS objects, 10% free, 40MB/45MB, paused 462us total 430.989ms
+12-21 19:31:26.370  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 775402(22MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 18MB/36MB, paused 401us total 394.535ms
+12-21 19:31:28.491  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 595731(14MB) AllocSpace objects, 3(92KB) LOS objects, 21% free, 28MB/36MB, paused 1.610ms total 187.200ms
+12-21 19:31:28.920  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 885333(24MB) AllocSpace objects, 5(196KB) LOS objects, 50% free, 22MB/45MB, paused 415us total 292.016ms
+12-21 19:31:29.628  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 1056095(24MB) AllocSpace objects, 0(0B) LOS objects, 31% free, 31MB/45MB, paused 431us total 236.271ms
+12-21 19:31:30.732  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 1091170(27MB) AllocSpace objects, 0(0B) LOS objects, 47% free, 26MB/50MB, paused 400us total 817.372ms
+12-21 19:31:34.323  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 374284(12MB) AllocSpace objects, 0(0B) LOS objects, 56% free, 13MB/31MB, paused 408us total 221.351ms
+12-21 19:31:36.398  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 585959(14MB) AllocSpace objects, 3(92KB) LOS objects, 31% free, 21MB/31MB, paused 1.094ms total 120.934ms
+12-21 19:31:36.980  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 409268(9816KB) AllocSpace objects, 1(24KB) LOS objects, 16% free, 26MB/31MB, paused 454us total 120.710ms
+12-21 19:31:37.330  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 739066(19MB) AllocSpace objects, 4(172KB) LOS objects, 49% free, 20MB/40MB, paused 509us total 239.082ms
+12-21 19:31:38.104  3157  3171 I i.app.benchmar: Background young concurrent copying GC freed 663258(15MB) AllocSpace objects, 0(0B) LOS objects, 0% free, 40MB/40MB, paused 426us total 372.320ms
+12-21 19:31:38.718  3157  3171 I i.app.benchmar: Background concurrent copying GC freed 680237(17MB) AllocSpace objects, 0(0B) LOS objects, 46% free, 27MB/51MB, paused 408us total 613.123ms
+12-21 19:31:42.343  3157  3178 I i.app.benchmar: Explicit concurrent copying GC freed 403998(13MB) AllocSpace objects, 0(0B) LOS objects, 56% free, 13MB/31MB, paused 495us total 222.447ms
