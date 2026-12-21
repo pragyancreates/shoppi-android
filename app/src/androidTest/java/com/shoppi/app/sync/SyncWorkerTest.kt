@@ -148,6 +148,11 @@ class SyncWorkerTest {
         }
         // If the app process already initialized WorkManager, the default
         // singleton is still usable for the unique-work assertion.
+        // The first expedited worker can start before the second enqueue.
+        // Keep it from bootstrapping the process graph over our test eligibility.
+        SyncWorker.provider = object : SyncEngineProvider {
+            override suspend fun current(): SyncEngine? = null
+        }
         SyncGraph.schedulingDeps = object : SyncSchedulingDeps {
             override fun isConfigured() = true
             override suspend fun isEligible() = true
@@ -157,10 +162,14 @@ class SyncWorkerTest {
         runBlocking<Unit> {
             val manager = androidx.work.WorkManager.getInstance(context)
             fun infos(): List<androidx.work.WorkInfo> =
-                manager.getWorkInfosForUniqueWork(SyncScheduling.UNIQUE_NOW).get()
-            SyncScheduling.enqueueNow(context, SyncTrigger.MANUAL)
+                manager.getWorkInfosForUniqueWork(SyncScheduling.UNIQUE_NOW).get(10, java.util.concurrent.TimeUnit.SECONDS)
+            suspend fun enqueue(trigger: SyncTrigger) {
+                checkNotNull(SyncScheduling.enqueueNow(context, trigger)).result
+                    .get(10, java.util.concurrent.TimeUnit.SECONDS)
+            }
+            enqueue(SyncTrigger.MANUAL)
             val firstId = infos().single().id
-            SyncScheduling.enqueueNow(context, SyncTrigger.CONNECTIVITY)
+            enqueue(SyncTrigger.CONNECTIVITY)
             val second = infos()
             assertThat(second).hasSize(1) // unique name coalesced
             assertThat(second[0].id).isNotEqualTo(firstId) // REPLACE, not KEEP

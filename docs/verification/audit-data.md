@@ -78,26 +78,6 @@ case names and debug test APK SHA-256
   cases exercised missing, empty, truncated, wrong-key and cancelled recovery,
   rollback validation, backup migration and explicit fresh-device restore.
 
-# DA03 · Background lock deadline (ticket 09)
-
-2026-12-21 · Base `bb505ab`. The [regression run](https://github.com/pragyancreates/shoppi-android/actions/runs/50782612818)
-at `f44c9ef` failed in SessionManagerTest: delayed authentication published an
-unlocked user while stopped. Hosted `:core:model:test testDebugUnitTest` passed
-on [6cd4c5a](https://github.com/pragyancreates/shoppi-android/actions/runs/50782898735)
-and on the [remediation merge 80a6e45](https://github.com/pragyancreates/shoppi-android/actions/runs/50784144666).
-
-Synthetic JVM and Robolectric cases cover a repeated stop during recreation,
-return at 299,999 ms (allowed), 300,000 and 300,001 ms (locked), backwards
-elapsed time (locked), cancelled biometrics, stale password and biometric
-callbacks after expiry, fresh login and rejection of cached Home. The first
-stop governs until foreground. Explicit lock and timeout invalidate pending results.
-
-Web reference `d722949cc40852b50b463e843f49600ef3fd2cfd` (`src/routes/login.tsx`).
-Android retains its native five-minute elapsed-realtime policy so changes to
-wall time cannot extend a session. No unlock layout or motion edits. Lifecycle
-tests simulate callbacks; full rotation, system prompt and visual checks on
-hardware are **deferred — pending device availability**. No APK or timing claims.
-
 ## Ticket 05 · Interruption and access control
 
 2026-12-21. Ticket 04 `35575c8` and the reconciled remediation tree
@@ -152,3 +132,55 @@ No historical DA01 spike is credited.
   passed, including a separate PID probing the production lock. Debug test APK
   `501ddbeb5c53fd85dd5eb08b5d6b367fbc97aff2949fb38f75c38318f1da2cdd`.
   This revision predates the full app worker and scheduling checks.
+- `24fde98a79f9f345c4a8df0e6888070af9f4b54f`:
+  [JVM passed](https://github.com/pragyancreates/shoppi-android/actions/runs/50783883674).
+  [Emulator failed](https://github.com/pragyancreates/shoppi-android/actions/runs/50783883636)
+  after the provider and backup checks passed, in the app instrumentation step.
+- `e05d6d674e044d5cbdfc3abbc9130bdb020697e2`:
+  [JVM passed](https://github.com/pragyancreates/shoppi-android/actions/runs/50784290118).
+  [Emulator failed](https://github.com/pragyancreates/shoppi-android/actions/runs/50784290119)
+  after 30 provider/backup checks passed. Neither failed app run printed its
+  XML report. Split report collection into an unconditional step.
+- `ab70996`: [JVM passed](https://github.com/pragyancreates/shoppi-android/actions/runs/50786175906);
+  [emulator failed](https://github.com/pragyancreates/shoppi-android/actions/runs/50786175815).
+  The recovery gate passed. The unique-work test saw the same ID twice.
+  Isolate the worker from process graph initialization, require both enqueues
+  to return an operation and await completion before comparing IDs.
+
+### Ticket 05 passing revision
+
+`d41bb1b6972a882e9bacd5845e6ad43d65393e27`, including remediation through
+`4d37ace`: [JVM passed](https://github.com/pragyancreates/shoppi-android/actions/runs/50788851711)
+and [hosted emulator passed](https://github.com/pragyancreates/shoppi-android/actions/runs/50788851699).
+30 provider/restore and 9 graph/worker cases passed. The interruption matrix
+reopened twice per boundary, checking the invoice, pending operation and
+presence of the candidate-only company. Partial copies and injected ENOSPC
+left the original recoverable. The second PID failed to acquire ownership
+until close. An unresolved marker blocked graph reuse, engine access and
+foreground stamping. WorkManager replacement produced a new ID.
+
+SHA-256 from the emulator job:
+
+- Data test APK: `7c13b7987f4b282c376eaf22c212de8a68dff25dd4b26132f088d571cc025d87`
+- App test APK: `d02865a89230a18f960b3a72acb6e5cc49e1d2559815f3532540235d4db82332`
+- Debug app APK: `f2b3101f51ab022b34610babe4ac5d546a7b38f9d4bc508dfcd079f5c5bfa579`
+
+# DA03 · Background lock deadline (ticket 09)
+
+2026-12-21 · Base `bb505ab`. The [regression run](https://github.com/pragyancreates/shoppi-android/actions/runs/50782612818)
+at `f44c9ef` failed in SessionManagerTest: delayed authentication published an
+unlocked user while stopped. Hosted `:core:model:test testDebugUnitTest` passed
+on [6cd4c5a](https://github.com/pragyancreates/shoppi-android/actions/runs/50782898735)
+and on the [remediation merge 80a6e45](https://github.com/pragyancreates/shoppi-android/actions/runs/50784144666).
+
+Synthetic JVM and Robolectric cases cover a repeated stop during recreation,
+return at 299,999 ms (allowed), 300,000 and 300,001 ms (locked), backwards
+elapsed time (locked), cancelled biometrics, stale password and biometric
+callbacks after expiry, fresh login and rejection of cached Home. The first
+stop governs until foreground. Explicit lock and timeout invalidate pending results.
+
+Web reference `d722949cc40852b50b463e843f49600ef3fd2cfd` (`src/routes/login.tsx`).
+Android retains its native five-minute elapsed-realtime policy so changes to
+wall time cannot extend a session. No unlock layout or motion edits. Lifecycle
+tests simulate callbacks; full rotation, system prompt and visual checks on
+hardware are **deferred — pending device availability**. No APK or timing claims.
