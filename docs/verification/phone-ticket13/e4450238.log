@@ -1,0 +1,89 @@
+INSTRUMENTATION_STATUS: class=com.shoppi.benchmark.TabNavigationBenchmark
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.shoppi.benchmark.TabNavigationBenchmark:
+INSTRUMENTATION_STATUS: test=warmInvoiceToDashboardFrames
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: additionalTestOutputFile_TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter000_2026-12-21-17-20-27.perfetto-trace=/storage/emulated/0/Android/media/com.shoppi.benchmark/TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter000_2026-12-21-17-20-27.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: additionalTestOutputFile_TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter001_2026-12-21-17-20-40.perfetto-trace=/storage/emulated/0/Android/media/com.shoppi.benchmark/TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter001_2026-12-21-17-20-40.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: additionalTestOutputFile_TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter002_2026-12-21-17-20-54.perfetto-trace=/storage/emulated/0/Android/media/com.shoppi.benchmark/TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter002_2026-12-21-17-20-54.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: additionalTestOutputFile_TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter003_2026-12-21-17-21-08.perfetto-trace=/storage/emulated/0/Android/media/com.shoppi.benchmark/TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter003_2026-12-21-17-21-08.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: additionalTestOutputFile_TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter004_2026-12-21-17-21-22.perfetto-trace=/storage/emulated/0/Android/media/com.shoppi.benchmark/TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter004_2026-12-21-17-21-22.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: android.studio.display.benchmark=NOTE: Your device is running a version of ART where method tracing is known to
+affect performance measurement after trace capture, so method tracing is
+off by default.
+
+To use method tracing, either flash this device, use a different device, or
+enable method tracing with MicrobenchmarkConfig / instrumentation argument, and
+only run one test at a time.
+
+For more information, see https://issuetracker.google.com/issues/316174880
+
+TabNavigationBenchmark_warmInvoiceToDashboardFrames
+  frameCount           [min   8.0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter000_2026-12-21-17-20-27.perfetto-trace),   [median  17.0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter002_2026-12-21-17-20-54.perfetto-trace),   [max  20.0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter003_2026-12-21-17-21-08.perfetto-trace)
+  frameDurationCpuMs   P50    8.3,   P90   32.9,   P95  195.4,   P99  280.5
+    Traces: Iteration [0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter000_2026-12-21-17-20-27.perfetto-trace) [1](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter001_2026-12-21-17-20-40.perfetto-trace) [2](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter002_2026-12-21-17-20-54.perfetto-trace) [3](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter003_2026-12-21-17-21-08.perfetto-trace) [4](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter004_2026-12-21-17-21-22.perfetto-trace)
+
+INSTRUMENTATION_STATUS: android.studio.v2display.benchmark=NOTE: Your device is running a version of ART where method tracing is known to
+affect performance measurement after trace capture, so method tracing is
+off by default.
+
+To use method tracing, either flash this device, use a different device, or
+enable method tracing with MicrobenchmarkConfig / instrumentation argument, and
+only run one test at a time.
+
+For more information, see https://issuetracker.google.com/issues/316174880
+
+TabNavigationBenchmark_warmInvoiceToDashboardFrames
+  frameCount           [min   8.0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter000_2026-12-21-17-20-27.perfetto-trace),   [median  17.0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter002_2026-12-21-17-20-54.perfetto-trace),   [max  20.0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter003_2026-12-21-17-21-08.perfetto-trace)
+  frameDurationCpuMs   P50    8.3,   P90   32.9,   P95  195.4,   P99  280.5
+    Traces: Iteration [0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter000_2026-12-21-17-20-27.perfetto-trace) [1](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter001_2026-12-21-17-20-40.perfetto-trace) [2](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter002_2026-12-21-17-20-54.perfetto-trace) [3](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter003_2026-12-21-17-21-08.perfetto-trace) [4](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter004_2026-12-21-17-21-22.perfetto-trace)
+
+INSTRUMENTATION_STATUS: android.studio.v2display.benchmark.outputDirPath=/storage/emulated/0/Android/media/com.shoppi.benchmark
+INSTRUMENTATION_STATUS: android.studio.v3display.benchmark=NOTE: Your device is running a version of ART where method tracing is known to
+affect performance measurement after trace capture, so method tracing is
+off by default.
+
+To use method tracing, either flash this device, use a different device, or
+enable method tracing with MicrobenchmarkConfig / instrumentation argument, and
+only run one test at a time.
+
+For more information, see https://issuetracker.google.com/issues/316174880
+
+TabNavigationBenchmark_warmInvoiceToDashboardFrames
+  frameCount           [min   8.0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter000_2026-12-21-17-20-27.perfetto-trace),   [median  17.0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter002_2026-12-21-17-20-54.perfetto-trace),   [max  20.0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter003_2026-12-21-17-21-08.perfetto-trace)
+  frameDurationCpuMs   P50    8.3,   P90   32.9,   P95  195.4,   P99  280.5
+    Traces: Iteration [0](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter000_2026-12-21-17-20-27.perfetto-trace) [1](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter001_2026-12-21-17-20-40.perfetto-trace) [2](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter002_2026-12-21-17-20-54.perfetto-trace) [3](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter003_2026-12-21-17-21-08.perfetto-trace) [4](file://TabNavigationBenchmark_warmInvoiceToDashboardFrames_iter004_2026-12-21-17-21-22.perfetto-trace)
+
+INSTRUMENTATION_STATUS: android.studio.v3display.benchmark.outputDirPath=/storage/emulated/0/Android/media/com.shoppi.benchmark
+INSTRUMENTATION_STATUS: frame_count_max=20.0
+INSTRUMENTATION_STATUS: frame_count_median=17.0
+INSTRUMENTATION_STATUS: frame_count_min=8.0
+INSTRUMENTATION_STATUS: frame_count_stddev=4.919349550499538
+INSTRUMENTATION_STATUS: frame_duration_cpu_millis_p50=8.256459
+INSTRUMENTATION_STATUS: frame_duration_cpu_millis_p90=32.904584
+INSTRUMENTATION_STATUS: frame_duration_cpu_millis_p95=195.392667
+INSTRUMENTATION_STATUS: frame_duration_cpu_millis_p99=280.5318116000005
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: class=com.shoppi.benchmark.TabNavigationBenchmark
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=warmInvoiceToDashboardFrames
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 143.808
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1
