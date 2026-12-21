@@ -1,0 +1,45 @@
+name: Anomaly engine comparison
+
+on:
+  push:
+    branches: [perf/anomaly-single-pass]
+    paths:
+      - .github/workflows/anomaly-comparison.yml
+      - scripts/performance/anomaly-comparison/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anomaly-comparison-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Stage exact baseline and candidate engines
+        run: python3 scripts/performance/anomaly-comparison/prepare_sources.py
+      - name: Run paired comparison and correctness gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew -p scripts/performance/anomaly-comparison run \
+            --no-daemon --no-build-cache --no-configuration-cache \
+            --max-workers=2 --console=plain | tee "$RUNNER_TEMP/anomaly-comparison.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anomaly-engine-comparison-${{ github.sha }}
+          path: ${{ runner.temp }}/anomaly-comparison.txt
+          if-no-files-found: error
+          retention-days: 7

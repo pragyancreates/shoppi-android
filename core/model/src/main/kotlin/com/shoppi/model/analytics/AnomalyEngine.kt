@@ -99,30 +99,38 @@ private fun detectFrequentAdjustments(
     if (itemMovements.size < MIN_HISTORY) return null
 
     val zone = ZoneId.systemDefault()
-    val adjustments = itemMovements.filter { movement ->
-        movement.kind == AnalyticsMovementKind.ADJUSTED &&
+    var adjustmentCount = 0
+    var latest: ReorderMovementInput? = null
+    for (movement in itemMovements) {
+        if (
+            movement.kind == AnalyticsMovementKind.ADJUSTED &&
             fullDaysBetween(movement.createdAtMillis, nowMillis, zone) <=
             FREQUENT_WINDOW_DAYS
+        ) {
+            adjustmentCount++
+            // Strictly greater preserves the first maximal element on ties,
+            // matching the web's stable newest-first sort.
+            if (latest == null || movement.createdAtMillis > latest.createdAtMillis) {
+                latest = movement
+            }
+        }
     }
-    if (adjustments.size <= 3) return null
-
-    // Web sorts adjustments newest-first and takes [0]; maxByOrNull keeps the
-    // first maximal element on ties, matching that stable order.
-    val latest = adjustments.maxByOrNull { it.createdAtMillis } ?: return null
+    if (adjustmentCount <= 3) return null
+    val latestMovement = latest ?: return null
 
     return AnomalyAlert(
-        movementId = latest.id,
-        itemId = latest.itemId,
+        movementId = latestMovement.id,
+        itemId = latestMovement.itemId,
         type = AnomalyType.FREQUENT_ADJUSTMENTS,
-        severity = if (adjustments.size > 5) {
+        severity = if (adjustmentCount > 5) {
             AnomalySeverity.CRITICAL
         } else {
             AnomalySeverity.WARNING
         },
-        title = "${adjustments.size} adjustments in $FREQUENT_WINDOW_DAYS days",
-        description = "This item has been adjusted ${adjustments.size} times in the last " +
+        title = "$adjustmentCount adjustments in $FREQUENT_WINDOW_DAYS days",
+        description = "This item has been adjusted $adjustmentCount times in the last " +
             "$FREQUENT_WINDOW_DAYS days, which may indicate counting issues or process problems.",
-        detectedAtMillis = latest.createdAtMillis,
+        detectedAtMillis = latestMovement.createdAtMillis,
     )
 }
 

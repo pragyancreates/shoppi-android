@@ -223,6 +223,83 @@ class AnomalyEngineTest {
         assertThat(at11).isEmpty()
     }
 
+    @Test fun frequentAdjustmentsMatchesIndependentReferenceAndKeepsCompleteOrder() {
+        // This reference intentionally retains the old filter/sort approach.
+        // Use one common Tuesday timestamp per item so no timing/spike alerts
+        // can obscure the complete ordered result.
+        val cases = listOf(
+            "zero" to 0,
+            "three" to 3,
+            "four" to 4,
+            "five" to 5,
+            "six" to 6,
+            "seven" to 7,
+        )
+        val inputs = cases.flatMap { (item, count) ->
+            (0 until count).map {
+                movement(item, AnalyticsMovementKind.ADJUSTED, 0, at(0))
+            } + (0 until maxOf(0, 5 - count)).map {
+                received(item, 0, at(20))
+            }
+        }
+
+        fun reference(itemId: String, movements: List<ReorderMovementInput>): AnomalyAlert? {
+            val adjustments = movements.filter {
+                it.itemId == itemId &&
+                    it.kind == AnalyticsMovementKind.ADJUSTED &&
+                    fullDaysBetween(it.createdAtMillis, nowMillis, zone) <= 7
+            }
+            if (adjustments.size <= 3) return null
+            val latest = adjustments.sortedByDescending { it.createdAtMillis }.first()
+            return AnomalyAlert(
+                movementId = latest.id,
+                itemId = itemId,
+                type = AnomalyType.FREQUENT_ADJUSTMENTS,
+                severity = if (adjustments.size > 5) AnomalySeverity.CRITICAL else AnomalySeverity.WARNING,
+                title = "${adjustments.size} adjustments in 7 days",
+                description = "This item has been adjusted ${adjustments.size} times in the last " +
+                    "7 days, which may indicate counting issues or process problems.",
+                detectedAtMillis = latest.createdAtMillis,
+            )
+        }
+
+        val expected = cases.mapNotNull { (item, _) -> reference(item, inputs) }
+            .sortedWith(
+                compareBy<AnomalyAlert> {
+                    if (it.severity == AnomalySeverity.CRITICAL) 0 else 1
+                }.thenByDescending { it.detectedAtMillis },
+            )
+        assertThat(analyzeMovements(inputs, nowMillis)).containsExactlyElementsIn(expected).inOrder()
+    }
+
+    @Test fun frequentAdjustmentsReferenceCoversWindowKindsAndStableTimestampTies() {
+        val tieTime = at(2)
+        val firstTie = movement("ties", AnalyticsMovementKind.ADJUSTED, 0, tieTime)
+        val secondTie = movement("ties", AnalyticsMovementKind.ADJUSTED, 0, tieTime)
+        val mixed = listOf(
+            firstTie,
+            movement("ties", AnalyticsMovementKind.RECEIVED, 0, at(0)),
+            movement("ties", AnalyticsMovementKind.SHIPPED, 0, at(1)),
+            secondTie,
+            movement("ties", AnalyticsMovementKind.ADJUSTED, 0, at(3)),
+            movement("ties", AnalyticsMovementKind.ADJUSTED, 0, at(7)),
+            movement("ties", AnalyticsMovementKind.ADJUSTED, 0, atLocal(nowLocal.minusDays(7).minusHours(1))),
+            received("ties", 0, at(20)),
+        )
+
+        val referenceAdjustments = mixed.filter {
+            it.kind == AnalyticsMovementKind.ADJUSTED &&
+                fullDaysBetween(it.createdAtMillis, nowMillis, zone) <= 7
+        }
+        val expectedLatest = referenceAdjustments.sortedByDescending { it.createdAtMillis }.first()
+        val alert = freqOf(analyzeMovements(mixed, nowMillis)).single()
+        assertThat(alert.movementId).isEqualTo(expectedLatest.id)
+        assertThat(alert.title).isEqualTo("${referenceAdjustments.size} adjustments in 7 days")
+        assertThat(alert.severity).isEqualTo(AnomalySeverity.WARNING)
+        assertThat(alert.detectedAtMillis).isEqualTo(expectedLatest.createdAtMillis)
+        assertThat(firstTie.createdAtMillis).isEqualTo(secondTie.createdAtMillis)
+    }
+
     /** Ten weekday-only local datetimes strictly before Sat 2026-12-12. */
     private fun tenWeekdayPriors(itemId: String): List<ReorderMovementInput> {
         val days = listOf(
