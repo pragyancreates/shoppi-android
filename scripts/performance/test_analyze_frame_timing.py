@@ -1,4 +1,5 @@
 import json
+from statistics import quantiles
 import subprocess
 import sys
 import tempfile
@@ -19,9 +20,10 @@ class NavigationEvidenceTest(unittest.TestCase):
                 runs = load_metric(root / f"J2-{fixture}-415c66e.json",
                                    "warmInvoiceToDashboardFrames", diagnostic=True)["frameDurationCpuMs"]
                 self.assertEqual(list(map(len, runs)), counts)
-                stats = summarize([ms for run in runs for ms in run])
+                # AndroidX interpolates; the separate CLI uses nearest rank.
+                stats = quantiles([ms for run in runs for ms in run], n=100, method="inclusive")
                 for p, expected in zip((50, 90, 95, 99), percentiles):
-                    self.assertAlmostEqual(stats[f"p{p}"], expected, delta=0.00051)
+                    self.assertAlmostEqual(stats[p - 1], expected, delta=0.00051)
 
 
 def android_x_result(iterations=5):

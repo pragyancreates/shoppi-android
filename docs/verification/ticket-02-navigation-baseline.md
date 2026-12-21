@@ -152,7 +152,9 @@ the device was idle afterward. AndroidX CPU results only, separate from `0332207
 | [2000 / 2000](J2-items-415c66e.json) | 21, 23, 24, 25, 20 | 9.112 / 34.082 / 48.580 / 205.761 | 1618, 1075, 1050, 971, 1044 |
 | [200 / 50000](J2-movements-415c66e.json) | 12, 21, 22, 21, 22 | 8.289 / 42.352 / 95.101 / 226.485 | 1225, 870, 864, 869, 867 |
 
-Guard logs `b7eb57f8` and `bc1bf780`. The movement-heavy run had a higher
+These two rows use AndroidX interpolated percentiles. Keep them separate
+from the CLI's nearest-rank summaries. Guard logs `b7eb57f8` and `bc1bf780`.
+The movement-heavy run had a higher
 CPU p95 but a lower median. Both counts changed and run order was fixed;
 this comparison cannot identify a cause. H1–H7 remain open.
 
