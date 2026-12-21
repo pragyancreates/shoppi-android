@@ -3,7 +3,7 @@ name: JVM tests
 
 on:
   push:
-    branches: [ticket/05-crash-safe-restore, integration/05-crash-safe-restore]
+    branches: [ticket/14-test-evidence]
     paths-ignore: ['docs/**']
   workflow_dispatch:
 
@@ -50,6 +50,14 @@ jobs:
           if not reports:
               raise SystemExit('No JVM test reports found')
           suites = [ET.parse(report).getroot() for report in reports]
+          for name in ('DashboardStockTest', 'DashboardViewModelTest', 'ReorderEngineTest', 'AnomalyEngineTest'):
+              results = [s for s in suites if s.get('name','').endswith('.' + name)]
+              assert results, name
+              for suite in results:
+                  print(suite.attrib, file=__import__('sys').stderr)
+                  assert int(suite.get('tests')) > 0 and int(suite.get('skipped')) == 0
+                  for case in suite.findall('testcase'):
+                      print(case.get('name'), file=__import__('sys').stderr)
           for key in ('tests', 'failures', 'errors', 'skipped'):
               print(f"- {key.title()}: {sum(int(s.get(key, 0)) for s in suites)}")
           PY
