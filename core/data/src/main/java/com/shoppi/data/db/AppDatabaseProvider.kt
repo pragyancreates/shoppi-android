@@ -1,6 +1,7 @@
 package com.shoppi.data.db
 
 import android.content.Context
+import com.shoppi.data.cloud.sync.StoreSync
 import com.shoppi.database.ShoppiDatabase
 import com.shoppi.database.ShoppiDatabaseFactory
 import com.shoppi.database.security.DatabaseKeyManager
@@ -122,14 +123,18 @@ class AppDatabaseProvider(
         if (journal.pristine()) keyManager.getOrCreateKey() else keyManager.existingKey()
     }
 
-    internal suspend fun installCandidate(candidate: File, digest: String, afterClose: () -> Unit) = owned {
-        check(journal.clean())
-        val key = keyManager.existingKey()
-        closeLocked()
-        retiring = requireRestartAfterInstall
-        afterClose()
-        journal.install(candidate, digest, key)
-    }
+    internal suspend fun installCandidate(candidate: File, digest: String, afterClose: () -> Unit) =
+        StoreSync.restoreStore { closed ->
+            owned {
+                check(journal.clean())
+                val key = keyManager.existingKey()
+                closeLocked()
+                closed()
+                retiring = requireRestartAfterInstall
+                afterClose()
+                journal.install(candidate, digest, key)
+            }
+        }
 
     private fun closeLocked() {
         check(activeWorkers == 0) { "Sync in progress" }
@@ -140,8 +145,13 @@ class AppDatabaseProvider(
         }
     }
 
-    suspend fun closeForRestore() = mutex.withLock {
-        closeLocked()
-        release()
+    suspend fun closeForRestore() = StoreSync.restoreStore { closed ->
+        mutex.withLock {
+            if (cachedDatabase != null) {
+                closeLocked()
+                closed()
+            }
+            release()
+        }
     }
 }

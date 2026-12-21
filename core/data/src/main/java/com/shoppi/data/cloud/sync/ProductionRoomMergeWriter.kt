@@ -118,6 +118,9 @@ class ProductionRoomMergeWriter(
         }
     }
 
+    override suspend fun allocatedReceipts(invoiceId: String): List<String> =
+        db.receiptAllocationDao().listForInvoice(company(), invoiceId).map { it.receiptId }.distinct()
+
     override suspend fun delete(table: String, entityId: String) {
         val w = db.openHelper.writableDatabase
         if (table == "invoices") {
