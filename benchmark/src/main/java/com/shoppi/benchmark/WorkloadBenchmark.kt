@@ -13,6 +13,8 @@ import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Searchable
+import androidx.test.uiautomator.SearchCondition
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -45,10 +47,14 @@ class WorkloadBenchmark {
             startupMode = StartupMode.COLD,
             iterations = iterations(),
             setupBlock = {
-                // Let the previous dashboard finish background loading before Home.
-                // The iQOO timed out dispatching focus loss between cold starts.
-                if (!firstLaunch) SystemClock.sleep(20_000)
+                // Setup-only inter-launch pause retained for the device's
+                // focus-loss behavior; it is outside the measured block.
+                if (!firstLaunch) {
+                    Log.i("ShoppiBenchmark", "checkpoint=cold-launch-setup action=inter-launch-pause durationMs=20000")
+                    SystemClock.sleep(20_000)
+                }
                 firstLaunch = false
+                Log.i("ShoppiBenchmark", "checkpoint=cold-launch-setup action=press-home")
                 pressHome()
             },
         ) {
@@ -217,22 +223,25 @@ class WorkloadBenchmark {
     }.getOrDefault("unavailable")
 
     @Test
-    fun csvValidationPreview() = measureFrames(setup = {
-        BenchAppDriver.openCatalog(device)
-        device.tapText("Import")
-        device.tapText("Choose CSV file")
-        val fixtureFile = By.text("shoppi-b04-preview-v1.csv")
-        if (device.visible(fixtureFile) == null) {
-            device.requireVisible(By.desc("Show roots")).click()
-            device.requireVisible(By.text("Downloads")).click()
-        }
-        device.requireVisible(fixtureFile).click()
-        device.requireText("Map CSV columns to fields.")
-    }) {
-        val validate = device.reveal(BenchAppDriver.text("Validate").enabled(true))
-        recordLatency("csv-validation-to-preview-2000") {
-            validate.click()
-            device.reveal(BenchAppDriver.text("2000 valid"), maxSwipes = 3)
+    fun csvValidationPreview() {
+        lateinit var validate: UiObject2
+        measureFrames(setup = {
+            BenchAppDriver.openCatalog(device)
+            device.tapText("Import")
+            device.tapText("Choose CSV file")
+            val fixtureFile = By.text("shoppi-b04-preview-v1.csv")
+            if (device.visible(fixtureFile) == null) {
+                device.requireVisible(By.desc("Show roots")).click()
+                device.requireVisible(By.text("Downloads")).click()
+            }
+            device.requireVisible(fixtureFile).click()
+            device.requireText("Map CSV columns to fields.")
+            validate = device.reveal(BenchAppDriver.text("Validate").enabled(true))
+        }) {
+            recordLatency("csv-validation-to-preview-2000") {
+                validate.click()
+                waitVisible(BenchAppDriver.text("2000 valid"), 45_000)
+            }
         }
     }
 
@@ -243,9 +252,9 @@ class WorkloadBenchmark {
     @Test
     fun scannerSheetOpen() = measureFrames(setup = { BenchAppDriver.openCatalog(device) }) {
         recordLatency("scanner-sheet-controls") {
-            device.requireVisible(By.desc("Scan barcode").pkg(BenchAppDriver.PACKAGE)).click()
-            device.requireText("Scan barcode")
-            device.requireText("Photo")
+            waitVisible(By.desc("Scan barcode").pkg(BenchAppDriver.PACKAGE)).click()
+            waitVisible(BenchAppDriver.text("Scan barcode"))
+            waitVisible(BenchAppDriver.text("Photo"))
         }
     }
 
@@ -266,17 +275,31 @@ class WorkloadBenchmark {
             },
         ) {
             recordLatency("purchase-order-preview-$pages-pages") {
-                device.tapText("Print")
-                device.requireText("Close")
-                device.requireText("BPO-DOC-$pages")
+                waitVisible(BenchAppDriver.text("Print")).click()
+                waitVisible(BenchAppDriver.text("Close"))
+                waitVisible(BenchAppDriver.text("BPO-DOC-$pages"))
                 // Share is enabled only once the production document and page plan both exist.
-                device.requireVisible(BenchAppDriver.text("Share").enabled(true), 45_000)
+                waitVisible(BenchAppDriver.text("Share").enabled(true), 45_000)
             }
         }
     }
 
     private fun measureFrames(setup: () -> Unit = {}, measure: () -> Unit) =
         benchmarkRule.measureScenario(device, baseline, listOf(FrameTimingMetric()), setup = { setup() }) { measure() }
+
+    /** UiAutomator's bounded condition wait avoids explicit sleeps in measured journeys. */
+    private fun waitVisible(selector: BySelector, timeoutMs: Long = BenchAppDriver.WAIT_MS): UiObject2 =
+        device.wait(
+            object : SearchCondition<UiObject2> {
+                override fun apply(searchable: Searchable): UiObject2? =
+                    try {
+                        searchable.findObjects(selector).firstOrNull { !it.visibleBounds.isEmpty }
+                    } catch (_: StaleObjectException) {
+                        null
+                    }
+            },
+            timeoutMs,
+        ) ?: error("Missing visible selector within ${timeoutMs}ms")
 
     private fun UiDevice.reveal(selector: BySelector, maxSwipes: Int = 12): UiObject2 {
         repeat(maxSwipes) {

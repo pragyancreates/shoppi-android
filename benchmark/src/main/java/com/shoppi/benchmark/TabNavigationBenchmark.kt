@@ -9,6 +9,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Searchable
+import androidx.test.uiautomator.SearchCondition
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -72,7 +74,7 @@ import org.junit.runner.RunWith
  * lookup before it is untimed), no `waitForIdle` is used, but
  * UiAutomator `visibleBounds` access can itself wait up to 500ms
  * (`waitForIdleTimeout` in [BenchAppDriver.device]) on top of the
- * 100ms poll sleep, so every checkpoint discloses
+  * bounded UiAutomator condition polling, so every checkpoint discloses
  * `visibleBoundsWaitUpToMs=500` and `note=observer-time-not-precise-latency`
  * (audit P2-4); frames stay primary.
  *
@@ -294,9 +296,9 @@ class TabNavigationBenchmark {
                 "observedPollMs=${readyAt - dispatchedAt} " +
                 "outgoingGoneWaitMs=${goneAt - readyAt} " +
                 "outgoingLabel=\"$outgoingLabel\" " +
-                "pollIntervalMs=$POLL_INTERVAL_MS visibleBoundsWaitUpToMs=$BOUNDS_WAIT_UP_TO_MS " +
-                "overhead=\"UiAutomator click dispatch + findObjects polling " +
-                "(100ms + up-to-500ms visibleBounds waits); no waitForIdle\" " +
+            "setupPollIntervalMs=$POLL_INTERVAL_MS visibleBoundsWaitUpToMs=$BOUNDS_WAIT_UP_TO_MS " +
+                "overhead=\"UiAutomator click dispatch + bounded SearchCondition polling " +
+                "(up-to-500ms visibleBounds waits); no explicit sleep or waitForIdle\" " +
                 "note=observer-time-not-precise-latency-first-appearance-not-slide-settled-frame-timing-primary",
         )
     }
@@ -315,19 +317,22 @@ class TabNavigationBenchmark {
      * nodes so a mid-transition tree change cannot crash the leg.
      */
     private fun bottomTabTapPoint(device: UiDevice, bottomBarLabel: String): Pair<Int, Int> {
-        val deadline = SystemClock.uptimeMillis() + BenchAppDriver.WAIT_MS
-        do {
-            try {
-                val node = requireBottomTab(device, bottomBarLabel)
-                val row = node.parent ?: node
-                val bounds = row.visibleBounds
-                if (!bounds.isEmpty) return bounds.centerX() to bounds.centerY()
-            } catch (_: StaleObjectException) {
-                // Tree changed between lookup and bounds read; re-resolve.
-            }
-            SystemClock.sleep(POLL_INTERVAL_MS.toLong())
-        } while (SystemClock.uptimeMillis() < deadline)
-        error("Bottom tab '$bottomBarLabel' tap point not resolvable within ${BenchAppDriver.WAIT_MS}ms")
+        val point = device.wait(
+            object : SearchCondition<Pair<Int, Int>> {
+                override fun apply(searchable: Searchable): Pair<Int, Int>? =
+                    try {
+                        val node = findBottomTab(device, bottomBarLabel) ?: return null
+                        val bounds = (node.parent ?: node).visibleBounds
+                        if (bounds.isEmpty) null else bounds.centerX() to bounds.centerY()
+                    } catch (_: StaleObjectException) {
+                        null
+                    }
+            },
+            BenchAppDriver.WAIT_MS,
+        )
+        return point ?: error(
+            "Bottom tab '$bottomBarLabel' tap point not resolvable within ${BenchAppDriver.WAIT_MS}ms",
+        )
     }
 
     private fun primeWarmVisit(device: UiDevice, fixture: BenchAppDriver.Fixture) {
@@ -371,12 +376,7 @@ class TabNavigationBenchmark {
     private fun awaitDashboardReady(device: UiDevice, fixture: BenchAppDriver.Fixture) {
         awaitSelectorsVisible(
             device,
-            listOf(
-                BenchAppDriver.text(expectedSkuCount(fixture)),
-                By.text(Pattern.compile("\\d+% of SKUs in stock")).pkg(BenchAppDriver.PACKAGE),
-                BenchAppDriver.text(BenchAppDriver.DASHBOARD),
-                BenchAppDriver.text("Total SKUs"),
-            ),
+            dashboardReadySelectors(fixture),
             timeoutMs = 45_000,
             description = "dashboard settled content (count+trend+greeting+label)",
         )
@@ -407,10 +407,9 @@ class TabNavigationBenchmark {
     }
 
     /**
-     * Polls until every selector is visible in the same snapshot.
-     * Each `visibleBounds` access can wait up to 500ms inside
-     * UiAutomator (see class KDoc); a [StaleObjectException] counts
-     * as not-yet and retries, never propagates.
+     * Waits through UiAutomator's bounded SearchCondition polling until every
+     * selector is visible in one evaluation. No explicit sleep or failure-only
+     * hierarchy scan is performed in the measured path.
      */
     private fun awaitSelectorsVisible(
         device: UiDevice,
@@ -418,13 +417,32 @@ class TabNavigationBenchmark {
         timeoutMs: Long,
         description: String,
     ) {
-        val deadline = SystemClock.uptimeMillis() + timeoutMs
-        do {
-            if (selectors.all { device.selectorVisibleOrNull(it) == true }) return
-            SystemClock.sleep(POLL_INTERVAL_MS.toLong())
-        } while (SystemClock.uptimeMillis() < deadline)
-        error("Missing $description within ${timeoutMs}ms (window=${device.currentPackageName})")
+        val ready = device.wait(
+            object : SearchCondition<Boolean> {
+                override fun apply(searchable: Searchable): Boolean =
+                    try {
+                        selectors.all { selector ->
+                            searchable.findObjects(selector).any { !it.visibleBounds.isEmpty }
+                        }
+                    } catch (_: StaleObjectException) {
+                        false
+                    }
+            },
+            timeoutMs,
+        )
+        check(ready == true) {
+            "Missing $description within ${timeoutMs}ms (window=${device.currentPackageName})"
+        }
     }
+
+    /** Canonical endpoint selectors shared with the pre-timing diagnostic. */
+    internal fun dashboardReadySelectors(fixture: BenchAppDriver.Fixture): List<BySelector> =
+        listOf(
+            BenchAppDriver.text(expectedSkuCount(fixture)),
+            By.text(Pattern.compile("\\d+% of SKUs in stock")).pkg(BenchAppDriver.PACKAGE),
+            BenchAppDriver.text(BenchAppDriver.DASHBOARD),
+            BenchAppDriver.text("Total SKUs"),
+        )
 
     /**
      * Polls until the label is positively not visible (absent or
@@ -432,12 +450,21 @@ class TabNavigationBenchmark {
      * is never declared on a transient tree churn mid-transition.
      */
     private fun awaitTextGone(device: UiDevice, label: String, timeoutMs: Long) {
-        val deadline = SystemClock.uptimeMillis() + timeoutMs
-        do {
-            if (device.textVisibleOrNull(label) == false) return
-            SystemClock.sleep(POLL_INTERVAL_MS.toLong())
-        } while (SystemClock.uptimeMillis() < deadline)
-        error("Outgoing '$label' still visible after ${timeoutMs}ms (window=${device.currentPackageName})")
+        val gone = device.wait(
+            object : SearchCondition<Boolean> {
+                override fun apply(searchable: Searchable): Boolean =
+                    try {
+                        searchable.findObjects(BenchAppDriver.text(label))
+                            .none { !it.visibleBounds.isEmpty }
+                    } catch (_: StaleObjectException) {
+                        false
+                    }
+            },
+            timeoutMs,
+        )
+        check(gone == true) {
+            "Outgoing '$label' still visible after ${timeoutMs}ms (window=${device.currentPackageName})"
+        }
     }
 
     private fun UiDevice.textVisibleOrNull(label: String): Boolean? = selectorVisibleOrNull(
@@ -451,33 +478,13 @@ class TabNavigationBenchmark {
             null
         }
 
-    /**
-     * Finds a bottom-bar item by its exact label. The lower-band filter
-     * keeps the top-bar title (also "Dashboard") and any rail label out
-     * of the match; callers tap the item row's centre, mirroring
-     * [BenchAppDriver.navigate]'s compact branch.
-     */
-    private fun requireBottomTab(device: UiDevice, bottomBarLabel: String): UiObject2 {
-        val deadline = SystemClock.uptimeMillis() + BenchAppDriver.WAIT_MS
-        do {
-            try {
-                val candidates = device.findObjects(BenchAppDriver.text(bottomBarLabel))
-                    .filter { node ->
-                        !node.visibleBounds.isEmpty &&
-                            node.visibleBounds.top >= device.displayHeight * 3 / 4
-                    }
-                candidates.maxByOrNull { it.visibleBounds.top }?.let { return it }
-            } catch (_: StaleObjectException) {
-                // Node tree changed underfoot during the transition; poll again.
+    private fun findBottomTab(device: UiDevice, bottomBarLabel: String): UiObject2? =
+        device.findObjects(BenchAppDriver.text(bottomBarLabel))
+            .filter { node ->
+                !node.visibleBounds.isEmpty &&
+                    node.visibleBounds.top >= device.displayHeight * 3 / 4
             }
-            SystemClock.sleep(POLL_INTERVAL_MS.toLong())
-        } while (SystemClock.uptimeMillis() < deadline)
-        error(
-            "Bottom-bar tab '$bottomBarLabel' not visible in the lower screen band " +
-                "within ${BenchAppDriver.WAIT_MS}ms. This journey requires the compact " +
-                "(<600dp) bottom-bar layout; currentPackage=${device.currentPackageName}",
-        )
-    }
+            .maxByOrNull { it.visibleBounds.top }
 
     private fun isPopulated(fixture: BenchAppDriver.Fixture): Boolean =
         fixture == BenchAppDriver.Fixture.POPULATED

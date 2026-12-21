@@ -20,6 +20,75 @@ import java.util.regex.Pattern
 @RunWith(AndroidJUnit4::class)
 class WorkloadSelectorDiagnostics {
     @Test
+    fun dashboardSettledContentSelectors() {
+        val device = setupSmokePath()
+        val fixture = BenchAppDriver.Fixture.BASELINE
+        BenchAppDriver.navigate(device, "Dashboard")
+        val selectors = TabNavigationBenchmark().dashboardReadySelectors(fixture)
+        val deadline = SystemClock.uptimeMillis() + 45_000
+        var visible = emptyList<String>()
+        while (SystemClock.uptimeMillis() < deadline) {
+            visible = selectors.mapIndexedNotNull { index, selector ->
+                try {
+                    if (device.visible(selector) != null) {
+                        listOf("count", "trend", "greeting", "label")[index]
+                    } else {
+                        null
+                    }
+                } catch (_: StaleObjectException) {
+                    null
+                }
+            }
+            if (visible.size == selectors.size) break
+            SystemClock.sleep(100)
+        }
+        Log.i(
+            TAG,
+            "journey=dashboard-readiness selectors=count,trend,greeting,label " +
+                "visible=${visible.joinToString(",")} elapsedMs=${45_000 - (deadline - SystemClock.uptimeMillis())}",
+        )
+        check(visible.size == selectors.size) {
+            "Dashboard settled-content selectors not all visible before 45000ms: " +
+                "visible=${visible.joinToString(",")} window=${device.currentPackageName} " +
+                "hierarchy=${sanitizedHierarchy(device)}"
+        }
+    }
+
+    /** Bounded, text-free failure hierarchy summary; never logs labels or values. */
+    private fun sanitizedHierarchy(device: UiDevice): String = runCatching {
+        val deadline = SystemClock.uptimeMillis() + 300
+        val root = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .uiAutomation.rootInActiveWindow ?: return@runCatching "unavailable"
+        if (root.packageName?.toString() != BenchAppDriver.PACKAGE) return@runCatching "unavailable"
+        val pending = ArrayDeque<Pair<android.view.accessibility.AccessibilityNodeInfo, Int>>()
+        pending.add(root to 0)
+        var nodes = 0
+        var editable = 0
+        var clickable = 0
+        var maxDepth = 0
+        while (pending.isNotEmpty() && nodes < 200 && SystemClock.uptimeMillis() < deadline) {
+            val (node, depth) = pending.removeFirst()
+            if (node.packageName?.toString() != BenchAppDriver.PACKAGE) continue
+            nodes++
+            if (node.isEditable) editable++
+            if (node.isClickable) clickable++
+            maxDepth = maxOf(maxDepth, depth)
+            for (index in 0 until node.childCount) {
+                node.getChild(index)?.let { child ->
+                    if (child.packageName?.toString() == BenchAppDriver.PACKAGE) {
+                        pending.add(child to depth + 1)
+                    }
+                }
+            }
+        }
+        if (pending.isNotEmpty() || nodes == 0 || SystemClock.uptimeMillis() >= deadline) {
+            "unavailable"
+        } else {
+            "nodes=$nodes editable=$editable clickable=$clickable depth=$maxDepth"
+        }
+    }.getOrDefault("unavailable")
+
+    @Test
     fun catalogPagingSelector() {
         val device = setupSmokePath()
         Log.i(TAG, "journey=catalog-paging stage=setup-complete")
