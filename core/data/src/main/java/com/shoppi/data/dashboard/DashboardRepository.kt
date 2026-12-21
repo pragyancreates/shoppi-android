@@ -33,6 +33,31 @@ data class NeedsAttentionData(
     val lowItems: List<NeedsAttentionItem>,
 )
 
+data class DashboardStock(val rows: List<StockSummaryRow>, val attention: NeedsAttentionData)
+
+internal fun Flow<List<StockItemEntity>>.dashboardStock(): Flow<DashboardStock> = map { items ->
+    val out = mutableListOf<NeedsAttentionItem>()
+    val low = mutableListOf<NeedsAttentionItem>()
+    val rows = items.map { item ->
+        if (item.isStockTracked) {
+            val stock = item.currentStockMilli
+            when {
+                stock == 0L -> out.add(item.toNeedsAttentionItem())
+                stock > 0 && stock <= item.reorderPointMilli -> low.add(item.toNeedsAttentionItem())
+            }
+        }
+        StockSummaryRow(
+            stockMilli = item.currentStockMilli,
+            reorderMilli = item.reorderPointMilli,
+            isStockTracked = item.isStockTracked,
+        )
+    }
+    DashboardStock(rows, NeedsAttentionData(out, low))
+}
+
+private fun StockItemEntity.toNeedsAttentionItem() =
+    NeedsAttentionItem(id, name, sku, currentStockMilli, reorderPointMilli, supplierId)
+
 /** Submitted-PO panel counts (web NeedsAttention PO panel). */
 data class PoPanelCounts(
     val pendingCount: Int,
@@ -70,10 +95,7 @@ data class QuickAddData(
  */
 interface DashboardRepository {
 
-    fun observeStockRows(companyId: String): Flow<List<StockSummaryRow>>
-
-    /** Full tracked-only out/low lists, name order; UI slices 3/4. */
-    fun observeNeedsAttention(companyId: String): Flow<NeedsAttentionData>
+    fun observeStock(companyId: String): Flow<DashboardStock>
 
     /** Pending = submitted count; overdue via [isExpectedOverdue]. */
     suspend fun poPanelCounts(companyId: String, todayKey: String): PoPanelCounts
@@ -98,27 +120,8 @@ class DefaultDashboardRepository(
     private val stockMovementDao = database.stockMovementDao()
     private val purchaseOrderDao = database.purchaseOrderDao()
 
-    override fun observeStockRows(companyId: String): Flow<List<StockSummaryRow>> =
-        stockItemDao.observeLiveByCompany(companyId).map { items ->
-            items.map { item ->
-                StockSummaryRow(
-                    stockMilli = item.currentStockMilli,
-                    reorderMilli = item.reorderPointMilli,
-                    isStockTracked = item.isStockTracked,
-                )
-            }
-        }
-
-    override fun observeNeedsAttention(companyId: String): Flow<NeedsAttentionData> =
-        stockItemDao.observeLiveByCompany(companyId).map { items ->
-            val tracked = items.filter { it.isStockTracked }
-            NeedsAttentionData(
-                outItems = tracked.filter { it.currentStockMilli == 0L }.map { it.toNeedsAttentionItem() },
-                lowItems = tracked
-                    .filter { it.currentStockMilli > 0 && it.currentStockMilli <= it.reorderPointMilli }
-                    .map { it.toNeedsAttentionItem() },
-            )
-        }
+    override fun observeStock(companyId: String): Flow<DashboardStock> =
+        stockItemDao.observeLiveByCompany(companyId).dashboardStock()
 
     override suspend fun poPanelCounts(companyId: String, todayKey: String): PoPanelCounts {
         val submitted = purchaseOrderDao.listSubmittedForAlerts(companyId)
@@ -167,16 +170,6 @@ class DefaultDashboardRepository(
         )
         QuickAddData(shownPresets = shown, enabledTotal = enabledKeys.size)
     }
-
-    private fun StockItemEntity.toNeedsAttentionItem() =
-        NeedsAttentionItem(
-            id = id,
-            name = name,
-            sku = sku,
-            stockMilli = currentStockMilli,
-            reorderMilli = reorderPointMilli,
-            supplierId = supplierId,
-        )
 
     private companion object {
         /** Web useMovements(20) window (RecentActivity.tsx). */

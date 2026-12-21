@@ -3,6 +3,7 @@ package com.shoppi.feature.dashboard
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.dashboard.DashboardRepository
+import com.shoppi.data.dashboard.DashboardStock
 import com.shoppi.data.dashboard.NeedsAttentionData
 import com.shoppi.data.dashboard.NeedsAttentionItem
 import com.shoppi.data.dashboard.PoPanelCounts
@@ -92,7 +93,6 @@ class DashboardViewModelTest {
 
         val order = mutableListOf<String>()
         var stockCollections = 0
-        var needsCollections = 0
         var recentCollections = 0
         var quickAddCollections = 0
         var stockFlowFactory: () -> Flow<List<StockSummaryRow>> =
@@ -114,11 +114,11 @@ class DashboardViewModelTest {
         var poTodayKeys = mutableListOf<String>()
         var ensureSeededCalls = 0
 
-        override fun observeStockRows(companyId: String): Flow<List<StockSummaryRow>> =
-            stockFlowFactory().onStart { stockCollections++ }
-
-        override fun observeNeedsAttention(companyId: String): Flow<NeedsAttentionData> =
-            needsFlowFactory().onStart { needsCollections++ }
+        override fun observeStock(companyId: String): Flow<DashboardStock> =
+            kotlinx.coroutines.flow.combine(stockFlowFactory(), needsFlowFactory()) { rows, attention ->
+                DashboardStock(rows, attention)
+            }
+                .onStart { stockCollections++ }
 
         override suspend fun poPanelCounts(companyId: String, todayKey: String): PoPanelCounts {
             poCountsCalls++
@@ -308,7 +308,7 @@ class DashboardViewModelTest {
 
         var state = viewModel.uiState.value
         assertThat(state.metrics).isEqualTo(DashboardSectionState.Error)
-        assertThat(state.needsAttention).isEqualTo(DashboardSectionState.Ready(FIXTURE_NEEDS))
+        assertThat(state.needsAttention).isEqualTo(DashboardSectionState.Error)
         assertThat(state.recentActivity).isEqualTo(DashboardSectionState.Ready(FIXTURE_RECENT))
 
         fake.stockFlowFactory = { MutableStateFlow(FIXTURE_STOCK_ROWS) }
@@ -316,6 +316,7 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         state = viewModel.uiState.value
+        assertThat(state.needsAttention).isEqualTo(DashboardSectionState.Ready(FIXTURE_NEEDS))
         assertThat(state.metrics).isEqualTo(
             DashboardSectionState.Ready(StockSummary(total = 3, inStock = 1, lowStock = 1, outOfStock = 1)),
         )
@@ -442,7 +443,6 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(fake.stockCollections).isEqualTo(1)
-        assertThat(fake.needsCollections).isEqualTo(1)
         assertThat(fake.recentCollections).isEqualTo(1)
         assertThat(fake.quickAddCollections).isEqualTo(1)
         assertThat(fake.poCountsCalls).isEqualTo(1)
@@ -453,7 +453,6 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(fake.stockCollections).isEqualTo(1)
-        assertThat(fake.needsCollections).isEqualTo(1)
         assertThat(fake.recentCollections).isEqualTo(1)
         assertThat(fake.quickAddCollections).isEqualTo(1)
         assertThat(fake.poCountsCalls).isEqualTo(2)
@@ -472,7 +471,6 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(fake.stockCollections).isEqualTo(1)
-        assertThat(fake.needsCollections).isEqualTo(1)
         assertThat(fake.recentCollections).isEqualTo(1)
         assertThat(fake.quickAddCollections).isEqualTo(1)
 
@@ -481,7 +479,6 @@ class DashboardViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(fake.stockCollections).isEqualTo(2)
-        assertThat(fake.needsCollections).isEqualTo(1)
         assertThat(fake.recentCollections).isEqualTo(1)
         assertThat(fake.quickAddCollections).isEqualTo(1)
         assertThat(viewModel.uiState.value.metrics).isEqualTo(
@@ -596,6 +593,64 @@ class DashboardViewModelTest {
         assertThat(viewModel.uiState.value.permissions)
             .isEqualTo(DashboardPermissions(canCreateItem = true, canCreatePo = true, canLogReceipt = true, canViewAnalytics = true))
         dispatcher.scheduler.advanceUntilIdle()
+    }
+
+    @Test fun coveredWritesAnalyzeOnlyOnceOnReturnAndUnchangedReturnsSkipAnalysis() {
+        val items = MutableStateFlow(INSIGHT_ITEMS)
+        val analytics = FakeAnalyticsRepository().apply { itemsFactory = { items } }
+        val vm = newViewModel(analytics = analytics, clockMillis = INSIGHT_NOW)
+        var starts = 0
+        vm.onAnalysisStart = { starts++ }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(starts).isGreaterThan(0)
+        starts = 0
+        fun resume() {
+            vm.updateRole(Role.ADMIN)
+            vm.onResume()
+            dispatcher.scheduler.advanceUntilIdle()
+        }
+        vm.onPause()
+        resume()
+        assertThat(starts).isEqualTo(0)
+        vm.onPause()
+        items.value = INSIGHT_ITEMS.filterNot { it.id == "item-v1" }
+        dispatcher.scheduler.advanceUntilIdle()
+        items.value = emptyList()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(starts).isEqualTo(0)
+        resume()
+        assertThat(starts).isEqualTo(1)
+        assertThat((vm.uiState.value.reorderSuggestions as DashboardSectionState.Ready).value.totalVisible)
+            .isEqualTo(0)
+    }
+
+    @Test fun coveredWriteUsesFreshMovementSnapshotBeforeStartingAnalysis() {
+        val items = MutableStateFlow(INSIGHT_ITEMS)
+        val analytics = FakeAnalyticsRepository().apply { itemsFactory = { items } }
+        val vm = newViewModel(analytics = analytics, clockMillis = INSIGHT_NOW)
+        dispatcher.scheduler.advanceUntilIdle()
+        var starts = 0
+        vm.onAnalysisStart = { starts++ }
+        vm.onPause()
+        items.value = INSIGHT_ITEMS.drop(1)
+        dispatcher.scheduler.advanceUntilIdle()
+        analytics.fullMovements = emptyList()
+        vm.onResume()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(starts).isEqualTo(1)
+        assertThat((vm.uiState.value.anomalies as DashboardSectionState.Ready).value.count).isEqualTo(0)
+    }
+
+    @Test fun expiredMovementsDropOnResumeWithoutAWrite() {
+        var now = INSIGHT_NOW
+        val vm = newViewModel(clock = object : Clock { override fun nowMillis() = now })
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat((vm.uiState.value.anomalies as DashboardSectionState.Ready).value.count).isGreaterThan(0)
+        vm.onPause()
+        now += 31L * 86_400_000
+        vm.onResume()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat((vm.uiState.value.anomalies as DashboardSectionState.Ready).value.count).isEqualTo(0)
     }
 
     @Test fun insightSectionsStartLoadingThenReadyWithCapsAndCounts() {

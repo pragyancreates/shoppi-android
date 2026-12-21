@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -203,7 +204,7 @@ internal fun permissionsForRole(role: Role): DashboardPermissions = DashboardPer
 
 /**
  * Dashboard home ViewModel (M18 spec 5.2-5.5): one [uiState] with
- * independent per-section Loading/Ready/Error arms over the
+ * per-section Loading/Ready/Error arms (metrics and attention share stock) over the
  * [DashboardRepository] flows, a one-shot PO-count load, the
  * notification-generator trigger and preset seeding on init
  * (spec 5.6: failures are swallowed to a log line, never a crash).
@@ -294,14 +295,28 @@ class DashboardViewModel internal constructor(
     )
     val uiState: StateFlow<DashboardUiState> = _uiState
 
-    private var metricsJob: Job? = null
-    private var needsJob: Job? = null
+    private var stockJob: Job? = null
     private var recentJob: Job? = null
     private var quickAddJob: Job? = null
     private var insightItemsJob: Job? = null
     private var insightSuppliersJob: Job? = null
     private var insightMovementsJob: Job? = null
     private var insightComputationJob: Job? = null
+    internal var onAnalysisStart: () -> Unit = {}
+
+    private var dashboardPaused = false
+    private var insightsDirty = false
+    private var refreshSources = false
+    private var awaitingSnapshot = false
+    private var analyzedAt: Long? = null
+    private var expiresAt = Long.MAX_VALUE
+    private var resumeJob: Job? = null
+
+    fun onPause() {
+        dashboardPaused = true
+        resumeJob?.cancel()
+        insightComputationJob?.cancel()
+    }
     private var poCountsJob: Job? = null
     private var poCountsRequest = 0L
     private var undoExpiryJob: Job? = null
@@ -335,8 +350,7 @@ class DashboardViewModel internal constructor(
                 seedDone.complete(Unit)
             }
         }
-        startMetrics()
-        startNeedsAttention()
+        startStock()
         startRecentActivity()
         startQuickAdd()
         startInsightItems()
@@ -354,6 +368,7 @@ class DashboardViewModel internal constructor(
      * merge into the persisted set on the next resolution.
      */
     fun updateRole(role: Role?) {
+        if (role == actorRole && role != null) return
         val wasResolved = actorRole != null
         if (role == null) pendingMergedKinds.clear()
         actorRole = role
@@ -370,8 +385,7 @@ class DashboardViewModel internal constructor(
      * reloads the one-shot PO counts (web retry-only-failed parity).
      */
     fun refresh() {
-        if (_uiState.value.metrics is DashboardSectionState.Error) startMetrics()
-        if (_uiState.value.needsAttention is DashboardSectionState.Error) startNeedsAttention()
+        if (_uiState.value.metrics is DashboardSectionState.Error) startStock()
         if (_uiState.value.recentActivity is DashboardSectionState.Error) startRecentActivity()
         if (_uiState.value.quickAdd is DashboardSectionState.Error) startQuickAdd()
         if (insightItemsFailed) startInsightItems()
@@ -388,6 +402,35 @@ class DashboardViewModel internal constructor(
     fun onResume() {
         DashboardPerfTrace.resume()
         loadPoCounts()
+        if (!dashboardPaused) {
+            reloadDismissals()
+            return
+        }
+        // Fold external dismissals and covered Room emissions into one snapshot.
+        resumeJob?.cancel()
+        resumeJob = viewModelScope.launch {
+            if (actorRole != null) readDismissals(unionWithCurrent = true)
+            ensureActive()
+            dashboardPaused = false
+            if (refreshSources) {
+                refreshSources = false
+                awaitingSnapshot = true
+                insightItemsLoaded = false
+                insightSuppliersLoaded = false
+                insightMovementsLoaded = false
+                insightItemsFailed = false
+                insightSuppliersFailed = false
+                insightMovementsFailed = false
+                startInsightItems()
+                startInsightSuppliers()
+                startInsightMovements()
+            } else {
+                val now = clock.nowMillis()
+                if (insightsDirty || now >= expiresAt || now < (analyzedAt ?: Long.MIN_VALUE)) {
+                    recomputeInsights()
+                }
+            }
+        }
     }
 
     /**
@@ -409,33 +452,21 @@ class DashboardViewModel internal constructor(
 
     fun createPoTarget(item: NeedsAttentionItem): DashboardRestockTarget = createPoTargetFor(item)
 
-    private fun startMetrics() {
-        metricsJob?.cancel()
-        metricsJob = viewModelScope.launch {
-            dashboardRepository.observeStockRows(companyId)
+    private fun startStock() {
+        stockJob?.cancel()
+        stockJob = viewModelScope.launch {
+            dashboardRepository.observeStock(companyId)
                 .catch { e ->
                     if (e is CancellationException) throw e
-                    _uiState.value = _uiState.value.copy(metrics = DashboardSectionState.Error)
-                }
-                .collect { rows ->
                     _uiState.value = _uiState.value.copy(
-                        metrics = DashboardSectionState.Ready(summarizeStock(rows)),
+                        metrics = DashboardSectionState.Error,
+                        needsAttention = DashboardSectionState.Error,
                     )
-                }
-        }
-    }
-
-    private fun startNeedsAttention() {
-        needsJob?.cancel()
-        needsJob = viewModelScope.launch {
-            dashboardRepository.observeNeedsAttention(companyId)
-                .catch { e ->
-                    if (e is CancellationException) throw e
-                    _uiState.value = _uiState.value.copy(needsAttention = DashboardSectionState.Error)
                 }
                 .collect { data ->
                     _uiState.value = _uiState.value.copy(
-                        needsAttention = DashboardSectionState.Ready(data),
+                        metrics = DashboardSectionState.Ready(summarizeStock(data.rows)),
+                        needsAttention = DashboardSectionState.Ready(data.attention),
                     )
                 }
         }
@@ -679,9 +710,12 @@ class DashboardViewModel internal constructor(
     }
 
     private fun loadDismissals(unionWithCurrent: Boolean = false) {
-        val store = dismissedInsightsRepository ?: return
-        DashboardPerfTrace.dismissalLoad()
-        viewModelScope.launch {
+        viewModelScope.launch { readDismissals(unionWithCurrent) }
+    }
+
+    private suspend fun readDismissals(unionWithCurrent: Boolean) =
+        dismissedInsightsRepository?.let { store ->
+            DashboardPerfTrace.dismissalLoad()
             val persistedReorder = try {
                 store.load(userId, companyId, InsightDismissKind.REORDER)
             } catch (e: CancellationException) {
@@ -697,7 +731,7 @@ class DashboardViewModel internal constructor(
                 emptySet()
             }
             // The actor un-resolved while the load was in flight.
-            if (actorRole == null) return@launch
+            if (actorRole == null) return@let
 
             val mergedReorder = mergePending(
                 kind = InsightDismissKind.REORDER,
@@ -719,7 +753,7 @@ class DashboardViewModel internal constructor(
                 // additive store persists the union on the next save.
                 if (dismissedReorderKeys.containsAll(mergedReorder) &&
                     dismissedAnomalyKeys.containsAll(mergedAnomaly)
-                ) return@launch
+                ) return@let
                 dismissedReorderKeys = dismissedReorderKeys + mergedReorder
                 dismissedAnomalyKeys = dismissedAnomalyKeys + mergedAnomaly
             } else {
@@ -728,7 +762,6 @@ class DashboardViewModel internal constructor(
             }
             recomputeInsights()
         }
-    }
 
     /**
      * First scope resolution for [kind] since the scope was last
@@ -757,11 +790,24 @@ class DashboardViewModel internal constructor(
         return merged
     }
 
+    // Once a covered source changes, stop reading full tables. Reattach all
+    // three on return so a late sibling invalidation cannot mix two versions.
+    private fun insightSourceChanged() {
+        if (dashboardPaused) {
+            refreshSources = true
+            insightItemsJob?.cancel()
+            insightSuppliersJob?.cancel()
+            insightMovementsJob?.cancel()
+        }
+        recomputeInsights()
+    }
+
     private fun startInsightItems() {
         val repository = analyticsRepository ?: return
         insightItemsJob?.cancel()
         insightItemsJob = viewModelScope.launch {
             repository.observeAllItems(companyId)
+                .distinctUntilChanged()
                 .catch { e ->
                     if (e is CancellationException) throw e
                     insightItemsLoaded = false
@@ -772,7 +818,7 @@ class DashboardViewModel internal constructor(
                     rawInsightItems = rows
                     insightItemsLoaded = true
                     insightItemsFailed = false
-                    recomputeInsights()
+                    insightSourceChanged()
                 }
         }
     }
@@ -782,6 +828,7 @@ class DashboardViewModel internal constructor(
         insightSuppliersJob?.cancel()
         insightSuppliersJob = viewModelScope.launch {
             repository.observeSuppliers(companyId)
+                .distinctUntilChanged()
                 .catch { e ->
                     if (e is CancellationException) throw e
                     insightSuppliersLoaded = false
@@ -792,7 +839,7 @@ class DashboardViewModel internal constructor(
                     rawInsightSuppliers = rows
                     insightSuppliersLoaded = true
                     insightSuppliersFailed = false
-                    recomputeInsights()
+                    insightSourceChanged()
                 }
         }
     }
@@ -812,6 +859,7 @@ class DashboardViewModel internal constructor(
         insightMovementsJob?.cancel()
         insightMovementsJob = viewModelScope.launch {
             repository.observeMovementsSince(companyId, Long.MIN_VALUE)
+                .distinctUntilChanged()
                 .catch { e ->
                     if (e is CancellationException) throw e
                     insightMovementsLoaded = false
@@ -822,7 +870,7 @@ class DashboardViewModel internal constructor(
                     rawInsightMovements = rows
                     insightMovementsLoaded = true
                     insightMovementsFailed = false
-                    recomputeInsights()
+                    insightSourceChanged()
                 }
         }
     }
@@ -877,6 +925,16 @@ class DashboardViewModel internal constructor(
         }
         if (analyticsRepository == null) return
 
+        insightsDirty = true
+        if (dashboardPaused) return
+        if (awaitingSnapshot) {
+            if ((!insightItemsLoaded && !insightItemsFailed) ||
+                (!insightSuppliersLoaded && !insightSuppliersFailed) ||
+                (!insightMovementsLoaded && !insightMovementsFailed)
+            ) return
+            awaitingSnapshot = false
+        }
+
         val now = clock.nowMillis()
         val reorderReady = insightItemsLoaded && insightSuppliersLoaded && insightMovementsLoaded
         val anomaliesReady = insightItemsLoaded && insightMovementsLoaded
@@ -894,7 +952,7 @@ class DashboardViewModel internal constructor(
             val dispatcher = if (BuildConfig.DASHBOARD_PERF_PROBES &&
                 android.util.Log.isLoggable("ShoppiMain", android.util.Log.VERBOSE)
             ) Dispatchers.Main.immediate else insightDispatcher
-            val (reorderSection, anomalySection) = withContext(dispatcher) {
+            val (reorderSection, anomalySection, expiry) = withContext(dispatcher) {
                 if (BuildConfig.DASHBOARD_PERF_PROBES) {
                     android.util.Log.i("ShoppiProbe", "dashboard=start thread=${Thread.currentThread().name}")
                 }
@@ -905,18 +963,21 @@ class DashboardViewModel internal constructor(
                             .filter { it.status == "active" }
                             .sortedBy { it.name.lowercase() }
                         val leadTimeBySupplierId = suppliers.associate { it.partyId to it.leadTimeDays }
+                        val inputs = activeItems.map { item ->
+                            ReorderItemInput(
+                                id = item.id,
+                                name = item.name,
+                                sku = item.sku,
+                                status = item.status,
+                                currentStockMilli = item.currentStockMilli,
+                                currentReorderPointMilli = item.reorderPointMilli,
+                                supplierId = item.supplierId,
+                            )
+                        }
+                        worker.ensureActive()
+                        onAnalysisStart()
                         val analyses = analyzeAllItems(
-                            items = activeItems.map { item ->
-                                ReorderItemInput(
-                                    id = item.id,
-                                    name = item.name,
-                                    sku = item.sku,
-                                    status = item.status,
-                                    currentStockMilli = item.currentStockMilli,
-                                    currentReorderPointMilli = item.reorderPointMilli,
-                                    supplierId = item.supplierId,
-                                )
-                            },
+                            items = inputs,
                             movements = movements,
                             leadTimeBySupplierId = leadTimeBySupplierId,
                             nowMillis = now,
@@ -932,11 +993,36 @@ class DashboardViewModel internal constructor(
                     else -> DashboardSectionState.Loading
                 }
 
+                var next = Long.MAX_VALUE
                 val anomalySection: DashboardSectionState<AnomalySectionData> = when {
                     anomaliesReady -> {
                         val cutoff = now - ANOMALY_WINDOW_DAYS * DAY_MS
+                        val zone = ZoneId.systemDefault()
+                        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+                        val windowStart = now - REORDER_WINDOW_DAYS * DAY_MS
+                        val transition = zone.rules.nextTransition(Instant.ofEpochMilli(windowStart))
+                        val fixedOffset = transition == null || transition.instant.toEpochMilli() > now + DAY_MS
+                        // Track time boundaries during the existing window pass.
+                        // Ordinary resumes then need only a clock comparison.
+                        val recent = movements.filter { movement ->
+                            worker.ensureActive()
+                            val at = movement.createdAtMillis
+                            if (at >= cutoff) next = minOf(next, at + ANOMALY_WINDOW_DAYS * DAY_MS + 1)
+                            if (at in windowStart..now) {
+                                val bucketEnd = if (fixedOffset) {
+                                    now + DAY_MS - (now - at) % DAY_MS
+                                } else {
+                                    val localTime = Instant.ofEpochMilli(at).atZone(zone).toLocalTime()
+                                    val boundary = today.atTime(localTime).atZone(zone)
+                                    val millis = boundary.toInstant().toEpochMilli()
+                                    if (millis > now) millis else boundary.plusDays(1).toInstant().toEpochMilli()
+                                }
+                                next = minOf(next, bucketEnd, at + REORDER_WINDOW_DAYS * DAY_MS + 1)
+                            }
+                            at >= cutoff
+                        }
                         val alerts = analyzeMovements(
-                            movements = movements.filter { it.createdAtMillis >= cutoff },
+                            movements = recent,
                             nowMillis = now,
                             checkCancellation = { worker.ensureActive() },
                         )
@@ -955,11 +1041,14 @@ class DashboardViewModel internal constructor(
                     else -> DashboardSectionState.Loading
                 }
 
-                reorderSection to anomalySection
+                Triple(reorderSection, anomalySection, next)
             }
             ensureActive()
             val latest = _uiState.value
             if (latest.permissions.canViewAnalytics) {
+                insightsDirty = false
+                analyzedAt = now
+                expiresAt = expiry
                 DashboardPerfTrace.insightPublish()
                 _uiState.value = latest.copy(
                     reorderSuggestions = reorderSection,
@@ -975,6 +1064,7 @@ class DashboardViewModel internal constructor(
         const val DAY_MS = 86_400_000L
         const val UNDO_WINDOW_MS = 5_000L
         const val ANOMALY_WINDOW_DAYS = 30L
+        const val REORDER_WINDOW_DAYS = 90L
         const val REORDER_TOP_COUNT = 6
         const val ANOMALY_TOP_COUNT = 3
     }
