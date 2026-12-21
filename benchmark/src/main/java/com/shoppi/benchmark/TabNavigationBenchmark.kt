@@ -100,16 +100,9 @@ import org.junit.runner.RunWith
  * [BenchAppDriver.POPULATED_NEWEST_INVOICE], with title/"New invoice"
  * companions.
  *
- * Precise gap: whole-screen Dashboard readiness is NOT claimed. On
- * warm return `onResume` forces `poCounts` back to Loading while
- * retained metrics are already Ready, and PO counts / Needs Attention
- * sit below the fold on compact, so their stability is not observable
- * here without scrolling (which would contaminate the leg). No
- * production trace markers exist at host-gate exit, metrics/PO-count
- * publication, or paging-refresh completion, so first-usable-frame
- * time is unavailable; this journey reports observer-observed
- * settled-text time instead. Markers at those publish points (probe
- * build) are the follow-up that closes the gap.
+ * The benchmark-only Dashboard marker requires metrics, Needs Attention
+ * and PO counts to be Ready. Check again after the outgoing screen leaves
+ * because resume can invalidate retained counts during a transition.
  *
  * Nothing here changes animator scale or motion settings: taps drive
  * the real `navigateTo` slide+fade transitions, unchanged.
@@ -230,7 +223,7 @@ class TabNavigationBenchmark {
             val launch = SystemClock.elapsedRealtime()
             startActivityAndWait()
             ensureLoggedInOnDashboard(device, fixture)
-            Log.i("ShoppiBenchmark", "checkpoint=J1-endpoint automationInclusiveMs=${SystemClock.elapsedRealtime() - launch} marker=metrics+trend+greeting+label")
+            Log.i("ShoppiBenchmark", "checkpoint=J1-endpoint automationInclusiveMs=${SystemClock.elapsedRealtime() - launch} marker=metrics+attention+poCounts")
         }
     }
 
@@ -371,6 +364,7 @@ class TabNavigationBenchmark {
         awaitReady()
         val readyAt = SystemClock.elapsedRealtime()
         awaitTextGone(device, outgoingLabel, BenchAppDriver.WAIT_MS)
+        if (bottomBarLabel == DASHBOARD_TAB_LABEL) awaitReady()
         val goneAt = SystemClock.elapsedRealtime()
         Log.i(
             "ShoppiBenchmark",
@@ -425,6 +419,7 @@ class TabNavigationBenchmark {
         tapBottomTab(device, DASHBOARD_TAB_LABEL)
         awaitDashboardReady(device, fixture)
         awaitTextGone(device, invoiceDefinitiveLabel(fixture), BenchAppDriver.WAIT_MS)
+        awaitDashboardReady(device, fixture)
     }
 
     /**
@@ -457,16 +452,15 @@ class TabNavigationBenchmark {
      * Loading shows skeletons, Error shows an em dash) co-visible
      * with greeting + "Total SKUs" label companions. Requiring the
      * companions in the same snapshot is what prevents a stray
-     * SMOKE "8" elsewhere on screen satisfying the leg. PO-count
-     * stability is below the fold and deliberately not claimed here
-     * (see class KDoc). Stale nodes retry locally.
+     * SMOKE "8" elsewhere on screen satisfying the leg. The marker
+     * also checks below-fold sections. Stale nodes retry locally.
      */
     private fun awaitDashboardReady(device: UiDevice, fixture: BenchAppDriver.Fixture) {
         awaitSelectorsVisible(
             device,
-            dashboardReadySelectors(fixture),
+            dashboardReadySelectors(fixture) + By.res("benchmarkDashboardReady").pkg(BenchAppDriver.PACKAGE),
             timeoutMs = 45_000,
-            description = "dashboard settled content (count+trend+greeting+label)",
+            description = "dashboard settled content (count+trend+greeting+label+metrics/attention/PO ready)",
         )
     }
 

@@ -10,7 +10,6 @@ on:
       - scripts/install-benchmark-pair.ps1
       - scripts/tests/**
       - docs/verification/ticket-02-navigation-baseline.md
-      - scripts/performance/**
       - app/**
       - benchmark/**
       - core/**

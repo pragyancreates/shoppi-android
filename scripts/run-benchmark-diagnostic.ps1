@@ -88,6 +88,16 @@ try {
     $exitCode=Invoke-BoundedProcess $script:adb $argsList $TimeoutSeconds $out $err 'Instrumentation adb' $onStarted
     if ($exitCode -ne 0) { throw "Instrumentation failed ($exitCode); see $out and $err." }
     $text = (Get-Content -Raw -LiteralPath $out) + "`n" + (Get-Content -Raw -LiteralPath $err)
+    if ($Mode -ceq 'navigationFrames') {
+        # AndroidX sends trace paths and multiline metric reports with status 2.
+        # Consume only complete metadata bundles, never JUnit or error records.
+        $keyPattern = '(?:additionalTestOutputFile_[\w.-]+|android\.studio\.(?:v[23])?display\.benchmark(?:\.outputDirPath)?|frame_(?:count|duration_cpu_millis|overrun_millis)_[a-z0-9]+)'
+        $metadata = '(?m)^(?:INSTRUMENTATION_STATUS: ' + $keyPattern + '=[^\r\n]*\r?\n(?:(?!INSTRUMENTATION_|FAILURES!!!|OK \()[^\r\n]*\r?\n)*)+INSTRUMENTATION_STATUS_CODE: 2\r?\n'
+        if ($text -match '(?im)FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED') {
+            throw "Instrumentation reported failure; see $out and $err."
+        }
+        $text = [regex]::Replace($text, $metadata, '')
+    }
     $codes = @([regex]::Matches($text,'(?m)^INSTRUMENTATION_CODE:\s*(-?\d+)\s*$'))
     $class = if ($Mode -ceq 'navigationFrames') { "com.shoppi.benchmark.TabNavigationBenchmark" } else { "com.shoppi.benchmark.WorkloadSelectorDiagnostics" }
     $identity = [regex]::Escape($class) + '(?:\r?\n)INSTRUMENTATION_STATUS: current=1(?:\r?\n)INSTRUMENTATION_STATUS: id=AndroidJUnitRunner(?:\r?\n)INSTRUMENTATION_STATUS: numtests=1(?:\r?\n)INSTRUMENTATION_STATUS: stream=[^\r\n]*(?:\r?\n' + [regex]::Escape($class) + ':)?(?:\r?\n)INSTRUMENTATION_STATUS: test=' + [regex]::Escape($Method)

@@ -18,6 +18,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.shoppi.designsystem.components.ShoppiSnackbar
 import com.shoppi.designsystem.theme.ShoppiSpacing
@@ -72,7 +75,19 @@ fun DashboardScreen(
             onMessageShown()
         }
     }
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    // Compact screens place Needs Attention below the fold. Expose its state
+    // to the benchmark without scrolling or changing the visible layout.
+    val readiness = if (BuildConfig.DASHBOARD_PERF_PROBES &&
+        state.metrics is DashboardSectionState.Ready &&
+        state.needsAttention is DashboardSectionState.Ready &&
+        state.poCounts is DashboardSectionState.Ready
+    ) {
+        Modifier.semantics {
+            testTagsAsResourceId = true
+            testTag = "benchmarkDashboardReady"
+        }
+    } else Modifier
+    BoxWithConstraints(modifier = modifier.fillMaxSize().then(readiness)) {
         val expanded = maxWidth >= ExpandedBreakpoint
         val hasError = state.metrics is DashboardSectionState.Error ||
             state.needsAttention is DashboardSectionState.Error ||
