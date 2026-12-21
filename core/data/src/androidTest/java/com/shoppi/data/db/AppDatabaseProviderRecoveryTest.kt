@@ -121,7 +121,7 @@ class AppDatabaseProviderRecoveryTest {
     }
 
     @Test
-    fun markerCorruptLiveNoRollbackDeletesCorruptAndOpensFresh() = runBlocking {
+    fun markerCorruptLiveNoRollbackPreservesOnlyCopyAcrossRetries() = runBlocking {
         runBlocking { provider.closeForRestore() }
         provider.databaseFile().parentFile?.mkdirs()
         provider.databaseFile().writeBytes(ByteArray(256) { 0x5A.toByte() })
@@ -129,17 +129,15 @@ class AppDatabaseProviderRecoveryTest {
         writeMarker()
         assertThat(rollbackFile("").exists()).isFalse()
 
-        val db = provider.database()
-        assertThat(db.companyDao().getFirstLiveCompany()).isNull()
-        assertThat(markerFile().exists()).isFalse()
-
-        db.companyDao().insert(company("company-fresh", "Fresh Traders"))
-        runBlocking { provider.closeForRestore() }
-        val relaunched = AppDatabaseProvider(context, keyManager, databaseName)
-        providersToClose += relaunched
-        val db2 = relaunched.database()
-        assertThat(db2.companyDao().getFirstLiveCompany()?.name).isEqualTo("Fresh Traders")
-        assertThat(markerFile().exists()).isFalse()
+        val main = provider.databaseFile().readBytes()
+        val wal = File(provider.databaseFile().path + "-wal")
+        val frames = wal.readBytes()
+        repeat(2) {
+            assertThat(runCatching { provider.database() }.isFailure).isTrue()
+            assertThat(markerFile().exists()).isTrue()
+            assertThat(provider.databaseFile().readBytes()).isEqualTo(main)
+            assertThat(wal.readBytes()).isEqualTo(frames)
+        }
         Unit
     }
 

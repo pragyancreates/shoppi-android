@@ -1,0 +1,36 @@
+name: Encrypted recovery
+on:
+  push:
+    branches: [ticket/04-recovery, integration/04-recovery]
+    paths-ignore: ['docs/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: recovery-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare clean emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-35;google_apis;x86_64'
+          "$sdk/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" emulator "$image"
+          echo no | "$sdk/avdmanager" create avd -n recovery -k "$image"
+          "$ANDROID_HOME/emulator/emulator" @recovery -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -80 "$RUNNER_TEMP/emulator.log"; exit 1; }
+      - name: Exercise provider and backup restore
+        run: |
+          ./gradlew :core:data:connectedDebugAndroidTest --no-daemon --max-workers=2 --console=plain \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.shoppi.data.db.AppDatabaseProviderRecoveryTest,com.shoppi.data.backup.BackupRestoreTest
