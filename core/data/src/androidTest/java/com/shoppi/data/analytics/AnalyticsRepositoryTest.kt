@@ -233,7 +233,11 @@ class AnalyticsRepositoryTest {
         val count = AtomicInteger()
         val callback = object : RoomDatabase.QueryCallback {
             override fun onQuery(sqlQuery: String, bindArgs: List<Any?>) {
-                if (sqlQuery.trimStart().startsWith("SELECT", ignoreCase = true)) count.incrementAndGet()
+                if (!sqlQuery.trimStart().startsWith("SELECT", ignoreCase = true)) return
+                val table = sqlQuery.substringAfter("FROM ").trimStart().takeWhile { !it.isWhitespace() }
+                android.util.Log.i("PF06", "select from $table")
+                // Room asynchronously checks invalidations after the fixture transaction.
+                if (!sqlQuery.contains("room_table_modification_log", ignoreCase = true)) count.incrementAndGet()
             }
         }
         val store = Room.inMemoryDatabaseBuilder(context, ShoppiDatabase::class.java)
@@ -245,7 +249,9 @@ class AnalyticsRepositoryTest {
             for (size in listOf(1, 50, 500, 901)) {
                 store.withTransaction {
                     for (i in seeded + 1..size) {
-                        val po = purchaseOrder("p$i", "PO/$i", if (i == 1) "submitted" else "received")
+                        val po = purchaseOrder(
+                            "p$i", "PO/$i", if (i == 1) "submitted" else "received", createdAt = i.toLong(),
+                        )
                         store.purchaseOrderDao().insert(po)
                         val line = PurchaseOrderItemEntity(
                             id = "l$i", companyId = COMPANY, purchaseOrderId = po.id, itemId = null,
@@ -260,6 +266,8 @@ class AnalyticsRepositoryTest {
                         store.purchaseOrderReceiptItemDao().insertAll(listOf(poReceiptItem("rl$i", receipt.id, line.id)))
                         if (i == 1) {
                             store.purchaseOrderReceiptDao().insert(poReceipt("reversed", po.id, 2).copy(deletedAt = 3))
+                        } else if (i == 2) {
+                            store.purchaseOrderReceiptDao().insert(poReceipt("second", po.id, 2, 250))
                         }
                     }
                 }
@@ -268,17 +276,23 @@ class AnalyticsRepositoryTest {
                 val orders = repo.purchaseOrdersWithReceipts(COMPANY)
                 val statements = count.get()
                 android.util.Log.i("PF06", "orders=$size selects=$statements")
-                assertThat(statements).isEqualTo(if (size <= 900) 4 else 7)
+                // At 901 orders, the first 900 include p2 and its extra receipt:
+                // one header read, two item + receipt batches, three line batches.
+                assertThat(statements).isEqualTo(if (size <= 900) 4 else 8)
                 assertThat(orders).hasSize(size)
                 for (order in orders) {
                     val suffix = order.id.drop(1)
                     assertThat(order.items.single().id).isEqualTo("l$suffix")
-                    assertThat(order.receipts.single().lines.single().id).isEqualTo("rl$suffix")
+                    if (suffix == "2") {
+                        assertThat(order.receipts.map { it.id }).containsExactly("second", "r2").inOrder()
+                        assertThat(order.receipts.first().lines).isEmpty()
+                    } else assertThat(order.receipts).hasSize(1)
+                    assertThat(order.receipts.last().lines.single().id).isEqualTo("rl$suffix")
                 }
                 val sql = store.openHelper.readableDatabase.query(
                     "SELECT SUM(total_amount_paise) FROM purchase_order_receipts WHERE deleted_at IS NULL",
                 ).use { it.moveToFirst(); it.getLong(0) }
-                assertThat(sql).isEqualTo(size * 1000L - 500)
+                assertThat(sql).isEqualTo(size * 1000L - 500 + (if (size > 1) 250 else 0))
                 assertThat(purchaseSpendEvents(orders).sumOf { it.amountPaise }).isEqualTo(sql)
                 val suppliers = listOf("supplier-1" to "Acme Supplies")
                 if (size > 1) assertThat(computeSupplierMetrics(suppliers, orders).single().fulfillmentAccuracyPercent)
