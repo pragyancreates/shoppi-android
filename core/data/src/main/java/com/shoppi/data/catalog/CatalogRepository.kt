@@ -30,7 +30,7 @@ import java.util.Locale
 data class CatalogCounts(
     val visibleCount: Int,
     val needsDetailsCount: Int,
-    val totalItemCount: Int? = null,
+    val totalItemCount: Int,
 )
 
 internal class CatalogSnapshot(val rows: List<StockItemEntity>, val counts: CatalogCounts)

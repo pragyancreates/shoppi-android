@@ -306,6 +306,7 @@ internal fun fakeCounts(
     return CatalogCounts(
         visibleCount = if (filters.needsDetailsOnly) needs else base.size,
         needsDetailsCount = needs,
+        totalItemCount = items.size,
     )
 }
 

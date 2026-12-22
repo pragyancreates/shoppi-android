@@ -315,6 +315,7 @@ class BulkActionsTest {
             return CatalogCounts(
                 visibleCount = if (filters.needsDetailsOnly) needs else base.size,
                 needsDetailsCount = needs,
+                totalItemCount = fakeItems.size,
             )
         }
         val viewModel = CatalogViewModel(

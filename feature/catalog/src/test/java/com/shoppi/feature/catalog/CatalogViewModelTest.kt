@@ -261,17 +261,17 @@ class CatalogViewModelTest {
     }
 
     @Test
-    fun staleUniverseCountsDoNotOverwriteNewerQuery() {
+    fun staleSnapshotCountsDoNotOverwriteNewerQuery() {
         val fake = FakeCatalogSeams()
         val gate = CompletableDeferred<Unit>()
         var armGate = false
         var gatedCalls = 0
         fake.countsOverride = { _, search, filters, sort ->
             val result = fakeCounts(fake.items, search, filters, sort)
-            if (armGate && search.isEmpty() && filters == CatalogFilters()) {
+            if (armGate && search == "zzzz") {
                 gatedCalls++
                 if (gatedCalls == 1) {
-                    // Simulate a slow universe pass that completes
+                    // Simulate a slow snapshot that completes
                     // despite its job being superseded/cancelled.
                     withContext(NonCancellable) { gate.await() }
                 }
@@ -284,7 +284,7 @@ class CatalogViewModelTest {
         armGate = true
         viewModel.onEvent(CatalogEvent.SearchChanged("zzzz"))
         dispatcher.scheduler.advanceUntilIdle()
-        // Empty-result counts now suspend in the universe pass.
+        assertThat(gatedCalls).isEqualTo(1)
 
         viewModel.onEvent(CatalogEvent.SearchChanged(""))
         dispatcher.scheduler.advanceUntilIdle()
@@ -292,7 +292,7 @@ class CatalogViewModelTest {
 
         gate.complete(Unit)
         dispatcher.scheduler.advanceUntilIdle()
-        // The stale universe result must not overwrite the newer query.
+        // The stale snapshot must not overwrite the newer query.
         assertThat(viewModel.uiState.value.visibleCount).isEqualTo(testItems.size)
         assertThat(viewModel.uiState.value.totalItemCount).isEqualTo(testItems.size)
     }

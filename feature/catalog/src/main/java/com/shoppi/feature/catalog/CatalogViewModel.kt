@@ -106,10 +106,8 @@ private data class ScannableCatalogItem(val entity: StockItemEntity) : Searchabl
  *
  * Query lifecycle: every applied search/filter/sort change
  * publishes a fresh QueryKey; [items] flatMapLatest-creates a new
- * Pager over [CatalogRepository.catalogPagingSource] per key and
- * caches pages in the ViewModel scope (cachedIn). The repository
- * source recomputes the filtered list per load (Task 6 spike
- * decision), so a fresh source per key is the tested append path;
+ * Pager per key and caches pages only for that query. Counts and
+ * paging sources share its lazy ordered snapshot;
  * anchored refresh limitation is a known deferred Minor.
  *
  * Role guard: [loadRole] resolves the session actor; a null role
@@ -729,34 +727,11 @@ class CatalogViewModel internal constructor(
                 null
             } ?: return@launch
             if (queryKey.value != query) return@launch
-            var total = counts.totalItemCount ?: counts.visibleCount
-            if (counts.totalItemCount == null && counts.visibleCount == 0) {
-                // Distinguish "no items at all" from "no matches":
-                // one unfiltered counts pass when the visible set is
-                // empty (web allItems.length check).
-                val universe = try {
-                    checkNotNull(catalogCounts)(
-                        query.companyId,
-                        "",
-                        CatalogFilters(),
-                        CatalogSort(key = null, ascending = true),
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
-                if (universe != null) total = universe.visibleCount
-            }
-            // Re-check after the universe await: a newer query may
-            // have superseded this job while it was suspended; its
-            // (possibly stale) counts must not overwrite newer state.
-            if (queryKey.value != query) return@launch
             _uiState.update {
                 it.copy(
                     visibleCount = counts.visibleCount,
                     needsDetailsCount = counts.needsDetailsCount,
-                    totalItemCount = total,
+                    totalItemCount = counts.totalItemCount,
                 )
             }
         }

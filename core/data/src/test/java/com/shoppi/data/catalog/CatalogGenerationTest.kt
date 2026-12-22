@@ -1,0 +1,42 @@
+package com.shoppi.data.catalog
+
+import androidx.paging.PagingSource
+import com.shoppi.database.entity.StockItemEntity
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CatalogGenerationTest {
+    @Test fun twentyPagesAndConcurrentCountsShareOneBuildAndOwnOnlyTheirSlices() = runBlocking {
+        val item = StockItemEntity(
+            id = "a", companyId = "shop", sku = "A", barcode = null, barcodeKey = null, name = "A",
+            brand = null, modelNo = null, categoryId = "cat", sourceName = "manual", hsnSac = null,
+            gstRateBp = 1800L, unit = "pcs", currentStockMilli = 0L, reorderPointMilli = 1000L,
+            costPricePaise = 10000L, sellingPricePaise = 15000L, supplierId = null, status = "active",
+            isStockTracked = true, attributesJson = "{}", presetKey = null, modelNoNotApplicable = false,
+            needsReview = false, tallyGuid = null, createdAt = 1L, updatedAt = 1L, rowVersion = 3L, deletedAt = null,
+        )
+        val rows = MutableList(2000) { item.copy(id = it.toString()) }
+        var builds = 0
+        val generation = CatalogGeneration {
+            builds++
+            CatalogSnapshot(rows, CatalogCounts(rows.size, 0, rows.size))
+        }
+        val counts = async { generation.counts() }
+        val source = generation.pagingSource()
+        var params: PagingSource.LoadParams<Int> = PagingSource.LoadParams.Refresh(null, 20, false)
+        val pages = List(20) {
+            val page = source.load(params) as PagingSource.LoadResult.Page
+            params = PagingSource.LoadParams.Append(page.nextKey!!, 20, false)
+            page.data
+        }
+        assertEquals(2000, counts.await().totalItemCount)
+        assertEquals(1, builds)
+        // A retained subList would break on structural modification of its backing list.
+        rows.clear()
+        assertTrue(pages.all { it is ArrayList && it.size == 20 })
+        assertEquals(List(400) { it.toString() }, pages.flatten().map { it.id })
+    }
+}
