@@ -10,9 +10,10 @@ import com.shoppi.model.dashboard.NotificationType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emitAll
+import androidx.paging.PagingData
+import com.shoppi.data.notification.NotificationTab
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -54,12 +55,16 @@ class NotificationsViewModelTest {
         var observeAttempts = 0
         var failObserveAttempts = 0
 
-        override fun observeNotifications(companyId: String): Flow<List<Notification>> = flow {
+        val requests = mutableListOf<Pair<String, NotificationTab>>()
+        override fun pages(companyId: String, tab: NotificationTab): Flow<PagingData<Notification>> {
+            requests += companyId to tab
+            return rows.map { PagingData.from(it) }
+        }
+        override fun observeUnreadCount(companyId: String): Flow<Int> = flow {
             observeAttempts++
             if (observeAttempts <= failObserveAttempts) throw IllegalStateException("observe boom")
-            emitAll(rows)
+            rows.collect { list -> emit(list.count { !it.isRead }) }
         }
-        override fun observeUnreadCount(companyId: String): Flow<Int> = flowOf(0)
         override suspend fun markRead(id: String) {
             markReadIds += id
             rows.value = rows.value.map { if (it.id == id) it.copy(isRead = true) else it }
@@ -99,26 +104,23 @@ class NotificationsViewModelTest {
         onNavigate = { type, id -> navigations += Nav(type, id) },
     )
 
-    @Test fun tabsFilterWithSystemOnlyInAllAndUnread() {
-        val viewModel = newViewModel()
+    @Test fun onlySelectedTabsRequestPagesAndReuseTheCompanyCount() {
+        val fake = FakeNotificationRepository(List(300) { FIXTURE.first().copy(id = "$it") })
+        val viewModel = newViewModel(fake)
         dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.tab).isEqualTo(NotificationTab.ALL)
-        assertThat(viewModel.uiState.value.notifications.map { it.id })
-            .containsExactly("n-low", "n-zero", "n-po-rem", "n-po-over", "n-system").inOrder()
-        assertThat(viewModel.uiState.value.unreadCount).isEqualTo(4)
-
+        assertThat(fake.requests).containsExactly("company-1" to NotificationTab.ALL)
+        val original = viewModel.pages
+        viewModel.onTabSelected(NotificationTab.ALL)
+        assertThat(viewModel.pages).isSameInstanceAs(original)
         viewModel.onTabSelected(NotificationTab.UNREAD)
-        assertThat(viewModel.uiState.value.notifications.map { it.id })
-            .containsExactly("n-low", "n-po-rem", "n-po-over", "n-system").inOrder()
-
         viewModel.onTabSelected(NotificationTab.STOCK)
-        assertThat(viewModel.uiState.value.notifications.map { it.id })
-            .containsExactly("n-low", "n-zero").inOrder()
-
         viewModel.onTabSelected(NotificationTab.PO)
-        assertThat(viewModel.uiState.value.notifications.map { it.id })
-            .containsExactly("n-po-rem", "n-po-over").inOrder()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.requests).containsExactlyElementsIn(NotificationTab.entries.map { "company-1" to it }).inOrder()
+        assertThat(fake.observeAttempts).isEqualTo(1)
+        assertThat(viewModel.uiState.value.unreadCount).isEqualTo(300)
 
         // Tab labels are the exact shipped web labels.
         assertThat(NotificationTab.entries.map { it.label })
@@ -138,7 +140,7 @@ class NotificationsViewModelTest {
         viewModel.onDismiss("n-low")
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(fake.dismissIds).containsExactly("n-low")
-        assertThat(viewModel.uiState.value.notifications.map { it.id }).doesNotContain("n-low")
+        assertThat(fake.rows.value.map { it.id }).doesNotContain("n-low")
     }
 
     @Test fun tapMarksReadAndNavigatesForItemPoAndNone() {
@@ -177,7 +179,7 @@ class NotificationsViewModelTest {
         val viewModel = newViewModel(fake = failing)
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(failing.generateCalls).hasSize(1)
-        assertThat(viewModel.uiState.value.notifications).hasSize(5)
+        assertThat(viewModel.uiState.value.unreadCount).isEqualTo(4)
     }
 
     @Test fun prefTogglePersistsImmediatelyWithWebCopy() {
@@ -212,7 +214,7 @@ class NotificationsViewModelTest {
         assertThat(viewModel.uiState.value.notifications).isEmpty()
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(viewModel.uiState.value.isLoading).isFalse()
-        assertThat(viewModel.uiState.value.notifications).isNotEmpty()
+        assertThat(viewModel.uiState.value.unreadCount).isEqualTo(4)
     }
 
     @Test fun observeFailureSurfacesLoadErrorAndRetryRecovers() {
@@ -228,8 +230,7 @@ class NotificationsViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(viewModel.uiState.value.isLoading).isFalse()
         assertThat(viewModel.uiState.value.loadError).isFalse()
-        assertThat(viewModel.uiState.value.notifications.map { it.id })
-            .containsExactly("n-low", "n-zero", "n-po-rem", "n-po-over", "n-system").inOrder()
+        assertThat(viewModel.uiState.value.unreadCount).isEqualTo(4)
     }
 
     private companion object {

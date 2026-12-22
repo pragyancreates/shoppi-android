@@ -1,6 +1,8 @@
 package com.shoppi.data.notification
 
 import android.content.Context
+import androidx.paging.PagingSource
+import androidx.paging.testing.asSnapshot
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -55,6 +57,46 @@ class NotificationRepositoryTest {
     private lateinit var db: ShoppiDatabase
     private lateinit var clock: TestClock
 
+    private suspend fun loadPage(offset: Int = 0): List<NotificationEntity> {
+        val source = db.notificationDao().pages(SEED_ID, "ALL")
+        val result = source.load(PagingSource.LoadParams.Refresh(offset, 40, false))
+        return (result as PagingSource.LoadResult.Page).data
+    }
+
+    @Test
+    fun largeHistoryKeepsEqualTimeOrderAndRegeneratesOnlyReadAlert(): Unit = runBlocking {
+        seedFixture()
+        val repo = repository()
+        db.notificationDao().insertAll(List(10_000) { i ->
+            NotificationEntity(
+                id = "history-$i", companyId = SEED_ID, userId = USER_ID,
+                type = "system", title = "History", message = "Test $i",
+                isRead = i % 2 == 0, referenceType = "none", referenceId = null, createdAt = NOW,
+            )
+        })
+        val start = System.nanoTime()
+        val ids = (loadPage() + loadPage(40)).map { it.id }
+        val read = System.nanoTime()
+        assertThat(ids).containsExactlyElementsIn((9999 downTo 9920).map { "history-$it" }).inOrder()
+        assertThat(repo.pages(SEED_ID, NotificationTab.STOCK).asSnapshot()).isEmpty()
+        assertThat(repo.observeUnreadCount(SEED_ID).first()).isEqualTo(5000)
+        assertThat(repo.generateAlerts(SEED_ID, USER_ID, TODAY_KEY, NOW)).isEqualTo(4)
+        val stock = repo.pages(SEED_ID, NotificationTab.STOCK).asSnapshot()
+        assertThat(stock).hasSize(2)
+        assertThat(repo.pages(SEED_ID, NotificationTab.PO).asSnapshot()).hasSize(2)
+        val before = System.nanoTime()
+        repo.markRead(stock.first().id)
+        val marked = System.nanoTime()
+        val inserted = repo.generateAlerts(SEED_ID, USER_ID, TODAY_KEY, NOW)
+        val regenerated = System.nanoTime()
+        android.util.Log.i("Ticket33", "twoPagesNs=${read-start} markNs=${marked-before} regenNs=${regenerated-marked}")
+        assertThat(inserted).isEqualTo(1)
+        assertThat(repo.observeUnreadCount(SEED_ID).first()).isEqualTo(5004)
+        assertThat(loadPage(10_000).map { it.id }).containsExactlyElementsIn((4 downTo 0).map { "history-$it" }).inOrder()
+        repo.markAllRead(SEED_ID)
+        assertThat(repo.pages(SEED_ID, NotificationTab.UNREAD).asSnapshot()).isEmpty()
+    }
+
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
@@ -101,7 +143,7 @@ class NotificationRepositoryTest {
 
         assertThat(repo.generateAlerts(SEED_ID, USER_ID, TODAY_KEY, NOW)).isEqualTo(4)
 
-        val rows = repo.observeNotifications(SEED_ID).first()
+        val rows = repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot()
         assertThat(rows).hasSize(4)
         assertThat(rows.map { it.type }.toSet()).containsExactly(
             NotificationType.LOW_STOCK,
@@ -115,11 +157,11 @@ class NotificationRepositoryTest {
         assertThat(rows.all { !it.isRead && it.createdAtMillis == NOW }).isTrue()
         assertThat(repo.observeUnreadCount(SEED_ID).first()).isEqualTo(4)
 
-        val entities = db.notificationDao().observeByCompany(SEED_ID).first()
+        val entities = loadPage()
         assertThat(entities.all { it.companyId == SEED_ID && it.userId == USER_ID }).isTrue()
 
         assertThat(repo.generateAlerts(SEED_ID, USER_ID, TODAY_KEY, NOW)).isEqualTo(0)
-        assertThat(repo.observeNotifications(SEED_ID).first()).hasSize(4)
+        assertThat(repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot()).hasSize(4)
     }
 
     @Test
@@ -127,7 +169,7 @@ class NotificationRepositoryTest {
         seedFixture()
         val repo = repository()
         assertThat(repo.generateAlerts(SEED_ID, USER_ID, TODAY_KEY, NOW)).isEqualTo(4)
-        assertThat(repo.observeNotifications(SEED_ID).first().map { it.referenceId })
+        assertThat(repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot().map { it.referenceId })
             .doesNotContain("item-discontinued-zero")
     }
 
@@ -137,14 +179,14 @@ class NotificationRepositoryTest {
         val repo = repository()
         assertThat(repo.generateAlerts(SEED_ID, USER_ID, TODAY_KEY, NOW)).isEqualTo(4)
 
-        val low = repo.observeNotifications(SEED_ID).first()
+        val low = repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot()
             .single { it.type == NotificationType.LOW_STOCK }
         repo.markRead(low.id)
         assertThat(repo.observeUnreadCount(SEED_ID).first()).isEqualTo(3)
 
         assertThat(repo.generateAlerts(SEED_ID, USER_ID, TODAY_KEY, NOW)).isEqualTo(1)
 
-        val rows = repo.observeNotifications(SEED_ID).first()
+        val rows = repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot()
         assertThat(rows).hasSize(5)
         val lowRows = rows.filter { it.type == NotificationType.LOW_STOCK }
         assertThat(lowRows).hasSize(2)
@@ -158,21 +200,21 @@ class NotificationRepositoryTest {
         val repo = repository()
         assertThat(repo.generateAlerts(SEED_ID, USER_ID, TODAY_KEY, NOW)).isEqualTo(4)
 
-        val zero = repo.observeNotifications(SEED_ID).first()
+        val zero = repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot()
             .single { it.type == NotificationType.ZERO_STOCK }
         repo.markRead(zero.id)
         repo.savePrefs(NotificationPrefs.FACTORY.copy(zeroStock = false))
 
         assertThat(repo.generateAlerts(SEED_ID, USER_ID, TODAY_KEY, NOW)).isEqualTo(0)
         assertThat(
-            repo.observeNotifications(SEED_ID).first()
+            repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot()
                 .count { it.type == NotificationType.ZERO_STOCK },
         ).isEqualTo(1)
 
         repo.savePrefs(NotificationPrefs.FACTORY)
         assertThat(repo.generateAlerts(SEED_ID, USER_ID, TODAY_KEY, NOW)).isEqualTo(1)
         assertThat(
-            repo.observeNotifications(SEED_ID).first()
+            repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot()
                 .count { it.type == NotificationType.ZERO_STOCK },
         ).isEqualTo(2)
     }
@@ -193,7 +235,7 @@ class NotificationRepositoryTest {
         }
 
         assertThat(inserted).isEqualTo(4)
-        val rows = db.notificationDao().observeByCompany(SEED_ID).first()
+        val rows = loadPage()
         assertThat(rows).hasSize(4)
         assertThat(rows.map { it.type to it.referenceId }.distinct()).hasSize(4)
     }
@@ -219,7 +261,7 @@ class NotificationRepositoryTest {
         }
 
         assertThat(inserted).isEqualTo(4)
-        val rows = db.notificationDao().observeByCompany(SEED_ID).first()
+        val rows = loadPage()
         assertThat(rows).hasSize(4)
         assertThat(rows.map { it.type to it.referenceId }.distinct()).hasSize(4)
     }
@@ -232,11 +274,11 @@ class NotificationRepositoryTest {
 
         repo.markAllRead(SEED_ID)
         assertThat(repo.observeUnreadCount(SEED_ID).first()).isEqualTo(0)
-        assertThat(repo.observeNotifications(SEED_ID).first()).hasSize(4)
+        assertThat(repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot()).hasSize(4)
 
-        val victim = repo.observeNotifications(SEED_ID).first().first()
+        val victim = repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot().first()
         repo.dismiss(victim.id)
-        val remaining = repo.observeNotifications(SEED_ID).first()
+        val remaining = repo.pages(SEED_ID, NotificationTab.ALL).asSnapshot()
         assertThat(remaining).hasSize(3)
         assertThat(remaining.map { it.id }).doesNotContain(victim.id)
     }
@@ -260,7 +302,7 @@ class NotificationRepositoryTest {
                 ),
             ),
         )
-        val row = repository().observeNotifications(SEED_ID).first().single { it.id == "notif-bogus" }
+        val row = repository().pages(SEED_ID, NotificationTab.ALL).asSnapshot().single { it.id == "notif-bogus" }
         assertThat(row.type).isEqualTo(NotificationType.SYSTEM)
         assertThat(row.referenceType).isEqualTo(NotificationReferenceType.NONE)
     }

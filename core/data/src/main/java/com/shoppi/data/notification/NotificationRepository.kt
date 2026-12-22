@@ -1,5 +1,9 @@
 package com.shoppi.data.notification
 
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.map
 import androidx.room.withTransaction
 import com.shoppi.data.clock.Clock
 import com.shoppi.database.ShoppiDatabase
@@ -30,6 +34,10 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 
+enum class NotificationTab(val label: String, internal val filter: String) {
+    ALL("All", "ALL"), UNREAD("Unread", "UNREAD"), STOCK("Stock", "STOCK"), PO("PO", "PO"),
+}
+
 /**
  * Local notification store (M18): persisted alerts, per-company
  * unread counts, and generation from stock/PO state via the pure
@@ -40,7 +48,7 @@ import kotlinx.serialization.json.jsonObject
  */
 interface NotificationRepository {
 
-    fun observeNotifications(companyId: String): Flow<List<Notification>>
+    fun pages(companyId: String, tab: NotificationTab): Flow<PagingData<Notification>>
 
     fun observeUnreadCount(companyId: String): Flow<Int>
 
@@ -103,10 +111,10 @@ class DefaultNotificationRepository private constructor(
         purchaseOrderDao = null,
     )
 
-    override fun observeNotifications(companyId: String): Flow<List<Notification>> =
-        requireNotificationDao().observeByCompany(companyId).map { rows ->
-            rows.map { it.toDomain() }
-        }
+    override fun pages(companyId: String, tab: NotificationTab): Flow<PagingData<Notification>> =
+        Pager(PagingConfig(pageSize = 40, maxSize = 200, enablePlaceholders = false)) {
+            requireNotificationDao().pages(companyId, tab.filter)
+        }.flow.map { page -> page.map { it.toDomain() } }
 
     override fun observeUnreadCount(companyId: String): Flow<Int> =
         requireNotificationDao().observeUnreadCount(companyId)

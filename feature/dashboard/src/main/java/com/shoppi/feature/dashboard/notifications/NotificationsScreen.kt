@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.shoppi.data.notification.NotificationTab
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
@@ -108,17 +111,31 @@ fun NotificationsHost(
         },
     )
     val state by notificationsViewModel.uiState.collectAsStateWithLifecycle()
+    val pages = androidx.compose.runtime.key(state.tab) {
+        notificationsViewModel.pages.collectAsLazyPagingItems()
+    }
+    val loads = pages.loadState
+    val failed = loads.refresh is LoadState.Error || loads.append is LoadState.Error || loads.prepend is LoadState.Error
     var showPreferences by rememberSaveable { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val screen: @Composable () -> Unit = {
             NotificationsScreen(
-                state = state,
+                state = state.copy(
+                    notifications = pages.itemSnapshotList.items,
+                    isLoading = !state.loadError && (state.isLoading ||
+                        (pages.itemCount == 0 && loads.refresh is LoadState.Loading)),
+                    loadError = state.loadError || failed,
+                ),
+                onAccess = { index -> if (index < pages.itemCount) pages[index] },
                 onTabSelected = notificationsViewModel::onTabSelected,
                 onMarkAllRead = notificationsViewModel::onMarkAllRead,
                 onDismiss = notificationsViewModel::onDismiss,
                 onNotificationTap = notificationsViewModel::onNotificationTap,
-                onRetry = notificationsViewModel::onRetry,
+                onRetry = {
+                    if (state.loadError) notificationsViewModel.onRetry()
+                    pages.retry()
+                },
                 onOpenPreferences = { showPreferences = true },
                 nowMillis = clock.nowMillis(),
                 modifier = Modifier.fillMaxSize(),
@@ -171,8 +188,9 @@ fun NotificationsScreen(
     onRetry: () -> Unit = {},
     nowMillis: Long,
     modifier: Modifier = Modifier,
+    onAccess: (Int) -> Unit = {},
 ) {
-    val listState = rememberLazyListState()
+    val listState = androidx.compose.runtime.key(state.tab) { rememberLazyListState() }
     // UI state only: the VM clock is untouched. The effect is scoped to this
     // composition and cancels itself on dispose (or when the host's nowMillis
     // changes), and there is no animation to honour reduced-motion here.
@@ -263,7 +281,8 @@ fun NotificationsScreen(
                 state = listState,
                 modifier = Modifier.fillMaxSize().shoppiListImePadding(),
             ) {
-                items(state.notifications, key = { it.id }) { notification ->
+                itemsIndexed(state.notifications, key = { _, row -> row.id }) { index, notification ->
+                    onAccess(index)
                     NotificationRow(
                         notification = notification,
                         nowMillis = tickNowMillis,

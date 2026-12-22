@@ -13,6 +13,8 @@ import com.shoppi.data.analytics.AnalyticsRepository
 import com.shoppi.data.analytics.DismissedInsightsRepository
 import com.shoppi.data.analytics.ReorderApplyResult
 import com.shoppi.data.dashboard.RecentMovement
+import androidx.paging.PagingData
+import com.shoppi.data.notification.NotificationTab
 import com.shoppi.data.notification.NotificationRepository
 import com.shoppi.data.party.SupplierListItem
 import com.shoppi.model.analytics.AnalyticsItemLite
@@ -153,7 +155,7 @@ class DashboardViewModelTest {
         val generateCalls = mutableListOf<GenerateCall>()
         var generateFails = false
 
-        override fun observeNotifications(companyId: String): Flow<List<Notification>> = flowOf(emptyList())
+        override fun pages(companyId: String, tab: NotificationTab): Flow<PagingData<Notification>> = flowOf(PagingData.empty())
         override fun observeUnreadCount(companyId: String): Flow<Int> = flowOf(0)
         override suspend fun markRead(id: String) = Unit
         override suspend fun markAllRead(companyId: String) = Unit

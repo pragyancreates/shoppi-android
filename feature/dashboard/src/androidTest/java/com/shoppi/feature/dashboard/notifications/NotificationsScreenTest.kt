@@ -1,6 +1,8 @@
 package com.shoppi.feature.dashboard.notifications
 
 import android.content.Context
+import androidx.paging.testing.asSnapshot
+import com.shoppi.data.notification.NotificationTab as DataTab
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -254,7 +256,7 @@ class NotificationsScreenTest {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Low Stock: Widget").fetchSemanticsNodes().isEmpty()
         }
-        val remaining = runBlocking { repository.observeNotifications("company-1").first() }
+        val remaining = runBlocking { repository.pages("company-1", DataTab.ALL).asSnapshot() }
         assertFalse(remaining.any { it.id == "n-low" })
         assertEquals(4, remaining.size)
     }
@@ -278,11 +280,11 @@ class NotificationsScreenTest {
             navigations,
         )
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            runBlocking { repository.observeNotifications("company-1").first() }
+            runBlocking { repository.pages("company-1", DataTab.ALL).asSnapshot() }
                 .single { it.id == "n-low" }.isRead
         }
         assertTrue(
-            runBlocking { repository.observeNotifications("company-1").first() }
+            runBlocking { repository.pages("company-1", DataTab.ALL).asSnapshot() }
                 .single { it.id == "n-po-rem" }.isRead,
         )
     }

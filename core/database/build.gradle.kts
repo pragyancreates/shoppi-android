@@ -36,6 +36,7 @@ dependencies {
     // implementation in :core:model; no copy in this module).
     implementation(project(":core:model"))
     api(libs.room.runtime)
+    api(libs.room.paging)
     api(libs.room.ktx)
     ksp(libs.room.compiler)
     implementation(libs.sqlcipher.android)

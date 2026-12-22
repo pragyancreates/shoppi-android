@@ -10,9 +10,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.shoppi.data.clock.Clock
+import androidx.paging.PagingData
+import com.shoppi.data.notification.NotificationTab
 import com.shoppi.data.notification.NotificationRepository
 import com.shoppi.designsystem.theme.ShoppiTheme
-import com.shoppi.feature.dashboard.notifications.NotificationTab
 import com.shoppi.feature.dashboard.notifications.NotificationsHost
 import com.shoppi.feature.dashboard.notifications.NotificationsScreen
 import com.shoppi.feature.dashboard.notifications.NotificationsUiState
@@ -90,7 +91,7 @@ class NotificationsScreenshotTest {
     private class FixtureNotificationRepository(
         private val rows: List<Notification>,
     ) : NotificationRepository {
-        override fun observeNotifications(companyId: String): Flow<List<Notification>> = flowOf(rows)
+        override fun pages(companyId: String, tab: NotificationTab): Flow<PagingData<Notification>> = flowOf(PagingData.from(rows))
         override fun observeUnreadCount(companyId: String): Flow<Int> = flowOf(rows.count { !it.isRead })
         override suspend fun markRead(id: String) = Unit
         override suspend fun markAllRead(companyId: String) = Unit
