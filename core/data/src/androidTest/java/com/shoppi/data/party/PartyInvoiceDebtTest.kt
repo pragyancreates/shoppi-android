@@ -540,6 +540,13 @@ class PartyInvoiceDebtTest {
         val callback = object : RoomDatabase.QueryCallback {
             override fun onQuery(sqlQuery: String, bindArgs: List<Any?>) {
                 if (countingEnabled.get()) {
+                    // Room may finish invalidation tracking from fixture inserts
+                    // during the search. Count application reads only.
+                    val statement = sqlQuery.trimStart()
+                    if (statement.contains("room_table_modification_log", ignoreCase = true)) return
+                    if (!statement.startsWith("SELECT", ignoreCase = true) &&
+                        !statement.startsWith("WITH", ignoreCase = true)
+                    ) return
                     bump("total")
                     bump(
                         when {
