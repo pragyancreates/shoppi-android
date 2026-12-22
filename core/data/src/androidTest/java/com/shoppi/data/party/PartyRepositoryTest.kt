@@ -4,11 +4,15 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.paging.PagingConfig
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.db.AppDatabaseProvider
+import com.shoppi.data.db.PartyPagingSource
 import com.shoppi.data.db.SoftDelete
 import com.shoppi.data.db.TransactionRunner
 import com.shoppi.data.receipt.ReceiptCreateInput
@@ -1369,6 +1373,45 @@ class PartyRepositoryTest {
     }
 
     // ---------- customer directory paging (M10 Task 5) ----------
+
+    @Test
+    fun partyRefreshPreservesOrderedIdsAfterPageDrops(): Unit = runBlocking {
+        val ids = List(123) { "party-$it" }
+        fun source(rows: List<String>) = PartyPagingSource({ db.invalidationTracker }) { rows }
+        suspend fun PartyPagingSource<String>.page(params: PagingSource.LoadParams<Int>) =
+            load(params) as PagingSource.LoadResult.Page<Int, String>
+
+        for (expected in listOf(ids, ids.reversed())) {
+            val old = source(expected)
+            val first = old.page(PagingSource.LoadParams.Refresh(null, 60, false))
+            val retained = old.page(PagingSource.LoadParams.Append(first.nextKey!!, 17, false))
+            val last = old.page(PagingSource.LoadParams.Append(retained.nextKey!!, 23, false))
+            fun key(pages: List<PagingSource.LoadResult.Page<Int, String>>, anchor: Int, initial: Int) =
+                old.getRefreshKey(PagingState(pages, anchor,
+                    PagingConfig(20, enablePlaceholders = false, initialLoadSize = initial), 0))
+            assertThat(key(listOf(first), 7, 20)).isEqualTo(0)
+            val pages = listOf(retained, last)
+            assertThat(key(pages, 7, 20)).isEqualTo(60)
+            val start = key(pages, 25, 60)
+            assertThat(start).isEqualTo(60)
+            val fresh = source(expected)
+            val middle = fresh.page(PagingSource.LoadParams.Refresh(start, 60, false))
+            val left = fresh.page(PagingSource.LoadParams.Prepend(middle.prevKey!!, 37, false))
+            val head = fresh.page(PagingSource.LoadParams.Prepend(left.prevKey!!, 41, false))
+            val tail = fresh.page(PagingSource.LoadParams.Append(middle.nextKey!!, 11, false))
+            assertThat(head.prevKey).isNull()
+            assertThat(tail.nextKey).isNull()
+            assertThat(head.data + left.data + middle.data + tail.data)
+                .containsExactlyElementsIn(expected).inOrder()
+            for (remaining in listOf(37, 0)) {
+                val smaller = expected.take(remaining)
+                val page = source(smaller).page(PagingSource.LoadParams.Refresh(start, 60, false))
+                assertThat(page.data).containsExactlyElementsIn(smaller).inOrder()
+                assertThat(page.prevKey).isNull()
+                assertThat(page.nextKey).isNull()
+            }
+        }
+    }
 
     @Test
     fun customerPagingSourceDefaultsToNameAscendingWithinCompany(): Unit = runBlocking {
