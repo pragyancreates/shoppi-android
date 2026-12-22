@@ -36,6 +36,7 @@ class GlobalSearchViewModelTest {
 
     private class FakeGlobalSearchRepository : GlobalSearchRepository {
         val itemQueries = mutableListOf<String>()
+        val otherSections = mutableListOf<String>()
         var items: List<SearchItemResult> = listOf(SearchItemResult("i1", "Alpha", "ALP-1"))
         var customers: List<SearchCustomerResult> =
             listOf(SearchCustomerResult("c1", "Asha", "9876543210"))
@@ -59,6 +60,7 @@ class GlobalSearchViewModelTest {
             companyId: String,
             query: String,
         ): List<SearchCustomerResult> {
+            otherSections += "customers"
             if (failCustomers) throw IllegalStateException("customers boom")
             return customers
         }
@@ -66,23 +68,39 @@ class GlobalSearchViewModelTest {
         override suspend fun searchInvoices(
             companyId: String,
             query: String,
-        ): List<SearchInvoiceResult> = invoices
+        ): List<SearchInvoiceResult> = invoices.also { otherSections += "invoices" }
 
         override suspend fun searchSuppliers(
             companyId: String,
             query: String,
-        ): List<SearchSupplierResult> = suppliers
+        ): List<SearchSupplierResult> = suppliers.also { otherSections += "suppliers" }
 
         override suspend fun searchPurchaseOrders(
             companyId: String,
             query: String,
-        ): List<SearchPoResult> = purchaseOrders
+        ): List<SearchPoResult> = purchaseOrders.also { otherSections += "orders" }
     }
 
     private fun newViewModel(
         fake: FakeGlobalSearchRepository = FakeGlobalSearchRepository(),
         role: Role = Role.ADMIN,
     ): GlobalSearchViewModel = GlobalSearchViewModel(fake, "company-1", role)
+
+    @Test
+    fun slowItemsDoNotBlockOtherSectionsButResultsPublishTogether() {
+        val gate = CompletableDeferred<Unit>()
+        val fake = FakeGlobalSearchRepository().apply { itemsGate = gate }
+        val vm = newViewModel(fake)
+        vm.onQueryChange("alpha")
+        dispatcher.scheduler.advanceTimeBy(300)
+        dispatcher.scheduler.runCurrent()
+        assertThat(fake.itemQueries).containsExactly("alpha")
+        assertThat(fake.otherSections).containsExactly("customers", "invoices", "suppliers", "orders")
+        assertThat(vm.uiState.value.query).isEmpty()
+        gate.complete(Unit)
+        dispatcher.scheduler.runCurrent()
+        assertThat(vm.uiState.value.purchaseOrders).isEqualTo(fake.purchaseOrders)
+    }
 
     @Test
     fun blankQueryShowsAllPagesAndActionsWithoutCallingRepository() {
