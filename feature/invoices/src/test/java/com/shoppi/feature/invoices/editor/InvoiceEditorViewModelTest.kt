@@ -107,6 +107,7 @@ class InvoiceEditorViewModelTest {
             },
             deleteDraft = { deleteDraftCalls++ },
             catalogItems = { _, _ -> catalog.toList() },
+            indexDispatcher = dispatcher,
             searchCustomers = { _, query ->
                 rankCustomers(query, customers.map { FakeSummary(it) }, 20).map { m ->
                     CustomerDirectoryRow(m.customer.s, m.kind == CustomerMatchKind.SIMILAR)
@@ -222,6 +223,41 @@ class InvoiceEditorViewModelTest {
         vm.onLineFieldChange(key, rateText = "999")
         vm.onDropdownPick(key, fake.item(selling = 0, cost = 0))
         assertThat(vm.uiState.value.lines.first().rateText).isEqualTo("0")
+    }
+
+    @Test fun rapidTypingKeepsTotalsAndModelFillClearsOldSuggestions() {
+        val fake = FakeEditor()
+        repeat(20) { fake.catalog += fake.item(id = "$it", name = "Fan $it", model = "M$it") }
+        val vm = fake.validViewModel()
+        val initial = vm.uiState.value
+        val key = initial.lines.first().key
+        for (text in listOf("F", "Fa", "fAn")) vm.onLineDescriptionChange(key, text)
+        val edited = vm.uiState.value
+        assertThat(edited.lines.first().description).isEqualTo("fAn")
+        assertThat(edited.dropdownSuggestions[key]).isEqualTo(fake.catalog.take(15))
+        assertThat(edited.totals).isSameInstanceAs(initial.totals)
+        vm.onLineModelChange(key, "m19")
+        assertThat(vm.uiState.value.lines.first().itemId).isEqualTo("19")
+        assertThat(vm.uiState.value.dropdownSuggestions[key].orEmpty()).isEmpty()
+    }
+
+    @Test fun skuFillAndPriceEditsInvalidateOnlyAffectedInvoiceValues() {
+        val fake = FakeEditor()
+        fake.catalog += fake.item(selling = 11800)
+        val vm = fake.newViewModel()
+        val key = vm.uiState.value.lines.first().key
+        vm.onCodeSubmitted(key, " sku1 ")
+        assertThat(vm.uiState.value.lines.first().itemId).isEqualTo("item-1")
+        vm.onLineFieldChange(key, quantityText = "2", discountPercentText = "50")
+        val totals = vm.uiState.value.totals
+        assertThat(totals.taxablePaise).isEqualTo(10000L)
+        assertThat(totals.cgstPaise).isEqualTo(900L)
+        assertThat(totals.sgstPaise).isEqualTo(900L)
+        assertThat(totals.grandTotalPaise).isEqualTo(11800L)
+        vm.onAddLine()
+        val second = vm.uiState.value.lines.last()
+        vm.onLineDescriptionChange(key, "Other")
+        assertThat(vm.uiState.value.lines.last()).isSameInstanceAs(second)
     }
 
     @Test fun autolinkByNamePreservesTypedRate() {
@@ -470,6 +506,21 @@ class InvoiceEditorViewModelTest {
         assertThat(t.interState).isTrue()
         assertThat(t.igstPaise).isGreaterThan(0)
         assertThat(t.cgstPaise).isEqualTo(0)
+    }
+
+    @Test fun backDuringStartedAutosaveFinishesExactlyOneWrite() {
+        val fake = FakeEditor()
+        val vm = fake.newViewModel()
+        val gate = CompletableDeferred<Unit>()
+        fake.upsertBlocker = gate
+        vm.onBuyerNameChange("Leaving buyer")
+        dispatcher.scheduler.advanceTimeBy(500)
+        dispatcher.scheduler.runCurrent()
+        vm.commitAndLeave()
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.upserts.single().second).contains("Leaving buyer")
     }
 
     @Test fun autosaveDebouncesWithStableKey() {
@@ -845,6 +896,18 @@ class InvoiceEditorViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(fake.upserts).hasSize(1)
         assertThat(fake.upserts[0].second).contains("Back Before Debounce")
+    }
+
+    @Test fun discardingBeforeResumeCompletesCannotResurrectDraft() {
+        val vm = FakeEditor().newViewModel()
+        val payload = InvoiceDraftSerializer.serialize(vm.uiState.value.copy(buyerName = "Old buyer"))
+        val pending = CompletableDeferred<String>()
+        vm.resumeOnce { pending.await() }
+        dispatcher.scheduler.runCurrent()
+        vm.discardDraftAndReset()
+        pending.complete(payload)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(vm.uiState.value.buyerName).isEmpty()
     }
 
     @Test fun draftRestoreDoesNotResetCatalogLoaded() {

@@ -2,6 +2,7 @@ package com.shoppi.feature.invoices
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -9,7 +10,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.shoppi.data.catalog.CatalogRepository
@@ -32,6 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -70,9 +72,6 @@ class InvoicesNavHostRecreationTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        db = Room.inMemoryDatabaseBuilder(context, ShoppiDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
         val unique = System.nanoTime()
         dataStoreScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         dataStoreFile = File(context.cacheDir, "invoice-recreation-test-$unique.preferences_pb")
@@ -85,6 +84,8 @@ class InvoicesNavHostRecreationTest {
             DatabaseKeyManager(dataStore),
             databaseName = "invoice-recreation-test-$unique.db",
         )
+        // Paging reads through TransactionRunner. Seed and observe that same database.
+        db = runBlocking { txProvider.database() }
         val transactionRunner = TransactionRunner(txProvider)
         val outboxWriter = OutboxWriter({ db.syncOutboxDao() }, WallClock)
         invoiceRepository = InvoiceRepository(
@@ -121,15 +122,21 @@ class InvoicesNavHostRecreationTest {
 
     @After
     fun tearDown() {
+        // Dispose navigation and its collectors before closing their database.
+        composeRule.activityRule.scenario.close()
         runCatching { runBlocking { txProvider.closeForRestore() } }
         dataStoreScope.cancel()
-        db.close()
         dataStoreFile.delete()
         File(dataStoreFile.path + ".tmp").delete()
     }
 
     private fun setHostContent() {
-        composeRule.setContent {
+        composeRule.runOnUiThread { attachHost() }
+        composeRule.waitForIdle()
+    }
+
+    private fun attachHost() {
+        composeRule.activity.setContent {
             ShoppiTheme {
                 InvoicesNavHost(
                     companyId = "company-1",
@@ -201,13 +208,19 @@ class InvoicesNavHostRecreationTest {
     }
 
     @Test
+    fun editingSurvivesActivityRecreation() {
+        setHostContent()
+        composeRule.onNodeWithTag("newInvoiceButton").performClick()
+        composeRule.onNodeWithTag("buyerNameField").performTextInput("Rotation Buyer")
+        composeRule.activityRule.scenario.recreate()
+        setHostContent()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Rotation Buyer").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
     fun backWithinDebounceFlushesDraftEdits() {
-        // Draft writes go through TransactionRunner -> txProvider file DB
-        // (the in-memory db is read-only for this test). Seed its company
-        // row (draft FK) and clear any stale draft, then observe that DB.
-        val txDb = runBlocking { txProvider.database() }
-        runCatching { runBlocking { txDb.companyDao().insert(companyEntity()) } }
-        runBlocking { txDb.invoiceDraftDao().deleteForCompany("company-1") }
         setHostContent()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithTag("invoicesTitle").fetchSemanticsNodes().isNotEmpty()
@@ -220,9 +233,14 @@ class InvoicesNavHostRecreationTest {
         // Tap Back inside the 500ms autosave debounce window.
         composeRule.onNodeWithTag("editorBackButton").performClick()
         // The NavHost back/dismiss flush must have persisted the latest edit.
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            val draft = runBlocking { txDb.invoiceDraftDao().getForCompany("company-1") }
-            draft?.payloadJson?.contains("Back Debounce Buyer") == true
+        // Observe the committed value without repeatedly competing for an
+        // encrypted DB connection. Virtual-time tests pin the 500 ms delay.
+        runBlocking {
+            withTimeout(45_000) {
+                invoiceRepository.observeDraft("company-1").first {
+                    it?.payloadJson?.contains("Back Debounce Buyer") == true
+                }
+            }
         }
     }
 

@@ -283,6 +283,39 @@ class InvoiceEditorScreenTest {
     }
 
     @Test
+    fun rapidDescriptionEditsShowOnlyLatestCatalogHit() {
+        val harness = Harness(initialCatalog = List(1000) {
+            CatalogItemSummary(id = "$it", name = "Fan $it", modelNo = "M$it")
+        })
+        harness.setContent()
+        val vm = harness.viewModel
+        composeRule.waitUntil(10_000) { vm.uiState.value.catalogLoaded }
+        val key = harness.firstLineKey()
+        val field = composeRule.onNodeWithTag("lineDescription-$key").performScrollTo()
+        for (query in listOf("M", "M9", "M99", "M999")) {
+            val start = System.nanoTime()
+            field.performTextReplacement(query)
+            composeRule.waitForIdle()
+            val elapsed = System.nanoTime() - start
+            assertEquals(query, vm.uiState.value.lines.first().description)
+            android.util.Log.i("InvoiceTiming", "editToIdleNs=$elapsed length=${query.length}")
+        }
+        composeRule.onNodeWithTag("dropdownSuggestion-$key-999").assertExists()
+        composeRule.onNodeWithTag("dropdownSuggestion-$key-990").assertDoesNotExist()
+        composeRule.runOnIdle {
+            for (query in listOf("M", "M9", "M99", "M999")) {
+                val start = System.nanoTime()
+                vm.onCatalogSearchChange(query)
+                val elapsed = System.nanoTime() - start
+                android.util.Log.i("InvoiceTiming", "panelLookupNs=$elapsed length=${query.length}")
+            }
+            assertEquals("999", vm.uiState.value.catalogSearchSuggestions.single().id)
+            vm.onLineModelChange(key, "M998")
+        }
+        composeRule.onNodeWithTag("dropdownSuggestion-$key-999").assertDoesNotExist()
+    }
+
+    @Test
     fun lineSuggestionTapFillsDescriptionAndRate() {
         val harness = Harness(initialCatalog = listOf(CatalogItemSummary(
             id = "item-1", name = "Samsung Fridge", modelNo = "RT28", sku = "SKU1",

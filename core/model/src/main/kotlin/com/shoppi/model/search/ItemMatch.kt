@@ -81,6 +81,30 @@ fun <T : SearchableItem> matchItemByCode(items: List<T>, code: String): ItemCode
     return ItemCodeMatch.None()
 }
 
+/** Snapshot for repeated editor lookups. Rebuild when the catalog changes. */
+class ItemLookupIndex<T : SearchableItem>(items: List<T>) {
+    private val active = items.filterNot { it.isArchived }
+    private val names = active.groupBy { nameKey(it.name) }
+    private val models = active.groupBy { modelKey(it.modelNo) }
+    private val fields = active.map {
+        listOfNotNull(it.name, it.modelNo, it.sku, it.barcode).map { value -> value.lowercase(Locale.ROOT) }
+    }
+
+    fun byName(raw: String): List<T> = nameKey(raw).let { if (it.isEmpty()) emptyList() else names[it].orEmpty() }
+    fun byModel(raw: String): List<T> = modelKey(raw).let { if (it.isEmpty()) emptyList() else models[it].orEmpty() }
+
+    fun suggestions(raw: String, limit: Int): List<T> {
+        val query = raw.trim().lowercase(Locale.ROOT)
+        if (query.isEmpty() || limit <= 0) return emptyList()
+        return buildList {
+            for (i in active.indices) {
+                if (fields[i].any { query in it }) add(active[i])
+                if (size == limit) break
+            }
+        }
+    }
+}
+
 /** Return non-archived items whose display name matches exactly (case/whitespace normalized). */
 fun <T : SearchableItem> findItemsByName(items: List<T>, rawName: String): List<T> {
     val key = nameKey(rawName)
