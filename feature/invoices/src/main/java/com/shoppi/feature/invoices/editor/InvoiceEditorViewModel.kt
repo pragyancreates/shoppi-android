@@ -911,6 +911,16 @@ class InvoiceEditorViewModel internal constructor(
         _uiState.value = recompute(freshState())
     }
 
+    // Called by the VM factory only. Rotation keeps the pending read; autosaves
+    // never feed back into the editor destination.
+    internal fun resumeOnce(read: suspend () -> String?) {
+        val generation = draftGeneration
+        viewModelScope.launch {
+            val payload = read() ?: return@launch
+            if (generation == draftGeneration) restoreDraft(payload)
+        }
+    }
+
     fun restoreDraft(payloadJson: String?) {
         if (saving) return
         // The draft flow can emit after the VM was created. Never clobber

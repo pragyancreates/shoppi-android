@@ -6,9 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,6 +33,7 @@ import com.shoppi.feature.invoices.list.InvoiceListScreen
 import com.shoppi.feature.invoices.list.InvoiceListViewModel
 import com.shoppi.model.auth.Role
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import com.shoppi.designsystem.theme.rememberShoppiNavTransitions
 
 private const val INVOICE_LIST_ROUTE = "list"
@@ -212,8 +211,6 @@ fun InvoicesNavHost(
             ),
         ) { backStackEntry ->
             val resume = backStackEntry.arguments?.getBoolean("resume") ?: false
-            val draft by invoiceRepository.observeDraft(companyId)
-                .collectAsStateWithLifecycle(initialValue = null)
             val editorViewModel: InvoiceEditorViewModel = viewModel(
                 key = "invoice-editor-" + companyId + "-" + resume,
                 factory = viewModelFactory {
@@ -227,8 +224,11 @@ fun InvoicesNavHost(
                             sellerStateCode = seller.stateCode,
                             sellerState = seller.stateName,
                             sellerGstin = seller.gstin,
-                            resumeDraftJson = if (resume) draft?.payloadJson else null,
-                        )
+                        ).also { editor ->
+                            if (resume) editor.resumeOnce {
+                                invoiceRepository.observeDraft(companyId).first()?.payloadJson
+                            }
+                        }
                     }
                 },
             )
@@ -239,23 +239,11 @@ fun InvoicesNavHost(
                     seller.stateCode, seller.stateName, seller.gstin,
                 )
             }
-            // The draft flow may emit after the VM was created
-            // with a null payload; restore once per VM instance.
-            var restoreDone by remember(editorViewModel) { mutableStateOf(false) }
             // C6: any exit (toolbar Back, system Back, swipe, destination
             // pop) disposes this composable before its ViewModel is cleared.
             // Commit pending service-line blur + the debounced draft here.
             DisposableEffect(editorViewModel) {
                 onDispose { editorViewModel.commitAndLeave() }
-            }
-            LaunchedEffect(draft?.payloadJson, resume) {
-                if (resume && !restoreDone) {
-                    val payload = draft?.payloadJson
-                    if (payload != null) {
-                        editorViewModel.restoreDraft(payload)
-                        restoreDone = true
-                    }
-                }
             }
             InvoiceEditorScreen(
                 viewModel = editorViewModel,

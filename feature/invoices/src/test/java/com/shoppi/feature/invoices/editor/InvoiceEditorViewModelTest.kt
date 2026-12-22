@@ -864,6 +864,18 @@ class InvoiceEditorViewModelTest {
         assertThat(fake.upserts[0].second).contains("Back Before Debounce")
     }
 
+    @Test fun discardingBeforeResumeCompletesCannotResurrectDraft() {
+        val vm = FakeEditor().newViewModel()
+        val payload = InvoiceDraftSerializer.serialize(vm.uiState.value.copy(buyerName = "Old buyer"))
+        val pending = CompletableDeferred<String>()
+        vm.resumeOnce { pending.await() }
+        dispatcher.scheduler.runCurrent()
+        vm.discardDraftAndReset()
+        pending.complete(payload)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(vm.uiState.value.buyerName).isEmpty()
+    }
+
     @Test fun draftRestoreDoesNotResetCatalogLoaded() {
         val fake = FakeEditor()
         fake.catalog += fake.item()
