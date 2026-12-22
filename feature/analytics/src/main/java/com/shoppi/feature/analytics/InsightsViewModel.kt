@@ -18,7 +18,7 @@ import com.shoppi.model.analytics.ForecastSummaryMetrics
 import com.shoppi.model.analytics.InsightDismissKind
 import com.shoppi.model.analytics.ReorderAnalysis
 import com.shoppi.model.analytics.ReorderItemInput
-import com.shoppi.model.analytics.ReorderMovementInput
+import com.shoppi.data.analytics.InsightWindow
 import com.shoppi.model.analytics.analyzeAllItems
 import com.shoppi.model.analytics.analyzeMovements
 import com.shoppi.model.analytics.anomalyDismissKey
@@ -91,7 +91,7 @@ data class InsightsMessage(
 /**
  * Insights page state (M19 spec 5.3): analyses are the
  * engine-ordered, filter-applied [analyses] over the ACTIVE item
- * universe with the FULL movement history supplied to the reorder
+ * universe with recent movements and earlier confidence history supplied to the reorder
  * engine; [forecastSummary] always covers ALL analyses (dismissed
  * included, web `allAnalyses`). [anomalies] is the 90-day-windowed
  * alert list after dismissal/severity/type filtering, with
@@ -180,7 +180,7 @@ class InsightsViewModel(
     private var rawSuppliers: List<SupplierListItem> = emptyList()
     private var suppliersLoaded = false
     private var suppliersFailed = false
-    private var rawMovements: List<ReorderMovementInput> = emptyList()
+    private var rawMovements = InsightWindow()
     private var movementsLoaded = false
     private var movementsFailed = false
 
@@ -219,7 +219,7 @@ class InsightsViewModel(
             rawSuppliers = emptyList()
             suppliersLoaded = false
             suppliersFailed = false
-            rawMovements = emptyList()
+            rawMovements = InsightWindow()
             movementsLoaded = false
             movementsFailed = false
             dismissedReorderKeys = pendingReorderKeys.toSet()
@@ -633,9 +633,7 @@ class InsightsViewModel(
     }
 
     /**
-     * Full movement history as a live Flow (M19 final-review fix 3):
-     * the reorder engine windows internally, so the collector reads
-     * since Long.MIN_VALUE; a sale/receipt/adjustment made elsewhere
+     * Both engines need 90 days; a sale/receipt/adjustment made elsewhere
      * in the session re-emits and recomputes instead of leaving
      * stale suggestions behind a retained VM.
      */
@@ -646,7 +644,7 @@ class InsightsViewModel(
         recompute()
         movementsJob?.cancel()
         movementsJob = viewModelScope.launch {
-            repository.observeMovementsSince(company, Long.MIN_VALUE)
+            repository.observeInsightWindow(company, clock.nowMillis() - ANOMALY_WINDOW_DAYS * DAY_MS)
                 .catch { e ->
                     if (e is CancellationException) throw e
                     if (companyId == company) {
@@ -722,7 +720,7 @@ class InsightsViewModel(
         // avoid duplicating the 50k-row movement history while analysis is pending.
         val items = rawItems
         val suppliers = rawSuppliers
-        val movements = rawMovements
+        val (movements, earlier) = rawMovements
         val dismissedReorders = dismissedReorderKeys.toSet()
         val dismissedAnomalies = dismissedAnomalyKeys.toSet()
         val itemsReady = itemsLoaded
@@ -751,6 +749,7 @@ class InsightsViewModel(
                         currentStockMilli = item.currentStockMilli,
                         currentReorderPointMilli = item.reorderPointMilli,
                         supplierId = item.supplierId,
+                        oldestBeforeWindowMillis = earlier[item.id],
                     )
                 },
                 movements = movements,

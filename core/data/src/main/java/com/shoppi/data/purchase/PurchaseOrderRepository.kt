@@ -883,21 +883,10 @@ class PurchaseOrderRepository(
      * and receipts populated through the shared detail assembly —
      * the analytics bulk read (M19 spec 5.7): shipped list reads
      * pass receipts empty, while spend-event computation needs real
-     * receipt totals and dates. Headers enumerate via the paged
-     * list read (all statuses) and re-read in full per row
-     * ([supplierPurchaseOrders] precedent), then assemble exactly
-     * as [orderDetail] does.
+     * receipt totals and dates.
      */
     suspend fun allOrdersWithReceipts(companyId: String): List<PurchaseOrder> =
-        listAllLivePurchaseOrderHeaders(companyId, purchaseOrderDao).map { header ->
-            assemblePurchaseOrderWithReceipts(
-                companyId = companyId,
-                header = header,
-                purchaseOrderItemDao = purchaseOrderItemDao,
-                purchaseOrderDao = purchaseOrderDao,
-                purchaseOrderReceiptItemDao = purchaseOrderReceiptItemDao,
-            )
-        }
+        loadAnalyticsOrders(companyId, purchaseOrderDao, purchaseOrderItemDao, purchaseOrderReceiptItemDao)
 
     /**
      * Every live PO of one supplier (created desc) with active lines
@@ -1156,19 +1145,26 @@ internal suspend fun assemblePurchaseOrderWithReceipts(
     purchaseOrderDao: PurchaseOrderDao,
     purchaseOrderReceiptItemDao: PurchaseOrderReceiptItemDao,
 ): PurchaseOrder {
-    val poId = header.id
-    val items = purchaseOrderItemDao
-        .listByPo(companyId, poId, activeOnly = true)
-        .map { it.toLine() }
-    val receiptRows = purchaseOrderDao.listReceiptsWithVoucherNo(companyId, poId)
-    val linesByReceiptId = if (receiptRows.isEmpty()) {
-        emptyMap()
-    } else {
-        purchaseOrderReceiptItemDao
-            .listByReceiptIds(companyId, receiptRows.map { it.id })
-            .groupBy { it.receiptId }
-    }
-    val receipts = receiptRows.map { row ->
+    return assembleOrders(companyId, listOf(header), purchaseOrderDao, purchaseOrderItemDao, purchaseOrderReceiptItemDao).single()
+}
+
+// Leave space for the company bind on SQLite versions limited to 999 parameters.
+private const val ORDER_BATCH = 900
+
+private suspend fun assembleOrders(
+    companyId: String,
+    headers: List<PurchaseOrderEntity>,
+    orders: PurchaseOrderDao,
+    items: PurchaseOrderItemDao,
+    lines: PurchaseOrderReceiptItemDao,
+): List<PurchaseOrder> {
+    val ids = headers.map { it.id }
+    val itemsByOrder = items.activeByOrders(companyId, ids).groupBy({ it.purchaseOrderId }, { it.toLine() })
+    val receiptRows = orders.listReceiptsWithVoucherNo(companyId, ids)
+    val linesByReceiptId = receiptRows.chunked(ORDER_BATCH).flatMap { batch ->
+        lines.listByReceiptIds(companyId, batch.map { it.id })
+    }.groupBy { it.receiptId }
+    val byOrder = receiptRows.groupBy({ it.orderId }) { row ->
         PurchaseOrderReceipt(
             id = row.id,
             receiptNumber = row.receiptNumber,
@@ -1180,32 +1176,17 @@ internal suspend fun assemblePurchaseOrderWithReceipts(
             lines = linesByReceiptId[row.id].orEmpty().map { it.toReceiptLine() },
         )
     }
-    return header.toOrder(items = items, receipts = receipts)
+    return headers.map { it.toOrder(itemsByOrder[it.id].orEmpty(), byOrder[it.id].orEmpty()) }
 }
 
-/**
- * Every live header of the company, newest first (created_at DESC,
- * id DESC — the paged list order), enumerated through the paged
- * list read over all statuses and re-read in full per row
- * ([PurchaseOrderRepository.supplierPurchaseOrders] precedent).
- * The list rows themselves are never mapped into orders here:
- * their receipts would be empty by construction.
- */
-internal suspend fun listAllLivePurchaseOrderHeaders(
+internal suspend fun loadAnalyticsOrders(
     companyId: String,
-    purchaseOrderDao: PurchaseOrderDao,
-): List<PurchaseOrderEntity> {
-    val rows = purchaseOrderDao.listPage(
-        companyId = companyId,
-        statuses = PurchaseOrderStatus.entries.map { it.wireValue },
-        supplierId = null,
-        createdFromMillis = null,
-        createdToExclusiveMillis = null,
-        limit = Int.MAX_VALUE,
-        offset = 0,
-    )
-    return rows.mapNotNull { row -> purchaseOrderDao.getById(companyId, row.id) }
-}
+    orders: PurchaseOrderDao,
+    items: PurchaseOrderItemDao,
+    lines: PurchaseOrderReceiptItemDao,
+): List<PurchaseOrder> =
+    orders.liveHeaders(companyId, PurchaseOrderStatus.entries.map { it.wireValue })
+        .chunked(ORDER_BATCH).flatMap { assembleOrders(companyId, it, orders, items, lines) }
 
 internal fun PurchaseOrderEntity.toOrder(
     items: List<PurchaseOrderLine>,

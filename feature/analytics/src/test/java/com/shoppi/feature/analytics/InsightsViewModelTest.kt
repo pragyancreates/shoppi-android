@@ -464,7 +464,7 @@ class InsightsViewModelTest {
         val repo = FakeAnalyticsRepository()
         val vm = newViewModel(repo = repo)
         assertThat(analysis(vm, "item-e").daysUntilStockout).isEqualTo(5)
-        assertThat(repo.movementsSinceCalls).contains(Long.MIN_VALUE)
+        assertThat(repo.movementsSinceCalls).contains(NOW - 90L * 86_400_000L)
         assertThat(repo.allMovementsCalls).isEqualTo(0)
 
         // A sale recorded elsewhere in the session: Echo ships another

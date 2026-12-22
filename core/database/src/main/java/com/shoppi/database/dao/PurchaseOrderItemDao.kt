@@ -58,6 +58,14 @@ interface PurchaseOrderItemDao {
         activeOnly: Boolean,
     ): List<PurchaseOrderItemEntity>
 
+    @Query("""
+        SELECT * FROM purchase_order_items
+        WHERE company_id = :companyId AND purchase_order_id IN (:ids)
+          AND deleted_at IS NULL AND removed_at IS NULL
+        ORDER BY rowid ASC
+    """)
+    suspend fun activeByOrders(companyId: String, ids: List<String>): List<PurchaseOrderItemEntity>
+
     /** M23 T8: production merge uses real upsert for pulled PO items. */
     @Upsert
     suspend fun upsertAll(lines: List<PurchaseOrderItemEntity>)

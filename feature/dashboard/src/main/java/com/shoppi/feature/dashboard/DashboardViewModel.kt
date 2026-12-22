@@ -19,7 +19,7 @@ import com.shoppi.model.analytics.AnomalyAlert
 import com.shoppi.model.analytics.InsightDismissKind
 import com.shoppi.model.analytics.ReorderAnalysis
 import com.shoppi.model.analytics.ReorderItemInput
-import com.shoppi.model.analytics.ReorderMovementInput
+import com.shoppi.data.analytics.InsightWindow
 import com.shoppi.model.analytics.analyzeAllItems
 import com.shoppi.model.analytics.analyzeMovements
 import com.shoppi.model.analytics.anomalyDismissKey
@@ -269,7 +269,7 @@ class DashboardViewModel internal constructor(
     private var rawInsightSuppliers: List<SupplierListItem> = emptyList()
     private var insightSuppliersLoaded = false
     private var insightSuppliersFailed = false
-    private var rawInsightMovements: List<ReorderMovementInput> = emptyList()
+    private var rawInsightMovements = InsightWindow()
     private var insightMovementsLoaded = false
     private var insightMovementsFailed = false
 
@@ -845,8 +845,7 @@ class DashboardViewModel internal constructor(
     }
 
     /**
-     * Full movement history as a live Flow (M19 final-review fix 3):
-     * reorder uses it whole (reads since Long.MIN_VALUE); anomalies
+     * Reorder needs 90 days and earlier confidence history; anomalies
      * window it to 30d in [recomputeInsights]. A sale/receipt/
      * adjustment elsewhere in the session re-emits and recomputes
      * instead of leaving stale suggestions behind this retained VM.
@@ -858,7 +857,7 @@ class DashboardViewModel internal constructor(
         recomputeInsights()
         insightMovementsJob?.cancel()
         insightMovementsJob = viewModelScope.launch {
-            repository.observeMovementsSince(companyId, Long.MIN_VALUE)
+            repository.observeInsightWindow(companyId, clock.nowMillis() - REORDER_WINDOW_DAYS * DAY_MS)
                 .distinctUntilChanged()
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -941,7 +940,7 @@ class DashboardViewModel internal constructor(
 
         val items = rawInsightItems
         val suppliers = rawInsightSuppliers
-        val movements = rawInsightMovements
+        val (movements, earlier) = rawInsightMovements
         val reorderKeys = dismissedReorderKeys
         val anomalyKeys = dismissedAnomalyKeys
         val anomaliesFailed = insightItemsFailed || insightMovementsFailed
@@ -972,6 +971,7 @@ class DashboardViewModel internal constructor(
                                 currentStockMilli = item.currentStockMilli,
                                 currentReorderPointMilli = item.reorderPointMilli,
                                 supplierId = item.supplierId,
+                                oldestBeforeWindowMillis = earlier[item.id],
                             )
                         }
                         worker.ensureActive()

@@ -40,6 +40,13 @@ interface PurchaseOrderDao {
     @Query("UPDATE purchase_orders SET po_number = :number WHERE company_id = :companyId AND id = :id")
     suspend fun updatePoNumber(companyId: String, id: String, number: String)
 
+    @Query("""
+        SELECT * FROM purchase_orders
+        WHERE company_id = :companyId AND deleted_at IS NULL AND status IN (:statuses)
+        ORDER BY created_at DESC, id DESC
+    """)
+    suspend fun liveHeaders(companyId: String, statuses: List<String>): List<PurchaseOrderEntity>
+
     @Query("SELECT COUNT(*) FROM purchase_orders WHERE company_id = :companyId AND deleted_at IS NULL")
     suspend fun countLiveByCompany(companyId: String): Int
 
@@ -203,19 +210,19 @@ interface PurchaseOrderDao {
      */
     @Query(
         """
-        SELECT r.id AS id, r.receipt_number AS receiptNumber, r.voucher_id AS voucherId,
+        SELECT r.purchase_order_id AS orderId, r.id AS id, r.receipt_number AS receiptNumber, r.voucher_id AS voucherId,
                v.voucher_number AS voucherNo, r.total_amount_paise AS totalAmountPaise,
                r.notes AS notes, r.created_at AS createdAt
         FROM purchase_order_receipts r
         LEFT JOIN vouchers v ON v.id = r.voucher_id AND v.company_id = r.company_id
           AND v.deleted_at IS NULL
-        WHERE r.company_id = :companyId AND r.purchase_order_id = :poId AND r.deleted_at IS NULL
+        WHERE r.company_id = :companyId AND r.purchase_order_id IN (:poIds) AND r.deleted_at IS NULL
         ORDER BY r.receipt_number DESC
         """,
     )
     suspend fun listReceiptsWithVoucherNo(
         companyId: String,
-        poId: String,
+        poIds: List<String>,
     ): List<PurchaseOrderReceiptRow>
 
     /**
@@ -288,6 +295,7 @@ data class SubmittedPoForAlert(
 
 /** One receipt row with its joined live voucher number (null when gone). */
 data class PurchaseOrderReceiptRow(
+    val orderId: String,
     val id: String,
     val receiptNumber: Int,
     val voucherId: String?,

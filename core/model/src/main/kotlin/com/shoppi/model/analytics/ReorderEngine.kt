@@ -26,6 +26,7 @@ data class ReorderItemInput(
     val currentStockMilli: Long,
     val currentReorderPointMilli: Long,
     val supplierId: String?,
+    val oldestBeforeWindowMillis: Long? = null,
 )
 
 /**
@@ -144,9 +145,10 @@ fun calculateReorderQuantity(avgDailyConsumptionMilli: Double, leadTimeDays: Int
 private fun confidenceFor(
     movements: List<ReorderMovementInput>,
     nowMillis: Long,
+    oldestBeforeWindowMillis: Long?,
 ): ConfidenceLevel {
-    if (movements.isEmpty()) return ConfidenceLevel.LOW
-    val oldestMillis = movements.minOf { it.createdAtMillis }
+    val oldestMillis = oldestBeforeWindowMillis ?: movements.minOfOrNull { it.createdAtMillis }
+        ?: return ConfidenceLevel.LOW
     val historyDays = fullDaysBetween(oldestMillis, nowMillis, ZoneId.systemDefault())
     return when {
         historyDays >= 60L -> ConfidenceLevel.HIGH
@@ -190,7 +192,7 @@ private fun analyzeItem(
         suggestedReorderQuantityMilli = suggestedReorderQuantity,
         avgDailyConsumptionMilli = avgDailyConsumption,
         daysUntilStockout = daysUntilStockout,
-        confidence = confidenceFor(itemMovements, nowMillis),
+        confidence = confidenceFor(itemMovements, nowMillis, item.oldestBeforeWindowMillis),
         leadTimeDays = leadTimeDays,
     )
 }
