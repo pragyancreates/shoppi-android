@@ -4,12 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -98,7 +96,6 @@ fun DashboardHost(
         dashboardViewModel.onResume()
         onPauseOrDispose { dashboardViewModel.onPause() }
     }
-    val state by dashboardViewModel.uiState.collectAsStateWithLifecycle()
 
     if (role == null) {
         Box(
@@ -111,7 +108,7 @@ fun DashboardHost(
     }
 
     DashboardScreen(
-        state = state,
+        state = dashboardViewModel.uiState,
         onMetricTap = onMetricTap,
         onItemTap = onItemTap,
         onCreatePo = onCreatePo,
