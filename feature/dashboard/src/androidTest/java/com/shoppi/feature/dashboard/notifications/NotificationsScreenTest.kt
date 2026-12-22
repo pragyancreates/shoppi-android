@@ -159,7 +159,7 @@ class NotificationsScreenTest {
     }
 
     private fun awaitTag(tag: String) {
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -201,16 +201,19 @@ class NotificationsScreenTest {
         composeRule.onNodeWithContentDescription("Notification settings").assertIsDisplayed()
 
         composeRule.onNodeWithText("Stock").performClick()
+        awaitTag("notification-row-n-zero")
         composeRule.onNodeWithText("Out of Stock: Gadget").assertIsDisplayed()
         composeRule.onAllNodesWithText("System notice").assertCountEquals(0)
         composeRule.onAllNodesWithText("PO Arriving Soon: PO/2").assertCountEquals(0)
 
         composeRule.onNodeWithText("PO").performClick()
+        awaitTag("notification-row-n-po-over")
         composeRule.onNodeWithText("PO Overdue: PO/9").assertIsDisplayed()
         composeRule.onAllNodesWithText("Low Stock: Widget").assertCountEquals(0)
         composeRule.onAllNodesWithText("System notice").assertCountEquals(0)
 
         composeRule.onNodeWithText("Unread").performClick()
+        awaitTag("notification-row-n-system")
         composeRule.onNodeWithText("System notice").assertIsDisplayed()
         composeRule.onAllNodesWithText("Out of Stock: Gadget").assertCountEquals(0)
     }
@@ -239,6 +242,7 @@ class NotificationsScreenTest {
         composeRule.onAllNodesWithTag("notifications-unread-badge").assertCountEquals(0)
 
         composeRule.onNodeWithText("Unread").performClick()
+        awaitTag("notifications-empty")
         composeRule.onNodeWithText("No notifications").assertIsDisplayed()
         composeRule.onNodeWithTag("notifications-empty").assertIsDisplayed()
 

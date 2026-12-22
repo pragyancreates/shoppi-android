@@ -1,5 +1,8 @@
 package com.shoppi.feature.dashboard.notifications
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.paging.cachedIn
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +58,9 @@ class NotificationsViewModel internal constructor(
     )
 
     private var generation = pageScope()
-    internal var pages = notificationRepository.pages(companyId, NotificationTab.ALL).cachedIn(generation)
+    // A rapid All -> Stock -> All can conflate to the same tab before composition.
+    // Observe the generation itself so the cancelled cache is never reused.
+    internal var pages by mutableStateOf(notificationRepository.pages(companyId, NotificationTab.ALL).cachedIn(generation))
         private set
 
     private var observeJob: kotlinx.coroutines.Job? = null

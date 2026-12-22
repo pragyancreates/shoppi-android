@@ -111,7 +111,7 @@ fun NotificationsHost(
         },
     )
     val state by notificationsViewModel.uiState.collectAsStateWithLifecycle()
-    val pages = androidx.compose.runtime.key(state.tab) {
+    val pages = androidx.compose.runtime.key(notificationsViewModel.pages) {
         notificationsViewModel.pages.collectAsLazyPagingItems()
     }
     val loads = pages.loadState
