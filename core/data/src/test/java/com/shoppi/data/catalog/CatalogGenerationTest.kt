@@ -1,6 +1,8 @@
 package com.shoppi.data.catalog
 
 import androidx.paging.PagingSource
+import androidx.paging.PagingConfig
+import androidx.paging.PagingState
 import com.shoppi.database.entity.StockItemEntity
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -9,8 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CatalogGenerationTest {
-    @Test fun twentyPagesAndConcurrentCountsShareOneBuildAndOwnOnlyTheirSlices() = runBlocking {
-        val item = StockItemEntity(
+    private val item = StockItemEntity(
             id = "a", companyId = "shop", sku = "A", barcode = null, barcodeKey = null, name = "A",
             brand = null, modelNo = null, categoryId = "cat", sourceName = "manual", hsnSac = null,
             gstRateBp = 1800L, unit = "pcs", currentStockMilli = 0L, reorderPointMilli = 1000L,
@@ -18,6 +19,21 @@ class CatalogGenerationTest {
             isStockTracked = true, attributesJson = "{}", presetKey = null, modelNoNotApplicable = false,
             needsReview = false, tallyGuid = null, createdAt = 1L, updatedAt = 1L, rowVersion = 3L, deletedAt = null,
         )
+
+    @Test fun refreshUsesAbsoluteAnchorAfterLeadingPagesDrop() = runBlocking {
+        val rows = List(173) { item.copy(id = it.toString()) }
+        val source = CatalogGeneration {
+            CatalogSnapshot(rows, CatalogCounts(rows.size, 0, rows.size), emptySet())
+        }.pagingSource()
+        val config = PagingConfig(pageSize = 20, initialLoadSize = 60, enablePlaceholders = false)
+        for (offset in listOf(0, 100)) {
+            val page = source.load(PagingSource.LoadParams.Refresh(offset, 20, false)) as PagingSource.LoadResult.Page
+            val state = PagingState(listOf(page), 7, config, 0)
+            assertEquals(if (offset == 0) 0 else 80, source.getRefreshKey(state))
+        }
+    }
+
+    @Test fun twentyPagesAndConcurrentCountsShareOneBuildAndOwnOnlyTheirSlices() = runBlocking {
         val rows = MutableList(2000) { item.copy(id = it.toString()) }
         var builds = 0
         val generation = CatalogGeneration {
