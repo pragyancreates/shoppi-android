@@ -24,9 +24,12 @@ import androidx.paging.PagingState
 import com.shoppi.model.search.CustomerMatchKind
 import com.shoppi.model.search.SearchableCustomer
 import com.shoppi.model.search.rankCustomers
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -78,6 +81,8 @@ class PartyRepository(
     private val clock: Clock,
     private val softDelete: SoftDelete,
     private val permissionAllows: (Role, Permission) -> Boolean = RolePermissions::allows,
+    /** Dispatcher for grouped-summary query orchestration + merge loops (Step 10: never on the collector/search thread). */
+    private val mergeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
 
     suspend fun createCustomer(companyId: String, role: Role, input: CustomerInput): PartyResult {
@@ -480,10 +485,17 @@ class PartyRepository(
 
     // ---------- reads (Task 4) ----------
 
-    /** Live customers of the company, name order, with derived debt. */
+    /**
+     * Live customers of the company, name order, with derived debt.
+     * Reacts ONLY to party-row changes (the existing trigger,
+     * deliberately unchanged): invoice- or receipt-only writes do
+     * not re-emit, so opening-paid figures can lag receipt-only
+     * updates until the next party emission. The paging and
+     * invoice-search paths recompute fresh per load/call instead.
+     */
     fun observeCustomers(companyId: String): Flow<List<CustomerDebtSummary>> =
         partyDao.observeLiveByCompany(companyId, TYPE_CUSTOMER).map { parties ->
-            parties.toCustomerDebtSummaries()
+            groupedCustomerSummaries(companyId, parties)
         }
 
     /**
@@ -510,8 +522,7 @@ class PartyRepository(
         sortKey: CustomerSort = CustomerSort.SPEND,
         ascending: Boolean = false,
     ): PagingSource<Int, CustomerDirectoryRow> = CustomerCandidatePagingSource {
-        val summaries = partyDao.getLiveByCompany(companyId, TYPE_CUSTOMER)
-            .toCustomerDebtSummaries()
+        val summaries = loadGroupedCustomerSummaries(companyId)
         if (query.isNotBlank()) {
             rankedCustomerRows(summaries, query, summaries.size)
         } else {
@@ -571,23 +582,28 @@ class PartyRepository(
      * [observeCustomers] flow), capped at the web combobox limit
      * of 20. A blank query returns the first 20 live customers in
      * name order with no similar flags. Shared rank logic lives in
-     * [rankedCustomerRows] so the two paths cannot drift.
+     * [rankedCustomerRows] so the two paths cannot drift. Ranking
+     * and the blank-query sort run on [mergeDispatcher] (the same
+     * match, ordering and limit as before, off the caller's
+     * thread); cancellation propagates through the withContext.
      */
     suspend fun searchCustomersForInvoice(
         companyId: String,
         query: String,
     ): List<CustomerDirectoryRow> {
-        val summaries = partyDao.getLiveByCompany(companyId, TYPE_CUSTOMER)
-            .toCustomerDebtSummaries()
-        if (query.isBlank()) {
-            return summaries.sortedWith(
-                compareBy<CustomerDebtSummary> { it.name.lowercase(Locale.ROOT) }
-                    .thenBy { it.partyId },
-            ).take(INVOICE_CUSTOMER_SEARCH_LIMIT).map {
-                CustomerDirectoryRow(summary = it, similar = false)
+        val summaries = loadGroupedCustomerSummaries(companyId)
+        return withContext(mergeDispatcher) {
+            if (query.isBlank()) {
+                summaries.sortedWith(
+                    compareBy<CustomerDebtSummary> { it.name.lowercase(Locale.ROOT) }
+                        .thenBy { it.partyId },
+                ).take(INVOICE_CUSTOMER_SEARCH_LIMIT).map {
+                    CustomerDirectoryRow(summary = it, similar = false)
+                }
+            } else {
+                rankedCustomerRows(summaries, query, INVOICE_CUSTOMER_SEARCH_LIMIT)
             }
         }
-        return rankedCustomerRows(summaries, query, INVOICE_CUSTOMER_SEARCH_LIMIT)
     }
 
     private fun rankedCustomerRows(
@@ -772,44 +788,63 @@ class PartyRepository(
             orderCount = invoiceDao.orderCount(companyId, id, nameKey),
         )
 
-    private fun PartyEntity.toCustomerDebtSummary(
-        openingPaidPaise: Long,
-        invoiceDebtPaise: Long,
-        spendPaise: Long,
-        orderCount: Int,
-    ): CustomerDebtSummary {
-        val openingPaid = openingPaidPaise
-        val openingDuePaise = maxOf(openingBalancePaise - openingPaid, 0L)
-        return CustomerDebtSummary(
-            partyId = id,
-            name = name,
-            phone = phone,
-            email = email,
-            address = address,
-            city = city,
-            state = state,
-            stateCode = stateCode,
-            gstin = gstin,
-            openingBalancePaise = openingBalancePaise,
-            openingPaidPaise = openingPaid,
-            openingDuePaise = openingDuePaise,
-            invoiceDebtPaise = invoiceDebtPaise,
-            totalDebtPaise = openingDuePaise + invoiceDebtPaise,
-            openingBalanceDate = openingBalanceDate,
-            openingBalanceNote = openingBalanceNote,
-            isActive = isActive,
-            spendPaise = spendPaise,
-            orderCount = orderCount,
+    /**
+     * Grouped directory summaries (Step 10): a constant THREE
+     * aggregate queries independent of party count - the
+     * customer-scoped [ReceiptAllocationDao.customerOpeningPaidByParty]
+     * (live parties joined before the SUM; the ledger's
+     * openingPaidByParty is untouched for its own readers), the
+     * focused app-only [InvoiceDao.invoiceDebtByParty] (never
+     * ledgerAggByParty, whose unrelated all-invoices sales SUM
+     * could overflow) and the single-statement
+     * [InvoiceDao.customerSpendByParty] - merged by the pure
+     * [mergeCustomerDebtSummaries]. On a static snapshot, results
+     * are identical to running the per-party oracle above over
+     * every supplied party (pinned differentially against
+     * [customerById] in PartyInvoiceDebtTest); equivalence is
+     * claimed on static snapshots only (see below). Query
+     * orchestration and the merge loop run on [mergeDispatcher],
+     * so collectors and the invoice search never loop over
+     * parties on their own thread (Room still executes each
+     * query on its executor).
+     *
+     * No read transaction is taken: Room's withTransaction
+     * would hold its transaction lock for read-only work, and
+     * [observeCustomers] cannot span a flow emission snapshot
+     * in any case. Each statement is atomic; a write landing
+     * between statements can tear one emission (the next
+     * parties emission / load recomputes everything), the same
+     * class of race the per-party oracle had with a narrower
+     * window.
+     */
+    private suspend fun groupedCustomerSummaries(
+        companyId: String,
+        parties: List<PartyEntity>,
+    ): List<CustomerDebtSummary> = withContext(mergeDispatcher) {
+        if (parties.isEmpty()) {
+            return@withContext emptyList<CustomerDebtSummary>()
+        }
+        val openingPaidByParty = receiptAllocationDao
+            .customerOpeningPaidByParty(companyId, TYPE_CUSTOMER)
+            .associate { it.partyId to it.openingPaidPaise }
+        val invoiceDebtByParty = invoiceDao.invoiceDebtByParty(companyId, TYPE_CUSTOMER)
+            .associate { it.partyId to it.invoiceDebtPaise }
+        val spendByParty = invoiceDao.customerSpendByParty(companyId, TYPE_CUSTOMER)
+            .associate { it.partyId to it }
+        mergeCustomerDebtSummaries(
+            parties = parties,
+            openingPaidByParty = openingPaidByParty,
+            invoiceDebtByParty = invoiceDebtByParty,
+            spendByParty = spendByParty,
         )
     }
 
-    private suspend fun List<PartyEntity>.toCustomerDebtSummaries(): List<CustomerDebtSummary> {
-        val summaries = ArrayList<CustomerDebtSummary>(size)
-        for (party in this) {
-            summaries += party.toCustomerDebtSummary()
-        }
-        return summaries
-    }
+    /** Fresh live-customer read + [groupedCustomerSummaries] for the paging and invoice-search loads. */
+    private suspend fun loadGroupedCustomerSummaries(companyId: String): List<CustomerDebtSummary> =
+        groupedCustomerSummaries(
+            companyId,
+            partyDao.getLiveByCompany(companyId, TYPE_CUSTOMER),
+        )
 
     private fun PartyEntity.toSupplierListItem(itemCount: Int): SupplierListItem =
         SupplierListItem(

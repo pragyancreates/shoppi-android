@@ -152,6 +152,34 @@ interface ReceiptAllocationDao {
         """,
     )
     fun observeOpeningPaidByParty(companyId: String): Flow<List<PartyAmount>>
+
+    /**
+     * Customer-directory grouped form of [openingPaidPaise]
+     * (Step 10 v2): the same opening-allocation predicate, but
+     * scoped to live [partyType] parties of this company BEFORE
+     * the SUM - the parties join admits only rows whose receipt
+     * party is a live party of the requested type in this
+     * company, so supplier, tombstoned, other-company and
+     * dangling receipt parties produce no group and an unrelated
+     * group's SUM cannot overflow the customer read. The ledger
+     * readers above ([openingPaidByParty] and its reactive form)
+     * are deliberately untouched.
+     */
+    @Query(
+        """
+        SELECT p.id AS party_id, COALESCE(SUM(ra.amount_paise), 0) AS opening_paid_paise
+        FROM receipt_allocations ra
+        JOIN receipts r ON r.id = ra.receipt_id
+        JOIN parties p ON p.id = r.party_id
+          AND p.company_id = :companyId AND p.party_type = :partyType
+          AND p.deleted_at IS NULL
+        WHERE ra.company_id = :companyId AND ra.allocation_type = 'opening'
+          AND r.company_id = :companyId AND r.party_id IS NOT NULL
+          AND r.deleted_at IS NULL AND ra.deleted_at IS NULL
+        GROUP BY p.id
+        """,
+    )
+    suspend fun customerOpeningPaidByParty(companyId: String, partyType: String): List<PartyAmount>
 }
 
 /** One [ReceiptAllocationDao.openingPaidByParty] projection row. */
