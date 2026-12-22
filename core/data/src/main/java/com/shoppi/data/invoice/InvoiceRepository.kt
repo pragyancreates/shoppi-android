@@ -952,6 +952,9 @@ class InvoiceRepository(
 
     // ---------- reads (Task 4) ----------
 
+    suspend fun listRevision(companyId: String): InvoiceRevision =
+        transactionRunner.inTransaction { it.invoiceRevision(companyId) }
+
     /**
      * SQL offset paging. Order is invoice_date DESC, id DESC
      * (web useInvoices). [query] matches web search_text
@@ -971,7 +974,7 @@ class InvoiceRepository(
         return InvoiceSqlPagingSource { offset, limit ->
             // Room serializes writer transactions, including concurrent loads of this source.
             transactionRunner.inTransaction { db ->
-                val current = db.invoiceRevision()
+                val current = db.invoiceRevision(companyId)
                 val dao = db.invoiceDao()
                 if (revision == null) {
                     total = dao.countForListQuery(companyId, pattern, status?.name)

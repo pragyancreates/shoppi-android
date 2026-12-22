@@ -85,9 +85,11 @@ class CloudImportRepositoryTest {
 
     @Test
     fun happyPathImportsAllTablesReconcilesSyncStateAndWritesNoOutbox(): Unit = runBlocking {
+        val revisions = com.shoppi.data.invoiceCheck(db, COMPANY_ID)
         val bundle = mapped(fullDownload())
 
         val result = repository().importStore(bundle, ImportTarget.FIRST_RUN, ADMIN_ID)
+        revisions(true)
 
         val success = result as? CloudImportResult.Success
         assertThat(success).isNotNull()
@@ -255,6 +257,7 @@ class CloudImportRepositoryTest {
 
     @Test
     fun tamperedGrandTotalFailsWithSumMismatchAndCompleteRollback(): Unit = runBlocking {
+        val revisions = com.shoppi.data.invoiceCheck(db, COMPANY_ID)
         val good = mapped(fullDownload())
         val tampered = good.copy(
             derivations = good.derivations.copy(invoiceGrandTotalPaise = good.derivations.invoiceGrandTotalPaise + 1),
@@ -262,6 +265,7 @@ class CloudImportRepositoryTest {
         val before = snapshot()
 
         val result = repository().importStore(tampered, ImportTarget.FIRST_RUN, ADMIN_ID)
+        revisions(false)
 
         assertThat((result as CloudImportResult.Failure).reason).isInstanceOf(CloudImportFailure.SumMismatch::class.java)
         assertThat(snapshot()).isEqualTo(before)

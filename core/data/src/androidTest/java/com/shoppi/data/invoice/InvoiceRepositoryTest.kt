@@ -987,7 +987,9 @@ class InvoiceRepositoryTest {
         db.syncOutboxDao().markConflict(createOp.opId, "Invoice number ${saved.invoiceNo} is already in use.")
         assertThat(repository.isLocallyOnlyInvoice(SEED_ID, saved.invoiceId)).isTrue()
 
+        val revisions = com.shoppi.data.invoiceCheck(db, SEED_ID)
         val result = repository.renumberInvoice(SEED_ID, Role.ADMIN, saved.invoiceId, "INV/20260115/099")
+        revisions(true)
 
         assertThat(result).isEqualTo(RenumberInvoiceResult.Success("INV/20260115/099"))
         assertThat(db.invoiceDao().getById(SEED_ID, saved.invoiceId)!!.invoiceNo)

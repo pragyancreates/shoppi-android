@@ -104,6 +104,7 @@ class PurchaseOrderReceiveTest {
 
     @Test
     fun fullReceivePostsStockCostMovementsVoucherReceiptAndOutboxInPinnedOrder(): Unit = runBlocking {
+        val revisions = com.shoppi.data.invoiceCheck(db, SEED_ID)
         seedCompanyAndCatalog()
         val repository = repository()
         val created = createPo(
@@ -131,6 +132,7 @@ class PurchaseOrderReceiveTest {
         )
 
         val received = assertReceived(result)
+        revisions(false)
         assertThat(received.receiptNumber).isEqualTo(1)
         assertThat(received.voucherNo).isEqualTo("PO/1")
         // 2.5 x 1001p = 2502.5p -> HALF_UP 2503; 2 x 5000p = 10000.

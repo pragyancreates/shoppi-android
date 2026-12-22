@@ -81,10 +81,12 @@ class InvoiceListViewModelTest {
         val initialSizes = mutableListOf<Int>()
         val draftFlow = MutableStateFlow<InvoiceDraftEntity?>(null)
         var deleteDraftCalls = 0
+        var writes = 0L
 
         fun newViewModel(companyId: String = "company-1"): InvoiceListViewModel =
             InvoiceListViewModel(
                 companyId = companyId,
+                listRevision = { com.shoppi.database.InvoiceRevision(it, writes) },
                 pagingFlow = { cid, query, status, size ->
                     initialSizes += size
                     queries += RecordedQuery(cid, query, status)
@@ -237,12 +239,53 @@ class InvoiceListViewModelTest {
     }
 
     @Test
+    fun returnPresentsSavedPaidAndDeletedRowsWithoutManualRefresh() = runTest(dispatcher) {
+        val fake = FakeInvoices()
+        val vm = fake.newViewModel()
+        val presenter = object : PagingDataPresenter<InvoiceListRow>(dispatcher) {
+            override suspend fun presentPagingDataEvent(event: PagingDataEvent<InvoiceListRow>) = Unit
+        }
+        backgroundScope.launch { vm.items.collectLatest { presenter.collectFrom(it) } }
+        vm.onListResumed()
+        testScheduler.advanceTimeBy(1)
+        fun returnAfter(write: () -> Unit): List<InvoiceListRow> {
+            vm.onListLeft()
+            write()
+            fake.writes++
+            vm.onListResumed()
+            testScheduler.advanceTimeBy(1)
+            return presenter.snapshot().items
+        }
+        val saved = row("new", "INV-1", "Buyer", PaymentStatus.UNPAID)
+        assertThat(returnAfter { fake.rows += saved }).containsExactly(saved)
+        val paid = row("new", "INV-1", "Buyer", PaymentStatus.PAID)
+        assertThat(returnAfter { fake.rows[0] = paid }).containsExactly(paid)
+        assertThat(returnAfter { fake.rows.clear() }).isEmpty()
+        assertThat(fake.queries).hasSize(4)
+    }
+
+    @Test
+    fun unchangedDetailReturnKeepsTheExistingPager() {
+        val fake = FakeInvoices()
+        val vm = fake.newViewModel()
+        vm.onListResumed()
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.onStatusChange(null)
+        vm.onDetailOpened(50)
+        vm.onListLeft()
+        vm.onListResumed()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.initialSizes).containsExactly(25)
+    }
+
+    @Test
     fun detailReturnRestoresLoadedRangeOnceAndSearchStartsSmall() {
         val fake = FakeInvoices()
         val vm = fake.newViewModel()
         vm.onListResumed()
         dispatcher.scheduler.advanceUntilIdle()
         vm.onDetailOpened(50)
+        fake.writes++
         vm.onListLeft()
         vm.onListResumed()
         dispatcher.scheduler.advanceUntilIdle()
@@ -374,6 +417,7 @@ class InvoiceListViewModelTest {
         // Saved row lands while the list is off-screen, then the
         // list is returned to (same VM lifetime, no relaunch).
         fake.rows += row("inv-2", "INV-2026-002", "Bina Stores", PaymentStatus.UNPAID)
+        fake.writes++
         viewModel.onListLeft()
         viewModel.onListResumed()
         dispatcher.scheduler.advanceUntilIdle()
@@ -398,6 +442,7 @@ class InvoiceListViewModelTest {
         val before = fake.queries.size
 
         fake.rows += row("inv-2", "INV-2026-002", "Bina Stores", PaymentStatus.UNPAID)
+        fake.writes++
         viewModel.markVisitedForRestoredBackStack()
         viewModel.onListResumed()
         dispatcher.scheduler.advanceUntilIdle()
@@ -416,6 +461,7 @@ class InvoiceListViewModelTest {
         val before = fake.queries.size
 
         viewModel.onListLeft()
+        fake.writes++
         viewModel.onListResumed()
         dispatcher.scheduler.advanceUntilIdle()
 
