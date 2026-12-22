@@ -334,7 +334,7 @@ class DashboardScreenTest {
     }
 
     private fun awaitMetricTotal() {
-        // Cold encrypted database + debug Compose startup on API 28.
+        // Allow for cold encrypted database and debug Compose startup.
         composeRule.waitUntil(timeoutMillis = 45_000) {
             composeRule.onAllNodesWithTag("metric-total-value", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
