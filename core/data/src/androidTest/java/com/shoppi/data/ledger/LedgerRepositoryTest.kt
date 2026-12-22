@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.paging.PagingSource
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -89,23 +90,27 @@ class LedgerRepositoryTest {
     fun twentyAppendsReuseOrderedRowsAndReleaseUnpagedRows() {
         val retained = runBlocking {
             db.companyDao().insert(seedCompany(SEED_ID))
-            val ids = (100..121).map { "p$it" }
-            for (id in ids.reversed()) {
-                db.partyDao().insert(customer(id = id, name = id, phone = null))
-                seedInvoice(id, "INV/$id", "2026-01-01", 100L, 0L, ids.first())
+            val ids = (100..539).map { "p$it" }
+            db.withTransaction {
+                for (id in ids.reversed()) {
+                    db.partyDao().insert(customer(id = id, name = id, phone = null))
+                }
+                for (id in ids.reversed()) {
+                    seedInvoice(id, "INV/$id", "2026-01-01", 100L, 0L, ids.first())
+                }
             }
             suspend fun <T : Any> checkPages(source: PagingSource<Int, T>, id: (T) -> String):
                 Pair<List<List<T>>, java.lang.ref.WeakReference<T>> {
                 suspend fun page(n: Int) = (source.load(
-                    if (n == 0) PagingSource.LoadParams.Refresh(null, 1, false)
-                    else PagingSource.LoadParams.Append(n, 1, false),
+                    if (n == 0) PagingSource.LoadParams.Refresh(null, 20, false)
+                    else PagingSource.LoadParams.Append(n * 20, 20, false),
                 ) as PagingSource.LoadResult.Page).also {
                     assertThat(it.itemsBefore + it.data.size + it.itemsAfter).isEqualTo(ids.size)
                 }.data
                 val pages = List(21) { page(it) }
-                assertThat(pages.flatten().map(id)).containsExactlyElementsIn(ids.take(21)).inOrder()
-                assertThat(page(20).single()).isSameInstanceAs(pages.last().single())
-                return pages to java.lang.ref.WeakReference(page(21).single())
+                assertThat(pages.flatten().map(id)).containsExactlyElementsIn(ids.take(420)).inOrder()
+                assertThat(page(20).last()).isSameInstanceAs(pages.last().last())
+                return pages to java.lang.ref.WeakReference(page(21).last())
             }
             val ledger = ledgerRepository()
             listOf(
