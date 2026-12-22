@@ -441,7 +441,7 @@ class ReceivePaymentViewModelTest {
     @Test
     fun `picker filters by name or phone substring and caps at twenty`() = runTest(dispatcher) {
         val env = FakeEnvironment()
-        val many = (1..25).map { i ->
+        val many = (1..1999).map { i ->
             summary("c$i", "Customer $i", phone = "90000000${100 + i}", totalDebtPaise = 1_000L)
         }
         env.customers.value = many + listOf(
@@ -452,8 +452,14 @@ class ReceivePaymentViewModelTest {
 
         assertThat(vm.uiState.value.customerResults).hasSize(20)
 
+        vm.onSearchChange("none")
+        dispatcher.scheduler.advanceTimeBy(100)
         vm.onSearchChange("zebra")
-        advanceUntilIdle()
+        assertThat(vm.uiState.value.searchText).isEqualTo("zebra")
+        env.customers.value = env.customers.value.reversed()
+        dispatcher.scheduler.advanceTimeBy(250)
+        assertThat(vm.uiState.value.customerResults).hasSize(20)
+        dispatcher.scheduler.advanceTimeBy(51)
         assertThat(vm.uiState.value.customerResults.map { it.partyId }).containsExactly("cx")
 
         vm.onSearchChange("12345")

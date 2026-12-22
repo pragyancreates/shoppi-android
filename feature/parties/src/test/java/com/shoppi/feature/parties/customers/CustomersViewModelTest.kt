@@ -426,10 +426,14 @@ class CustomersViewModelTest {
         val viewModel = fake.newViewModel()
         dispatcher.scheduler.advanceUntilIdle()
 
+        viewModel.onEvent(CustomersEvent.SearchChanged("Ji"))
+        dispatcher.scheduler.advanceTimeBy(100)
         viewModel.onEvent(CustomersEvent.SearchChanged("Jibon"))
-        dispatcher.scheduler.advanceUntilIdle()
-
         assertThat(viewModel.uiState.value.query).isEqualTo("Jibon")
+        dispatcher.scheduler.advanceTimeBy(250)
+        assertThat(fake.queries.map { it.query }).containsExactly("")
+        dispatcher.scheduler.advanceTimeBy(51)
+        assertThat(fake.queries).hasSize(2)
         assertThat(fake.queries.last().query).isEqualTo("Jibon")
         assertThat(fake.queries.last().companyId).isEqualTo("company-1")
     }
