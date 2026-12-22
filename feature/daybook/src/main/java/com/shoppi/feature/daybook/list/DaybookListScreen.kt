@@ -141,6 +141,7 @@ fun DaybookListScreen(
     onExportPdf: () -> Unit = {},
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val searchText by viewModel.searchText.collectAsStateWithLifecycle()
     val queryGeneration by viewModel.queryGeneration.collectAsStateWithLifecycle()
     val preset by viewModel.preset.collectAsStateWithLifecycle()
     val header by viewModel.header.collectAsStateWithLifecycle()
@@ -414,7 +415,7 @@ fun DaybookListScreen(
             }
 
             ShoppiSearchField(
-                value = query.search,
+                value = searchText,
                 onValueChange = viewModel::onSearchChange,
                 placeholder = "Search party, voucher no, item...",
                 modifier = Modifier

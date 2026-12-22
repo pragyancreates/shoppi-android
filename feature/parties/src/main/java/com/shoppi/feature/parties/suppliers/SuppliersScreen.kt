@@ -279,7 +279,7 @@ fun SuppliersScreen(
                     }
                 }
                 ShoppiSearchField(
-                    value = state.searchQuery,
+                    value = state.searchText,
                     onValueChange = { text -> onEvent(SuppliersEvent.SearchChanged(text)) },
                     placeholder = "Search suppliers\u2026",
                     modifier = Modifier

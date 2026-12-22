@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -294,6 +295,19 @@ class LedgersNavHostTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun searchAndClearRestoreLedgerRow() {
+        setLedgersContent(mutableStateOf<LedgersOpenRequest?>(null), onConsumed = {})
+        fun awaitTag(tag: String) = composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        awaitTag("ledgerRow-cust-1")
+        composeRule.onNodeWithTag("ledgerSearchField").performTextReplacement("zzzznope")
+        awaitTag("ledgerEmptyState")
+        composeRule.onNodeWithTag("ledgerSearchField").performTextReplacement("")
+        awaitTag("ledgerRow-cust-1")
     }
 
     @Test

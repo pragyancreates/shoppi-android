@@ -244,7 +244,14 @@ class DaybookListViewModelTest {
         val viewModel = fake.newViewModel()
         dispatcher.scheduler.advanceUntilIdle()
 
+        viewModel.onSearchChange("  a")
+        dispatcher.scheduler.advanceTimeBy(100)
         viewModel.onSearchChange("  acme ")
+        assertThat(viewModel.searchText.value).isEqualTo("  acme ")
+        dispatcher.scheduler.advanceTimeBy(250)
+        assertThat(fake.queries).hasSize(1)
+        dispatcher.scheduler.advanceTimeBy(51)
+        assertThat(fake.queries).hasSize(2)
         dispatcher.scheduler.advanceUntilIdle()
 
         // Raw storage (Dv5 deviation): the query keeps the spaces,

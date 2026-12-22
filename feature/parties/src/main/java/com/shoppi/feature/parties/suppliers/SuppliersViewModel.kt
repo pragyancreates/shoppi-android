@@ -18,6 +18,7 @@ import com.shoppi.model.purchase.SupplierPerformanceMetrics
 import com.shoppi.model.purchase.computeSupplierPerformance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -177,6 +178,7 @@ fun supplierConfirmButtonText(action: SupplierConfirmAction): String = when (act
  * spec D5).
  */
 data class SuppliersUiState(
+    val searchText: String = "",
     val searchQuery: String = "",
     val statusFilter: SupplierStatusFilter = SupplierStatusFilter.ALL,
     val page: Int = 0,
@@ -326,6 +328,7 @@ class SuppliersViewModel internal constructor(
     val effects: SharedFlow<String> = _effects.asSharedFlow()
 
     private var suppliersJob: Job? = null
+    private var pendingSearch: Job? = null
     private var detailJob: Job? = null
 
     // Deep-link request ids already applied (spec B6
@@ -340,8 +343,13 @@ class SuppliersViewModel internal constructor(
     fun onEvent(event: SuppliersEvent) {
         when (event) {
             is SuppliersEvent.SearchChanged -> {
-                // Web SuppliersTable onChange resets the page.
-                _uiState.update { it.copy(searchQuery = event.text, page = 0) }
+                _uiState.update { it.copy(searchText = event.text) }
+                pendingSearch?.cancel()
+                pendingSearch = viewModelScope.launch {
+                    delay(275)
+                    // Reset the page with the filter so the directory derives once.
+                    _uiState.update { it.copy(searchQuery = event.text, page = 0) }
+                }
             }
             is SuppliersEvent.StatusFilterChanged -> {
                 // Web pin: the route-level filter never touched the
