@@ -88,10 +88,14 @@ class NotificationsViewModelTest {
                 slowSave = false
                 kotlinx.coroutines.delay(100)
             }
-            check(!failWrites)
+            if (failWrites || failNextSave) {
+                failNextSave = false
+                error("injected save failure")
+            }
             savedPrefs += prefs
             storedPrefs = prefs
         }
+        var failNextSave = false
         override suspend fun generateAlerts(companyId: String, userId: String, todayKey: String, nowMillis: Long): Int {
             generateCalls += GenerateCall(companyId, userId, todayKey, nowMillis)
             if (generateFails) throw IllegalStateException("generator boom")
@@ -138,6 +142,22 @@ class NotificationsViewModelTest {
         assertThat(fake.storedPrefs.lowStock).isFalse()
         assertThat(nav).hasSize(1)
         assertThat(fake.generateCalls).hasSize(1)
+    }
+
+    @Test fun laterSaveExcludesFailedFieldAndRetryPreservesLaterSave() {
+        val fake = FakeNotificationRepository().apply { failNextSave = true }
+        val vm = newViewModel(fake)
+        vm.onPrefToggled(NotificationType.LOW_STOCK, false)
+        vm.onPrefToggled(NotificationType.ZERO_STOCK, false)
+        dispatcher.scheduler.advanceUntilIdle()
+        val partial = NotificationPrefs.FACTORY.copy(zeroStock = false)
+        assertThat(fake.storedPrefs).isEqualTo(partial)
+        assertThat(vm.uiState.value.prefs).isEqualTo(partial)
+        val failure = vm.uiState.value.failure!!
+        failure.retry()
+        failure.retry()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.savedPrefs).containsExactly(partial, partial.copy(lowStock = false)).inOrder()
     }
 
     @Test fun rapidChangesBeforeLoadRespectStoredFieldsAndSurviveRecreation() {

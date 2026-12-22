@@ -28,10 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
+import com.shoppi.designsystem.components.ShoppiAlertDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -172,19 +169,16 @@ fun NotificationsHost(
     }
     state.failure?.let { failure ->
         androidx.compose.runtime.key(failure) {
-            AlertDialog(
+            ShoppiAlertDialog(
                 onDismissRequest = failure.dismiss,
                 text = {
-                    androidx.compose.material3.Text(
-                        failure.message,
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
+                    androidx.compose.material3.Text(failure.message)
                 },
                 confirmButton = {
-                    TextButton(onClick = failure.retry) { androidx.compose.material3.Text("Retry") }
+                    ShoppiTextButton(text = "Retry", onClick = failure.retry)
                 },
                 dismissButton = {
-                    TextButton(onClick = failure.dismiss) { androidx.compose.material3.Text("Cancel") }
+                    ShoppiTextButton(text = "Cancel", onClick = failure.dismiss)
                 },
             )
         }
