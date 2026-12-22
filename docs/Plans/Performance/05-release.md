@@ -12,9 +12,9 @@ See the [ticket tracker](../../../.scratch/master-plan/map.md) for document, sca
 
 ## QA02 · Make exports restart-safe
 
-- [ ] Inspect catalog, suppliers, analytics and daybook CSV handlers and web csv.ts.
-- [ ] Store a small reference to an immutable export request. Stream output away from Main. Prevent duplicate picker launches and align names, filters and the intended snapshot. Clean temporary files safely.
-- [ ] Verify large export, rotate, process restart, cancel, no space and retry. Compare column order, paise precision, BOM, quotes, line breaks, Unicode and formula escaping byte for byte.
+- [x] Inspect catalog, suppliers, analytics and daybook CSV handlers and web csv.ts.
+- [x] Store a small reference to an immutable export request. Stream output away from Main. Prevent duplicate picker launches and align names, filters and the intended snapshot. Clean temporary files safely.
+- [x] Verify large export, rotate, process restart, cancel, no space and retry. Compare column order, paise precision, BOM, quotes, line breaks, Unicode and formula escaping byte for byte. [Evidence and simulation limits](../../verification/audit-release.md#qa02--ticket-39--csv-exports--2026-12-23).
 
 ## QA03 · Isolate shared files and print jobs
 
