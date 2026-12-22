@@ -129,7 +129,7 @@ data class SupplierSpendRow(
 
 /**
  * CSV export state machine (web tab-dependent export): [Ready]
- * carries the built content + filename for the screen's SAF
+ * carries the lazy rows + filename for the screen's SAF
  * CreateDocument write; [Exported] and [Error] are one-shot
  * messages the screen shows via snackbar then consumes back to
  * [Idle] through onExportMessageShown.
@@ -536,7 +536,7 @@ class AnalyticsViewModel(
     /**
      * Tab-dependent CSV export (web handleExportStock /
      * handleExportSupplier): an empty source yields the web error
-     * message, otherwise the built content + filename wait in
+     * message, otherwise the lazy rows + filename wait in
      * [AnalyticsExportState.Ready] for the screen's SAF write.
      */
     fun onExportCsv() {
@@ -563,20 +563,20 @@ class AnalyticsViewModel(
                 _uiState.value = current.copy(
                     export = AnalyticsExportState.Ready(
                         rows = {
-                        val itemsById = readyItems.associateBy { it.id }
-                        val csvMovements = readyMovements.asSequence().map { movement ->
-                            val item = itemsById[movement.itemId]
-                            AnalyticsCsvMovement(
-                                dateMillis = movement.createdAtMillis,
-                                itemName = item?.name ?: "",
-                                itemSku = item?.sku ?: "",
-                                kindLabel = exportKindLabel(movement.kind),
-                                quantityMilli = movement.quantityMilli,
-                                referenceNo = movement.referenceNo,
-                            )
-                        }
-                        stockRows(readyItems, csvMovements)
-                    },
+                            val itemsById = readyItems.associateBy { it.id }
+                            val csvMovements = readyMovements.asSequence().map { movement ->
+                                val item = itemsById[movement.itemId]
+                                AnalyticsCsvMovement(
+                                    dateMillis = movement.createdAtMillis,
+                                    itemName = item?.name ?: "",
+                                    itemSku = item?.sku ?: "",
+                                    kindLabel = exportKindLabel(movement.kind),
+                                    quantityMilli = movement.quantityMilli,
+                                    referenceNo = movement.referenceNo,
+                                )
+                            }
+                            stockRows(readyItems, csvMovements)
+                        },
                         fileName = "shoppi-analytics-$today.csv",
                     ),
                 )
