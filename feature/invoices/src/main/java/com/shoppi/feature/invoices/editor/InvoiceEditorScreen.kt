@@ -743,7 +743,11 @@ private fun EditorLineEditor(
                     ShoppiOutlinedButton(
                         text = listOfNotNull(item.name, item.modelNo)
                             .joinToString(" \u00b7 "),
-                        onClick = { viewModel.onDropdownPick(key, item) },
+                        onClick = {
+                            if (item in viewModel.uiState.value.dropdownSuggestions[key].orEmpty()) {
+                                viewModel.onDropdownPick(key, item)
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = ShoppiSpacing.extraSmall)
@@ -993,7 +997,11 @@ private fun EditorCatalogPanel(
                 ShoppiOutlinedButton(
                     text = listOfNotNull(item.name, item.modelNo)
                         .joinToString(" \u00b7 "),
-                    onClick = { viewModel.onCatalogSearchPick(item) },
+                    onClick = {
+                        if (item in viewModel.uiState.value.catalogSearchSuggestions) {
+                            viewModel.onCatalogSearchPick(item)
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = ShoppiSpacing.extraSmall)

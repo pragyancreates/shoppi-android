@@ -241,6 +241,25 @@ class InvoiceEditorViewModelTest {
         assertThat(vm.uiState.value.dropdownSuggestions[key].orEmpty()).isEmpty()
     }
 
+    @Test fun skuFillAndPriceEditsInvalidateOnlyAffectedInvoiceValues() {
+        val fake = FakeEditor()
+        fake.catalog += fake.item(selling = 11800)
+        val vm = fake.newViewModel()
+        val key = vm.uiState.value.lines.first().key
+        vm.onCodeSubmitted(key, " sku1 ")
+        assertThat(vm.uiState.value.lines.first().itemId).isEqualTo("item-1")
+        vm.onLineFieldChange(key, quantityText = "2", discountPercentText = "50")
+        val totals = vm.uiState.value.totals
+        assertThat(totals.taxablePaise).isEqualTo(10000L)
+        assertThat(totals.cgstPaise).isEqualTo(900L)
+        assertThat(totals.sgstPaise).isEqualTo(900L)
+        assertThat(totals.grandTotalPaise).isEqualTo(11800L)
+        vm.onAddLine()
+        val second = vm.uiState.value.lines.last()
+        vm.onLineDescriptionChange(key, "Other")
+        assertThat(vm.uiState.value.lines.last()).isSameInstanceAs(second)
+    }
+
     @Test fun autolinkByNamePreservesTypedRate() {
         val fake = FakeEditor()
         fake.catalog += fake.item()
