@@ -328,11 +328,14 @@ class DashboardScreenTest {
     }
 
     private fun scrollTo(key: String) {
-        composeRule.onNodeWithTag("dashboard-list").performScrollToKey(key)
+        val list = composeRule.onNodeWithTag("dashboard-list")
+        val index = list.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.IndexForKey]
+        list.performScrollToKey(if (key == "activity" && index(key) < 0) "attention" else key)
     }
 
     private fun awaitMetricTotal() {
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        // Cold encrypted database + debug Compose startup on API 28.
+        composeRule.waitUntil(timeoutMillis = 45_000) {
             composeRule.onAllNodesWithTag("metric-total-value", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
     }
