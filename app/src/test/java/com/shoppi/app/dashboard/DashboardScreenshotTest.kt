@@ -61,7 +61,7 @@ class DashboardScreenshotTest {
         compose.setContent {
             ShoppiTheme(darkTheme = darkTheme) {
                 DashboardScreen(
-                    state = fixtureState(),
+                    state = androidx.compose.runtime.remember { kotlinx.coroutines.flow.MutableStateFlow(fixtureState()) },
                     onMetricTap = {},
                     onItemTap = {},
                     onCreatePo = {},

@@ -3,7 +3,7 @@ name: JVM tests
 
 on:
   push:
-    branches: [ticket/05-crash-safe-restore, integration/05-crash-safe-restore]
+    branches: [ticket/05-crash-safe-restore, integration/05-crash-safe-restore, ticket-20-lazy-dashboard]
     paths-ignore: ['docs/**']
   workflow_dispatch:
     inputs:
@@ -53,6 +53,13 @@ jobs:
           --no-daemon --no-build-cache --no-configuration-cache
           --max-workers=2 --continue --console=plain
 
+      - if: github.ref_name == 'ticket-20-lazy-dashboard'
+        run: ./gradlew :feature:dashboard:assembleDebugAndroidTest --max-workers=2
+      - if: github.ref_name == 'ticket-20-lazy-dashboard'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-tests
+          path: feature/dashboard/build/outputs/apk/androidTest/debug/*.apk
       - if: inputs.invoice_apk
         run: ./gradlew :feature:invoices:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain
       - if: inputs.invoice_apk

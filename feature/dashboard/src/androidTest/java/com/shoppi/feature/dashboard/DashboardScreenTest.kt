@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -316,9 +317,18 @@ class DashboardScreenTest {
     }
 
     private fun awaitTag(tag: String) {
+        scrollTo(when {
+            tag.startsWith("activity") -> "activity"
+            tag.startsWith("quickadd") -> "quick-add"
+            else -> "attention"
+        })
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private fun scrollTo(key: String) {
+        composeRule.onNodeWithTag("dashboard-list").performScrollToKey(key)
     }
 
     private fun awaitMetricTotal() {
@@ -405,6 +415,7 @@ class DashboardScreenTest {
         awaitTag("quickadd-chip-television")
         composeRule.onNodeWithTag("quickadd-chip-television").performScrollTo().performClick()
         composeRule.onNodeWithTag("quickadd-all-presets").performScrollTo().performClick()
+        scrollTo("activity")
         composeRule.onNodeWithTag("activity-view-daybook").performScrollTo().performClick()
         awaitTag("po-panel-manage")
         composeRule.onNodeWithTag("po-panel-manage").performScrollTo().performClick()
@@ -425,12 +436,14 @@ class DashboardScreenTest {
         }
         setDashboardContent(role = Role.ADMIN, companyId = "company-2")
         awaitMetricTotal()
+        composeRule.onNodeWithText("No SKUs yet").assertIsDisplayed()
+        scrollTo("attention")
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("All clear \u2014 inventory is healthy").fetchSemanticsNodes().isNotEmpty()
         }
 
         composeRule.onNodeWithText("All clear \u2014 inventory is healthy").assertIsDisplayed()
-        composeRule.onNodeWithText("No SKUs yet").assertIsDisplayed()
+        scrollTo("activity")
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("No recent activity").fetchSemanticsNodes().isNotEmpty()
         }
@@ -537,7 +550,7 @@ class DashboardScreenTest {
         composeRule.setContent {
             ShoppiTheme {
                 DashboardScreen(
-                    state = state,
+                    state = androidx.compose.runtime.remember { kotlinx.coroutines.flow.MutableStateFlow(state) },
                     onMetricTap = {},
                     onItemTap = { itemTaps += it },
                     onCreatePo = {},
@@ -573,35 +586,37 @@ class DashboardScreenTest {
             onInsightsOpened = { insightsOpened++ },
         )
 
+        scrollTo("anomalies")
         composeRule.onNodeWithTag("dashboard-anomaly-section").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("dashboard-reorder-section").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Unusual stock movements").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("2 detected").performScrollTo().assertIsDisplayed()
+        scrollTo("reorder")
+        composeRule.onNodeWithTag("dashboard-reorder-section").assertIsDisplayed()
         composeRule.onNodeWithText("Suggested Orders & Restock").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Suggested reorder points based on turnover and lead times.")
             .performScrollTo().assertIsDisplayed()
 
         // Web order pin (spec 5.4): Quick Add, then anomaly, then reorder.
-        val quickAddY = composeRule.onNodeWithTag("quickadd-chip-television")
-            .fetchSemanticsNode().positionInRoot.y
-        val anomalyY = composeRule.onNodeWithTag("dashboard-anomaly-section")
-            .fetchSemanticsNode().positionInRoot.y
-        val reorderY = composeRule.onNodeWithTag("dashboard-reorder-section")
-            .fetchSemanticsNode().positionInRoot.y
-        assertTrue("quick-add above anomaly: $quickAddY < $anomalyY", quickAddY < anomalyY)
-        assertTrue("anomaly above reorder: $anomalyY < $reorderY", anomalyY < reorderY)
+        val index = composeRule.onNodeWithTag("dashboard-list").fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.IndexForKey]
+        assertTrue(index("quick-add") in 0 until index("anomalies"))
+        assertTrue(index("anomalies") < index("reorder"))
 
+        scrollTo("anomalies")
         composeRule.onNodeWithText("View all unusual movements").performScrollTo().performClick()
+        scrollTo("reorder")
         composeRule.onNodeWithText("View all suggestions").performScrollTo().performClick()
         assertEquals(2, insightsOpened)
 
         // Investigate routes to the alert's item; icon dismiss emits the alert.
+        scrollTo("anomalies")
         composeRule.onAllNodesWithText("Investigate")[0].performScrollTo().performClick()
         assertEquals(listOf("item-a1"), itemTaps)
         composeRule.onAllNodesWithContentDescription("Dismiss alert")[0].performScrollTo().performClick()
         assertEquals(listOf("mv-a1"), dismissedAlerts.map { it.movementId })
 
         // Reorder dismiss emits the analysis; Apply confirms through the dialog.
+        scrollTo("reorder")
         composeRule.onNodeWithText("Dismiss").performScrollTo().performClick()
         assertEquals(listOf("item-r1"), dismissedReorderIds)
         composeRule.onNodeWithText("Apply").performScrollTo().performClick()
@@ -620,6 +635,7 @@ class DashboardScreenTest {
             dismissedAlerts = mutableListOf(),
             onInsightsOpened = {},
         )
+        scrollTo("quick-add")
         composeRule.onNodeWithTag("quickadd-chip-television").performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithTag("dashboard-anomaly-section").assertCountEquals(0)
         composeRule.onAllNodesWithTag("dashboard-reorder-section").assertCountEquals(0)
@@ -636,6 +652,7 @@ class DashboardScreenTest {
             dismissedAlerts = mutableListOf(),
             onInsightsOpened = {},
         )
+        scrollTo("quick-add")
         composeRule.onNodeWithTag("quickadd-chip-television").performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithTag("dashboard-anomaly-section").assertCountEquals(0)
         composeRule.onAllNodesWithTag("dashboard-reorder-section").assertCountEquals(0)
