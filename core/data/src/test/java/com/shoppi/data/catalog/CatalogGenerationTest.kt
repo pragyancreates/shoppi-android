@@ -33,6 +33,39 @@ class CatalogGenerationTest {
         }
     }
 
+    @Test fun refreshThenVariableLoadsRebuildTheOrderedReferenceEvenAfterShrink() = runBlocking {
+        val rows = List(173) { item.copy(id = it.toString()) }
+        fun sourceFor(items: List<StockItemEntity>) = CatalogGeneration {
+            CatalogSnapshot(items, CatalogCounts(items.size, 0, items.size), emptySet())
+        }.pagingSource()
+        val old = sourceFor(rows)
+        val retained = old.load(PagingSource.LoadParams.Refresh(93, 47, false)) as PagingSource.LoadResult.Page
+        val state = PagingState(listOf(retained), 31, PagingConfig(20, initialLoadSize = 20), 0)
+        val key = old.getRefreshKey(state)
+        assertEquals(120, key)
+        for (reference in listOf(rows, rows.reversed(), rows.take(37), rows.take(0))) {
+            val source = sourceFor(reference)
+            val refresh = source.load(PagingSource.LoadParams.Refresh(key, 20, false)) as PagingSource.LoadResult.Page
+            assertEquals(minOf(20, reference.size), refresh.data.size)
+            val result = refresh.data.toMutableList()
+            var page = refresh
+            while (page.prevKey != null) {
+                page = source.load(PagingSource.LoadParams.Prepend(page.prevKey!!, 31, false)) as PagingSource.LoadResult.Page
+                assertTrue(page.data.isNotEmpty())
+                result.addAll(0, page.data)
+                assertTrue(result.size <= reference.size)
+            }
+            page = refresh
+            while (page.nextKey != null) {
+                page = source.load(PagingSource.LoadParams.Append(page.nextKey!!, 13, false)) as PagingSource.LoadResult.Page
+                assertTrue(page.data.isNotEmpty())
+                result.addAll(page.data)
+                assertTrue(result.size <= reference.size)
+            }
+            assertEquals(reference.map { it.id }, result.map { it.id })
+        }
+    }
+
     @Test fun twentyPagesAndConcurrentCountsShareOneBuildAndOwnOnlyTheirSlices() = runBlocking {
         val rows = MutableList(2000) { item.copy(id = it.toString()) }
         var builds = 0

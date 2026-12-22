@@ -272,11 +272,23 @@ private class CandidatePagingSource(
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, StockItemEntity> {
         return try {
             val all = loadAll()
-            val start = (params.key ?: 0).coerceIn(0, all.size)
-            val end = minOf(start + params.loadSize, all.size)
+            // A prepend key is the exclusive end, so a different load size cannot overlap.
+            val boundary = (params.key ?: 0).coerceIn(0, all.size)
+            val start: Int
+            val end: Int
+            if (params is LoadParams.Prepend) {
+                end = boundary
+                start = (end - params.loadSize).coerceAtLeast(0)
+            } else {
+                // A previous generation's anchor may now be beyond the last row.
+                start = if (params is LoadParams.Refresh && boundary == all.size) {
+                    (all.size - params.loadSize).coerceAtLeast(0)
+                } else boundary
+                end = start + minOf(params.loadSize, all.size - start)
+            }
             LoadResult.Page(
                 data = List(end - start) { all[start + it] },
-                prevKey = if (start == 0) null else maxOf(0, start - params.loadSize),
+                prevKey = start.takeIf { it > 0 },
                 nextKey = if (end >= all.size) null else end,
             )
         } catch (e: CancellationException) {
@@ -286,6 +298,13 @@ private class CandidatePagingSource(
         }
     }
 
-    override fun getRefreshKey(state: PagingState<Int, StockItemEntity>): Int? =
-        state.anchorPosition
+    override fun getRefreshKey(state: PagingState<Int, StockItemEntity>): Int? {
+        val anchor = state.anchorPosition ?: return null
+        val item = state.closestItemToPosition(anchor) ?: return null
+        val page = state.closestPageToPosition(anchor) ?: return null
+        val absolute = (page.prevKey ?: 0) + page.data.indexOf(item)
+        val size = state.config.pageSize
+        val pagesBefore = (state.config.initialLoadSize / size - 1).coerceAtLeast(0) / 2
+        return (absolute / size - pagesBefore).coerceAtLeast(0) * size
+    }
 }
