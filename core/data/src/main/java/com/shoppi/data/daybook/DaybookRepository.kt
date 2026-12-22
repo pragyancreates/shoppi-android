@@ -14,9 +14,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 
-/** Fixed Daybook page size; each load fetches one extra row to resolve nextKey. */
-const val DAYBOOK_PAGE_SIZE = 50
-
 /**
  * Daybook register reads (spec Dv6): the single read-derivation
  * point behind the list, CSV, and PDF views (Task 7). All SQL stays
@@ -34,10 +31,8 @@ class DaybookRepository(private val voucherDao: VoucherDao) {
 
     /**
      * Offset paging over the filtered register, newest first
-     * (`voucher_date DESC, id DESC` in SQL). Each load fetches
-     * [DAYBOOK_PAGE_SIZE] + 1 rows: an extra row proves a next page
-     * exists, so `nextKey = offset + PAGE_SIZE` iff it is present and
-     * `prevKey = offset - PAGE_SIZE` iff offset > 0. A reversed range
+     * (`voucher_date DESC, id DESC` in SQL). An extra row proves a next
+     * page exists. A reversed range
      * yields an empty page without touching the DAO. Storage
      * exceptions surface as [LoadResult.Error]
      * (ReceiptListPagingSource precedent).
@@ -129,13 +124,7 @@ private fun VoucherListRow.toEntry(): DaybookEntry = DaybookEntry(
     receiptId = receiptId,
 )
 
-/**
- * Offset paging source: keys are row offsets into the filtered,
- * date/id-ordered result. The page size is fixed at
- * [DAYBOOK_PAGE_SIZE] (params.loadSize is intentionally not
- * consulted): each load fetches PAGE_SIZE + 1 rows so the extra row
- * resolves nextKey.
- */
+/** The key starts a refresh/append and is the exclusive end of a prepend. */
 private class DaybookPagingSource(
     private val voucherDao: VoucherDao,
     private val companyId: String,
@@ -153,21 +142,28 @@ private class DaybookPagingSource(
             return LoadResult.Page(data = emptyList(), prevKey = null, nextKey = null)
         }
         return try {
-            val offset = (params.key ?: 0).coerceAtLeast(0)
-            val rows = voucherDao.listPage(
-                companyId,
-                fromDate,
-                toDate,
-                voucherType,
-                pattern,
-                DAYBOOK_PAGE_SIZE + 1,
-                offset,
+            val boundary = (params.key ?: 0).coerceAtLeast(0)
+            val prepend = params is LoadParams.Prepend
+            val size = if (prepend) minOf(boundary, params.loadSize) else params.loadSize
+            var offset = if (prepend) boundary - size else boundary
+            suspend fun read(start: Int, limit: Int) = voucherDao.listPage(
+                companyId, fromDate, toDate, voucherType, pattern, limit + 1, start,
             )
-            val hasNextPage = rows.size > DAYBOOK_PAGE_SIZE
+            var rows = read(offset, size)
+            // Only count when an old boundary has fallen beyond the filtered register.
+            if (boundary > 0 && (rows.isEmpty() || (prepend && rows.size < size))) {
+                val count = voucherDao.totals(companyId, fromDate, toDate, voucherType, pattern).voucherCount
+                if (params is LoadParams.Append) {
+                    offset = count
+                } else {
+                    offset = maxOf(0, count - size)
+                    rows = read(offset, size)
+                }
+            }
             LoadResult.Page(
-                data = rows.take(DAYBOOK_PAGE_SIZE).map { it.toEntry() },
-                prevKey = if (offset > 0) offset - DAYBOOK_PAGE_SIZE else null,
-                nextKey = if (hasNextPage) offset + DAYBOOK_PAGE_SIZE else null,
+                data = rows.take(size).map { it.toEntry() },
+                prevKey = offset.takeIf { it > 0 },
+                nextKey = if (rows.size > size) offset + size else null,
             )
         } catch (e: CancellationException) {
             throw e
@@ -176,6 +172,13 @@ private class DaybookPagingSource(
         }
     }
 
-    override fun getRefreshKey(state: PagingState<Int, DaybookEntry>): Int? =
-        state.anchorPosition
+    override fun getRefreshKey(state: PagingState<Int, DaybookEntry>): Int? {
+        val anchor = state.anchorPosition ?: return null
+        val page = state.closestPageToPosition(anchor) ?: return null
+        val item = state.closestItemToPosition(anchor) ?: return null
+        val absolute = (page.prevKey ?: 0) + page.data.indexOf(item)
+        val size = state.config.pageSize
+        val pagesBefore = (state.config.initialLoadSize / size - 1).coerceAtLeast(0) / 2
+        return (absolute / size - pagesBefore).coerceAtLeast(0) * size
+    }
 }
