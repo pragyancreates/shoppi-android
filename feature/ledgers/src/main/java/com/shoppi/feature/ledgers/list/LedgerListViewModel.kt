@@ -13,6 +13,8 @@ import com.shoppi.model.ledger.LedgerQuery
 import com.shoppi.model.ledger.LedgerTypeFilter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,7 +46,7 @@ internal const val LEDGER_PAGE_SIZE = 25
  * receipts precedent uses, and production delegates them to the
  * repository.
  *
- * Query lifecycle: every search/chip/debt-only change publishes
+ * Query lifecycle: every settled search or chip/debt-only change publishes
  * a fresh QueryKey carrying the whole [LedgerQuery] (each handler
  * preserves the other two fields — web chips+toggle compose);
  * [items] flatMapLatest-creates a new Pager per key and caches
@@ -89,6 +91,9 @@ class LedgerListViewModel internal constructor(
     )
 
     private val _query = MutableStateFlow(LedgerQuery())
+    private val _searchText = MutableStateFlow("")
+    val searchText = _searchText.asStateFlow()
+    private var pendingSearch: Job? = null
     val query: StateFlow<LedgerQuery> = _query.asStateFlow()
 
     private val _headerTotals = MutableStateFlow<LedgerHeaderTotals?>(null)
@@ -139,8 +144,13 @@ class LedgerListViewModel internal constructor(
     }
 
     fun onSearchChange(text: String) {
-        _query.update { it.copy(search = text) }
-        publishQuery()
+        _searchText.value = text
+        pendingSearch?.cancel()
+        pendingSearch = viewModelScope.launch {
+            delay(275)
+            _query.update { it.copy(search = text) }
+            publishQuery()
+        }
     }
 
     fun onFilterChange(filter: LedgerTypeFilter) {

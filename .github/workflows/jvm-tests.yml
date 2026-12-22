@@ -7,6 +7,10 @@ on:
     paths-ignore: ['docs/**']
   workflow_dispatch:
     inputs:
+      list_search_apks:
+        description: Build Daybook, Ledgers and Parties instrumentation APKs
+        type: boolean
+        default: false
       invoice_apk:
         description: Build invoice instrumentation APK
         type: boolean
@@ -52,6 +56,18 @@ jobs:
           ./gradlew :core:model:test testDebugUnitTest
           --no-daemon --no-build-cache --no-configuration-cache
           --max-workers=2 --continue --console=plain
+
+      - if: inputs.list_search_apks
+        run: >-
+          ./gradlew :feature:daybook:assembleDebugAndroidTest :feature:ledgers:assembleDebugAndroidTest
+          :feature:parties:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain
+      - if: inputs.list_search_apks
+        uses: actions/upload-artifact@v4
+        with:
+          name: list-search-tests
+          path: feature/*/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
 
       - if: inputs.invoice_apk
         run: ./gradlew :feature:invoices:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain

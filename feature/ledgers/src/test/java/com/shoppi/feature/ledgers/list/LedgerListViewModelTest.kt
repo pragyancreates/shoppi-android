@@ -265,7 +265,7 @@ class LedgerListViewModelTest {
         viewModel.onSearchChange("as")
         dispatcher.scheduler.advanceTimeBy(100)
         viewModel.onSearchChange("asha")
-        assertThat(viewModel.query.value.search).isEqualTo("asha")
+        assertThat(viewModel.searchText.value).isEqualTo("asha")
         dispatcher.scheduler.advanceTimeBy(250)
         assertThat(fake.queries).hasSize(queriesBefore)
         dispatcher.scheduler.advanceTimeBy(51)

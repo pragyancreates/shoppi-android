@@ -77,6 +77,7 @@ fun LedgerListScreen(
     modifier: Modifier = Modifier,
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val searchText by viewModel.searchText.collectAsStateWithLifecycle()
     val headerTotals by viewModel.headerTotals.collectAsStateWithLifecycle()
     val pagingItems = viewModel.items.collectAsLazyPagingItems()
 
@@ -106,7 +107,7 @@ fun LedgerListScreen(
             }
 
             ShoppiSearchField(
-                value = query.search,
+                value = searchText,
                 onValueChange = viewModel::onSearchChange,
                 placeholder = "Search name or phone...",
                 modifier = Modifier

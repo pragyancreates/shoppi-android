@@ -447,6 +447,7 @@ class SuppliersViewModelTest {
         viewModel.onEvent(SuppliersEvent.SearchChanged("Supplier 1"))
         dispatcher.scheduler.advanceTimeBy(100)
         viewModel.onEvent(SuppliersEvent.SearchChanged("Supplier 2"))
+        assertThat(viewModel.uiState.value.searchText).isEqualTo("Supplier 2")
         dispatcher.scheduler.advanceTimeBy(250)
         assertThat(viewModel.uiState.value.searchQuery).isEmpty()
         dispatcher.scheduler.advanceTimeBy(51)

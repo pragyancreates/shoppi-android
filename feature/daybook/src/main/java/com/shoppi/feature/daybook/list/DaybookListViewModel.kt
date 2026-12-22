@@ -16,6 +16,9 @@ import com.shoppi.model.daybook.DaybookTypeFilter
 import com.shoppi.model.daybook.daybookRangeFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,7 +61,7 @@ private const val KEY_GENERATION = "daybookGeneration"
  * interface the ledgers precedent uses, and production delegates
  * them to the repository.
  *
- * Query lifecycle: every preset/range/type/search change
+ * Query lifecycle: every preset/range/type change or settled search
  * publishes a fresh QueryKey carrying the whole [DaybookQuery]
  * plus the [DaybookPreset] (the model query has no preset field;
  * the ViewModel tracks it alongside). [items] flatMapLatest-
@@ -158,6 +161,9 @@ class DaybookListViewModel internal constructor(
     val preset: StateFlow<DaybookPreset> = _preset.asStateFlow()
 
     private val _query = MutableStateFlow(restoredQuery)
+    private val _searchText = MutableStateFlow(restoredQuery.search)
+    val searchText = _searchText.asStateFlow()
+    private var pendingSearch: Job? = null
     val query: StateFlow<DaybookQuery> = _query.asStateFlow()
 
     /** True while the resolved bounds are reversed (`from > to`). */
@@ -288,8 +294,14 @@ class DaybookListViewModel internal constructor(
     }
 
     fun onSearchChange(text: String) {
-        _query.update { it.copy(search = text) }
-        publishQuery()
+        _searchText.value = text
+        savedStateHandle[KEY_SEARCH] = text
+        pendingSearch?.cancel()
+        pendingSearch = viewModelScope.launch {
+            delay(275)
+            _query.update { it.copy(search = text) }
+            publishQuery()
+        }
     }
 
     /** Republish the current query as a new paging generation. */
@@ -319,7 +331,7 @@ class DaybookListViewModel internal constructor(
         savedStateHandle[KEY_FROM] = _query.value.fromIso.orEmpty()
         savedStateHandle[KEY_TO] = _query.value.toIso.orEmpty()
         savedStateHandle[KEY_TYPE] = _query.value.type.name
-        savedStateHandle[KEY_SEARCH] = _query.value.search
+        savedStateHandle[KEY_SEARCH] = searchText.value
         savedStateHandle[KEY_GENERATION] = _queryGeneration.value
     }
 }

@@ -247,7 +247,7 @@ class DaybookListViewModelTest {
         viewModel.onSearchChange("  a")
         dispatcher.scheduler.advanceTimeBy(100)
         viewModel.onSearchChange("  acme ")
-        assertThat(viewModel.query.value.search).isEqualTo("  acme ")
+        assertThat(viewModel.searchText.value).isEqualTo("  acme ")
         dispatcher.scheduler.advanceTimeBy(250)
         assertThat(fake.queries).hasSize(1)
         dispatcher.scheduler.advanceTimeBy(51)

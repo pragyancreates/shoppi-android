@@ -302,7 +302,10 @@ class SuppliersScreenTest {
 
         // Search narrows by name substring and resets to page one.
         composeRule.onNodeWithTag("supplierSearchField").performTextInput("Dormant")
-        composeRule.waitForIdle()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("Showing 1\u20131 of 1 suppliers", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("supplierRow-sup-dormant").assertIsDisplayed()
         composeRule.onNodeWithTag("supplierRow-sup-25").assertDoesNotExist()
         composeRule.onNodeWithTag("suppliersShowingText", useUnmergedTree = true)
