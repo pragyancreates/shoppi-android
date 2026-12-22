@@ -7,6 +7,10 @@ on:
     paths-ignore: ['docs/**']
   workflow_dispatch:
     inputs:
+      buyer_apks:
+        description: Build Customers and Receive Payment instrumentation APKs
+        type: boolean
+        default: false
       data_apk:
         description: Build the core data instrumentation APK for a physical device
         type: boolean
@@ -38,12 +42,26 @@ jobs:
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
 
       - name: Run model and Android debug JVM suites
-        if: ${{ !inputs.data_apk }}
+        if: ${{ !inputs.data_apk && !inputs.buyer_apks }}
         id: tests
         run: >-
           ./gradlew :core:model:test testDebugUnitTest
           --no-daemon --no-build-cache --no-configuration-cache
           --max-workers=2 --continue --console=plain
+
+      - if: inputs.buyer_apks
+        run: >-
+          ./gradlew :feature:parties:assembleDebugAndroidTest :feature:receipts:assembleDebugAndroidTest
+          --no-daemon --max-workers=2 --console=plain
+      - if: inputs.buyer_apks
+        uses: actions/upload-artifact@v4
+        with:
+          name: buyer-tests
+          path: |
+            feature/parties/build/outputs/apk/androidTest/debug/*.apk
+            feature/receipts/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
 
       - if: inputs.data_apk
         run: ./gradlew :core:data:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain

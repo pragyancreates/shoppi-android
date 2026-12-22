@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -19,6 +22,8 @@ import com.shoppi.database.ShoppiDatabase
 import com.shoppi.database.entity.CompanyEntity
 import com.shoppi.database.entity.InvoiceEntity
 import com.shoppi.database.entity.PartyEntity
+import com.shoppi.database.entity.ReceiptAllocationEntity
+import com.shoppi.database.entity.ReceiptEntity
 import com.shoppi.database.security.DatabaseKeyManager
 import com.shoppi.model.auth.Role
 import com.shoppi.model.party.partyNameKey
@@ -34,6 +39,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Task 5 (M11 spec section 11): invoice debt, spend/orders and the
@@ -273,6 +281,385 @@ class PartyInvoiceDebtTest {
         assertThat(summary.totalDebtPaise).isEqualTo(15_000L)
     }
 
+    /**
+     * Step 10 differential pin: the grouped directory paths
+     * (observeCustomers, paging, invoice customer search) must
+     * reproduce the unchanged per-party customerById oracle
+     * exactly for every live customer, across tally rows (spend
+     * yes, debt never), supplier-linked and deleted-customer-
+     * linked name traps, a reused name key after tombstoning,
+     * other-company (incl. cross-company-linked) and deleted
+     * invoices, overpaid/zero-grand invoices, and live vs deleted
+     * opening allocations under live vs deleted receipts.
+     */
+    @Test
+    fun groupedSummariesAgreeWithCustomerByIdOracleAcrossTraps(): Unit = runBlocking {
+        db.companyDao().insert(seedCompany(SEED_ID))
+        db.companyDao().insert(seedCompany(OTHER_COMPANY_ID))
+        db.partyDao().insert(
+            party(id = "cust-jiban", name = "Jiban Das", openingBalancePaise = 10_000L),
+        )
+        db.partyDao().insert(
+            party(id = "cust-meera", name = "Meera Nair", openingBalancePaise = 5_000L),
+        )
+        db.partyDao().insert(
+            party(id = "cust-solo", name = "Solo Person", openingBalancePaise = 4_000L),
+        )
+        // Name reused after tombstoning: the deleted row carries
+        // the rewritten deleted:<id> key (SoftDelete precedent),
+        // the live holder owns the plain name key again.
+        db.partyDao().insert(
+            party(
+                id = "cust-deleted", name = "Old Das", deletedAt = 99L,
+                nameKeyOverride = "deleted:cust-deleted",
+            ),
+        )
+        db.partyDao().insert(party(id = "cust-reuse", name = "Old Das"))
+        // Same display name as Jiban, but a supplier: its linked
+        // invoices must count for no customer.
+        db.partyDao().insert(
+            party(id = "sup-jiban", name = "Jiban Das", partyType = "supplier"),
+        )
+        fun inv(
+            id: String,
+            buyerName: String,
+            partyId: String?,
+            grandTotalPaise: Long,
+            amountPaidPaise: Long = 0L,
+            companyId: String = SEED_ID,
+            source: String = "app",
+            deletedAt: Long? = null,
+        ) = invoiceEntity(
+            id = id, invoiceNo = "INV/$id", buyerName = buyerName, partyId = partyId,
+            grandTotalPaise = grandTotalPaise, amountPaidPaise = amountPaidPaise,
+            companyId = companyId, source = source, deletedAt = deletedAt,
+        )
+        listOf(
+            inv("jiban-paid", "Jiban Das", "cust-jiban", 10_000L, 10_000L),
+            inv("jiban-partial", "JIBAN DAS", "cust-jiban", 20_000L, 5_000L),
+            // Tally linked: spend/orders count, debt never.
+            inv("jiban-tally", "Jiban Das", "cust-jiban", 70_000L, 20_000L, source = "tally"),
+            // Unlinked name-key matches (app + tally): spend only.
+            inv("jiban-unlinked-app", "  jiban DAS  ", null, 7_000L),
+            inv("jiban-unlinked-tally", "Jiban Das", null, 8_000L, source = "tally"),
+            // Linked to Meera under Jiban's snapshot name: Meera's.
+            inv("meera-named-jiban", "Jiban Das", "cust-meera", 50_000L),
+            inv("meera-unlinked", "meera nair", null, 30_000L),
+            // Supplier-linked under Jiban's name: no customer counts it.
+            inv("supplier-jiban", "Jiban Das", "sup-jiban", 60_000L),
+            // Linked to the tombstoned customer under the reused
+            // name: the live reuse holder must NOT inherit it.
+            inv("deleted-linked", "Old Das", "cust-deleted", 11_000L),
+            inv("reuse-unlinked", "Old Das", null, 13_000L),
+            // Deleted invoice rows (linked and unlinked): excluded.
+            inv("jiban-deleted", "Jiban Das", "cust-jiban", 99_000L, deletedAt = 7L),
+            inv("jiban-unlinked-deleted", "Jiban Das", null, 44_000L, deletedAt = 3L),
+            inv("other-company", "Jiban Das", null, 60_000L, companyId = OTHER_COMPANY_ID),
+            // Linked to Jiban's id but booked in another company:
+            // company scoping excludes it from Jiban's seed totals.
+            inv(
+                "jiban-cross-company-linked", "Jiban Das", "cust-jiban", 66_000L,
+                companyId = OTHER_COMPANY_ID,
+            ),
+            inv("cash-walkin", "Cash Customer", null, 99_000L),
+            // Overpaid (paid above grand): spend counts the grand
+            // total, debt contributes nothing. Zero-grand: spend
+            // adds 0, the order still counts, debt stays 0.
+            inv("solo-overpaid", "Solo Person", "cust-solo", 5_000L, 9_000L),
+            inv("solo-zero-grand", "Solo Person", "cust-solo", 0L, 0L),
+        ).forEach { db.invoiceDao().insert(it) }
+        // Opening allocations: Jiban live 4_000; Meera's is
+        // deleted (excluded); the supplier's must never leak; a
+        // live allocation under a DELETED receipt must not count.
+        fun receipt(
+            id: String,
+            partyId: String,
+            partyName: String,
+            amountPaise: Long,
+            deletedAt: Long? = null,
+        ) = ReceiptEntity(
+            id = id, companyId = SEED_ID, receiptNo = "RCPT/$id",
+            receiptDate = "2026-01-15", partyId = partyId, partyName = partyName,
+            partyPhone = null, amountPaise = amountPaise, paymentMode = "Cash",
+            note = null, idempotencyKey = "grouped-$id", createdAt = 1L, updatedAt = 1L,
+            rowVersion = 1L, deletedAt = deletedAt,
+        )
+        fun openingAlloc(id: String, receiptId: String, amountPaise: Long, deletedAt: Long? = null) =
+            ReceiptAllocationEntity(
+                id = id, companyId = SEED_ID, receiptId = receiptId, invoiceId = null,
+                allocationType = "opening", invoiceNo = null, amountPaise = amountPaise,
+                createdAt = 1L, updatedAt = 1L, rowVersion = 1L, deletedAt = deletedAt,
+            )
+        db.receiptDao().insert(receipt("rcpt-jiban", "cust-jiban", "Jiban Das", 4_000L))
+        db.receiptDao().insert(receipt("rcpt-meera", "cust-meera", "Meera Nair", 9_999L))
+        db.receiptDao().insert(receipt("rcpt-supplier", "sup-jiban", "Jiban Das", 777L))
+        db.receiptDao().insert(
+            receipt("rcpt-jiban-deleted", "cust-jiban", "Jiban Das", 3_000L, deletedAt = 11L),
+        )
+        db.receiptAllocationDao().insertAll(
+            listOf(
+                openingAlloc("alloc-jiban", "rcpt-jiban", 4_000L),
+                openingAlloc("alloc-meera-deleted", "rcpt-meera", 9_999L, deletedAt = 5L),
+                openingAlloc("alloc-supplier", "rcpt-supplier", 777L),
+                openingAlloc("alloc-jiban-deleted-receipt", "rcpt-jiban-deleted", 3_000L),
+            ),
+        )
+
+        val repository = repository()
+        val liveIds = listOf("cust-jiban", "cust-meera", "cust-solo", "cust-reuse")
+        val oracleById = liveIds.associateWith { id ->
+            repository.customerById(SEED_ID, id)
+        }
+        assertThat(oracleById.values.all { it != null }).isTrue()
+        val oracle = oracleById.mapValues { it.value!! }
+
+        // Hand-computed trap expectations on the oracle itself.
+        val jiban = oracle.getValue("cust-jiban")
+        assertThat(jiban.openingPaidPaise).isEqualTo(4_000L)
+        assertThat(jiban.openingDuePaise).isEqualTo(6_000L)
+        assertThat(jiban.invoiceDebtPaise).isEqualTo(15_000L)
+        assertThat(jiban.totalDebtPaise).isEqualTo(21_000L)
+        assertThat(jiban.spendPaise).isEqualTo(115_000L)
+        assertThat(jiban.orderCount).isEqualTo(5)
+        val meera = oracle.getValue("cust-meera")
+        assertThat(meera.openingPaidPaise).isEqualTo(0L)
+        assertThat(meera.invoiceDebtPaise).isEqualTo(50_000L)
+        assertThat(meera.spendPaise).isEqualTo(80_000L)
+        assertThat(meera.orderCount).isEqualTo(2)
+        val reuse = oracle.getValue("cust-reuse")
+        assertThat(reuse.spendPaise).isEqualTo(13_000L)
+        assertThat(reuse.orderCount).isEqualTo(1)
+        assertThat(reuse.invoiceDebtPaise).isEqualTo(0L)
+        // Overpaid + zero-grand: spend 5_000 over 2 orders, no
+        // debt from either, opening due untouched at 4_000.
+        val solo = oracle.getValue("cust-solo")
+        assertThat(solo.spendPaise).isEqualTo(5_000L)
+        assertThat(solo.orderCount).isEqualTo(2)
+        assertThat(solo.invoiceDebtPaise).isEqualTo(0L)
+        assertThat(solo.totalDebtPaise).isEqualTo(4_000L)
+        assertThat(repository.customerById(SEED_ID, "cust-deleted")).isNull()
+        assertThat(repository.customerById(SEED_ID, "sup-jiban")).isNull()
+
+        // observeCustomers: full-object agreement per party.
+        val observed = repository.observeCustomers(SEED_ID).first()
+        assertThat(observed.associateBy { it.partyId }).isEqualTo(oracle)
+
+        // Paging (blank query, all rows): same summaries.
+        val paged = loadCustomerPage(repository, SEED_ID, "")
+        assertThat(paged.associate { it.summary.partyId to it.summary }).isEqualTo(oracle)
+
+        // Invoice customer search: blank and ranked queries agree.
+        val blankSearch = repository.searchCustomersForInvoice(SEED_ID, "")
+        assertThat(blankSearch.associate { it.summary.partyId to it.summary }).isEqualTo(oracle)
+        val jibanSearch = repository.searchCustomersForInvoice(SEED_ID, "Jiban")
+        assertThat(jibanSearch.single { it.summary.partyId == "cust-jiban" }.summary)
+            .isEqualTo(jiban)
+        val reuseSearch = repository.searchCustomersForInvoice(SEED_ID, "Old Das")
+        assertThat(reuseSearch.single { it.summary.partyId == "cust-reuse" }.summary)
+            .isEqualTo(reuse)
+    }
+
+    /**
+     * Step 10 v2: the customer-only grouped opening query joins
+     * live customers BEFORE the SUM, so opening allocations of an
+     * unrelated supplier whose total overflows Long (which the
+     * unscoped grouped sum would surface as a SQLite integer
+     * overflow) cannot break the customer read - the per-party
+     * oracle never sums them either.
+     */
+    @Test
+    fun groupedOpeningPaidIgnoresUnrelatedSupplierOverflow(): Unit = runBlocking {
+        db.companyDao().insert(seedCompany(SEED_ID))
+        db.partyDao().insert(
+            party(id = "cust-jiban", name = "Jiban Das", openingBalancePaise = 10_000L),
+        )
+        db.partyDao().insert(
+            party(id = "sup-big", name = "Big Supplier", partyType = "supplier"),
+        )
+        fun receipt(id: String, partyId: String, partyName: String, amountPaise: Long) =
+            ReceiptEntity(
+                id = id, companyId = SEED_ID, receiptNo = "RCPT/$id",
+                receiptDate = "2026-01-15", partyId = partyId, partyName = partyName,
+                partyPhone = null, amountPaise = amountPaise, paymentMode = "Cash",
+                note = null, idempotencyKey = "overflow-$id", createdAt = 1L, updatedAt = 1L,
+                rowVersion = 1L, deletedAt = null,
+            )
+        fun openingAlloc(id: String, receiptId: String, amountPaise: Long) =
+            ReceiptAllocationEntity(
+                id = id, companyId = SEED_ID, receiptId = receiptId, invoiceId = null,
+                allocationType = "opening", invoiceNo = null, amountPaise = amountPaise,
+                createdAt = 1L, updatedAt = 1L, rowVersion = 1L, deletedAt = null,
+            )
+        // 2 x 6e18 overflows a Long SUM for the supplier group.
+        val huge = 6_000_000_000_000_000_000L
+        db.receiptDao().insert(receipt("rcpt-sup-1", "sup-big", "Big Supplier", huge))
+        db.receiptDao().insert(receipt("rcpt-sup-2", "sup-big", "Big Supplier", huge))
+        db.receiptDao().insert(receipt("rcpt-jiban", "cust-jiban", "Jiban Das", 4_000L))
+        db.receiptAllocationDao().insertAll(
+            listOf(
+                openingAlloc("alloc-sup-1", "rcpt-sup-1", huge),
+                openingAlloc("alloc-sup-2", "rcpt-sup-2", huge),
+                openingAlloc("alloc-jiban", "rcpt-jiban", 4_000L),
+            ),
+        )
+
+        val grouped = db.receiptAllocationDao()
+            .customerOpeningPaidByParty(SEED_ID, "customer")
+            .associate { it.partyId to it.openingPaidPaise }
+        assertThat(grouped).isEqualTo(mapOf("cust-jiban" to 4_000L))
+        val repository = repository()
+        val summary = repository.observeCustomers(SEED_ID).first()
+            .single { it.partyId == "cust-jiban" }
+        assertThat(summary.openingPaidPaise).isEqualTo(4_000L)
+        assertThat(summary).isEqualTo(repository.customerById(SEED_ID, "cust-jiban"))
+    }
+
+    /**
+     * Step 10 v2/v3 SQL-count pin: one invoice-customer search must
+     * execute the same constant real SQL at 10 parties and at
+     * 2,000 (4 statements: the party list plus the three grouped
+     * aggregates once each; the old per-party probe queries never).
+     * Counting uses a test-only Room QueryCallback on a SEPARATE
+     * in-memory database built here (the encrypted setUp database
+     * and the production factory/provider are untouched), with a
+     * direct executor so counts are complete when each operation
+     * returns. Counting is enabled only around the measured
+     * operation (seeding/opening SQL excluded), bind arguments are
+     * ignored, and neither SQL text nor values are logged - the
+     * callback only increments internal buckets. A final oracle
+     * probe proves the classifier does catch the per-party queries
+     * when they actually run. Seeding uses one withTransaction.
+     */
+    @Test
+    fun groupedSqlCountStaysConstantFrom10To2000Parties(): Unit = runBlocking {
+        val sqlCounts = ConcurrentHashMap<String, Int>()
+        val countingEnabled = AtomicBoolean(false)
+        fun bump(bucket: String) {
+            synchronized(sqlCounts) { sqlCounts[bucket] = (sqlCounts[bucket] ?: 0) + 1 }
+        }
+        val callback = object : RoomDatabase.QueryCallback {
+            override fun onQuery(sqlQuery: String, bindArgs: List<Any?>) {
+                if (countingEnabled.get()) {
+                    // Room may finish invalidation tracking from fixture inserts
+                    // during the search. Count application reads only.
+                    val statement = sqlQuery.trimStart()
+                    if (statement.contains("room_table_modification_log", ignoreCase = true)) return
+                    if (!statement.startsWith("SELECT", ignoreCase = true) &&
+                        !statement.startsWith("WITH", ignoreCase = true)
+                    ) return
+                    bump("total")
+                    bump(
+                        when {
+                            sqlQuery.contains("p.id = r.party_id") -> "openingGrouped"
+                            sqlQuery.contains("UNION ALL") -> "spendGrouped"
+                            sqlQuery.contains("i.grand_total_paise - i.amount_paid_paise") -> "debtGrouped"
+                            sqlQuery.contains("ra.allocation_type = 'opening'") -> "openingPerParty"
+                            sqlQuery.contains("SUM(grand_total_paise - amount_paid_paise)") -> "debtPerParty"
+                            sqlQuery.contains("COALESCE(SUM(grand_total_paise), 0)") -> "spendPerParty"
+                            sqlQuery.contains("COUNT(*)") && sqlQuery.contains("buyer_name_key") -> "orderPerParty"
+                            sqlQuery.contains("SELECT * FROM parties") && sqlQuery.contains("company_id") -> "list"
+                            else -> "other"
+                        },
+                    )
+                }
+            }
+        }
+        val directExecutor = Executor { command -> command.run() }
+        val countingDb = Room.inMemoryDatabaseBuilder(context, ShoppiDatabase::class.java)
+            .setQueryCallback(callback, directExecutor)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val countingRepository = PartyRepository(
+                transactionRunner = TransactionRunner(dbProvider),
+                partyDao = countingDb.partyDao(),
+                stockItemDao = countingDb.stockItemDao(),
+                invoiceDao = countingDb.invoiceDao(),
+                receiptAllocationDao = countingDb.receiptAllocationDao(),
+                outboxWriter = OutboxWriter({ countingDb.syncOutboxDao() }, clock),
+                clock = clock,
+                softDelete = SoftDelete(clock),
+            )
+            countingDb.companyDao().insert(seedCompany(SEED_ID))
+            suspend fun seedCustomers(from: Int, until: Int) {
+                countingDb.withTransaction {
+                    for (i in from until until) {
+                        countingDb.partyDao().insert(party(id = "cust-$i", name = "Cust $i"))
+                    }
+                }
+            }
+            fun snapshot(): Map<String, Int> = listOf(
+                "total", "list", "openingGrouped", "debtGrouped", "spendGrouped",
+                "openingPerParty", "debtPerParty", "spendPerParty", "orderPerParty", "other",
+            ).associateWith { bucket ->
+                synchronized(sqlCounts) { sqlCounts[bucket] ?: 0 }
+            }
+            suspend fun countedSearch(): List<CustomerDirectoryRow> {
+                synchronized(sqlCounts) { sqlCounts.clear() }
+                countingEnabled.set(true)
+                try {
+                    return countingRepository.searchCustomersForInvoice(SEED_ID, "")
+                } finally {
+                    countingEnabled.set(false)
+                }
+            }
+
+            seedCustomers(0, 10)
+            val rowsAt10 = countedSearch()
+            val at10 = snapshot()
+
+            seedCustomers(10, 2000)
+            val rowsAt2000 = countedSearch()
+            val at2000 = snapshot()
+
+            android.util.Log.i("CustomerReads", "10=$at10 2000=$at2000")
+            assertThat(at2000).isEqualTo(at10)
+            assertThat(at10).isEqualTo(
+                mapOf(
+                    "total" to 4,
+                    "openingGrouped" to 1,
+                    "debtGrouped" to 1,
+                    "spendGrouped" to 1,
+                    "openingPerParty" to 0,
+                    "debtPerParty" to 0,
+                    "spendPerParty" to 0,
+                    "orderPerParty" to 0,
+                    "list" to 1,
+                    "other" to 0,
+                ),
+            )
+            assertThat(rowsAt10).hasSize(10)
+            assertThat(rowsAt2000).hasSize(20)
+            assertThat(countingDb.partyDao().getLiveByCompany(SEED_ID, "customer")).hasSize(2000)
+
+            // Probe: the old per-party oracle queries ARE counted
+            // when they run (one each), so their zero above is real.
+            synchronized(sqlCounts) { sqlCounts.clear() }
+            countingEnabled.set(true)
+            try {
+                countingRepository.customerById(SEED_ID, "cust-0")
+            } finally {
+                countingEnabled.set(false)
+            }
+            assertThat(snapshot()).isEqualTo(
+                mapOf(
+                    "total" to 5,
+                    "list" to 0,
+                    "openingGrouped" to 0,
+                    "debtGrouped" to 0,
+                    "spendGrouped" to 0,
+                    "openingPerParty" to 1,
+                    "debtPerParty" to 1,
+                    "spendPerParty" to 1,
+                    "orderPerParty" to 1,
+                    "other" to 1,
+                ),
+            )
+        } finally {
+            countingDb.close()
+        }
+    }
+
     @Test
     fun spendAndOrdersSortsOrderRowsWithNameTieBreak(): Unit = runBlocking {
         seedSortFixture()
@@ -419,12 +806,15 @@ class PartyInvoiceDebtTest {
         id: String,
         name: String,
         openingBalancePaise: Long = 0L,
+        partyType: String = "customer",
+        deletedAt: Long? = null,
+        nameKeyOverride: String? = null,
     ): PartyEntity = PartyEntity(
         id = id,
         companyId = SEED_ID,
         name = name,
-        nameKey = partyNameKey(name),
-        partyType = "customer",
+        nameKey = nameKeyOverride ?: partyNameKey(name),
+        partyType = partyType,
         parentGroup = "Sundry Debtors",
         balanceType = "Dr",
         phone = null,
@@ -449,7 +839,7 @@ class PartyInvoiceDebtTest {
         createdAt = 1L,
         updatedAt = 1L,
         rowVersion = 1L,
-        deletedAt = null,
+        deletedAt = deletedAt,
     )
 
     private fun invoiceEntity(
@@ -461,6 +851,7 @@ class PartyInvoiceDebtTest {
         amountPaidPaise: Long,
         companyId: String = SEED_ID,
         source: String = "app",
+        deletedAt: Long? = null,
     ): InvoiceEntity = InvoiceEntity(
         id = id,
         companyId = companyId,
@@ -506,7 +897,7 @@ class PartyInvoiceDebtTest {
         createdAt = 1L,
         updatedAt = 1L,
         rowVersion = 1L,
-        deletedAt = null,
+        deletedAt = deletedAt,
     )
 
     private fun seedCompany(id: String): CompanyEntity = CompanyEntity(

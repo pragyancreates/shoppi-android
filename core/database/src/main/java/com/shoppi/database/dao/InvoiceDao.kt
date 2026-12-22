@@ -330,6 +330,83 @@ interface InvoiceDao {
         """,
     )
     fun observeLedgerAggByParty(companyId: String): Flow<List<LedgerInvoiceAgg>>
+
+    /**
+     * Grouped form of [invoiceDebtPaise] for the customer directory
+     * (Step 10): the SAME app-only due predicate per party (linked,
+     * live, source = 'app', grand above paid). Focused rows only -
+     * unlike [ledgerAggByParty] no all-invoices sales total is
+     * summed, so a party whose fully-paid sales would overflow a
+     * grand-total SUM cannot break the debt read. The join scopes
+     * groups to live [partyType] parties of this company, so
+     * supplier, tombstoned, other-company and dangling party ids
+     * produce no group (the per-party oracle never computes them
+     * for a customer list, and an unrelated group's SUM must not
+     * overflow it either). Read-only: no token bump (mutators only).
+     */
+    @Query(
+        """
+        SELECT i.party_id AS party_id,
+          COALESCE(SUM(i.grand_total_paise - i.amount_paid_paise), 0) AS invoice_debt_paise
+        FROM invoices i
+        JOIN parties p ON p.id = i.party_id
+          AND p.company_id = :companyId AND p.party_type = :partyType
+          AND p.deleted_at IS NULL
+        WHERE i.company_id = :companyId AND i.party_id IS NOT NULL AND i.source = 'app'
+          AND i.grand_total_paise > i.amount_paid_paise AND i.deleted_at IS NULL
+        GROUP BY i.party_id
+        """,
+    )
+    suspend fun invoiceDebtByParty(companyId: String, partyType: String): List<PartyInvoiceDebt>
+
+    /**
+     * Grouped form of [spendPaise] + [orderCount] for the customer
+     * directory (Step 10): ONE statement grouped by party id over
+     * a UNION ALL of the two oracle branches, so linked and
+     * unlinked amounts are summed by SQLite per party - never by
+     * adding two partial Kotlin Long sums, which would wrap
+     * silently where the per-party SQLite SUM throws on overflow.
+     * - Linked branch: party_id IS NOT NULL, joined to the live
+     *   [partyType] party of this company (supplier / tombstoned /
+     *   other-company / dangling links produce no group).
+     * - Unlinked branch ONLY (party_id IS NULL): joined to live
+     *   [partyType] parties of this company by the stored
+     *   buyer_name_key = name_key equality (NULL keys never match;
+     *   a name-key reused after tombstoning attaches to the new
+     *   live holder, while invoices linked to the deleted id stay
+     *   excluded because their party_id is not null).
+     * All sources count (tally included); both sides are
+     * company-scoped and live-only, exactly as the per-party
+     * predicates. order_count is a per-party invoice count
+     * (1 per invoice row, summed by the outer GROUP BY).
+     * Read-only: no token bump (mutators only).
+     */
+    @Query(
+        """
+        SELECT party_id AS party_id,
+          COALESCE(SUM(spend_paise), 0) AS spend_paise,
+          COALESCE(SUM(order_count), 0) AS order_count
+        FROM (
+          SELECT i.party_id AS party_id, i.grand_total_paise AS spend_paise, 1 AS order_count
+          FROM invoices i
+          JOIN parties p ON p.id = i.party_id
+            AND p.company_id = :companyId AND p.party_type = :partyType
+            AND p.deleted_at IS NULL
+          WHERE i.company_id = :companyId AND i.party_id IS NOT NULL
+            AND i.deleted_at IS NULL
+          UNION ALL
+          SELECT p.id AS party_id, i.grand_total_paise AS spend_paise, 1 AS order_count
+          FROM invoices i
+          JOIN parties p ON p.company_id = i.company_id
+            AND p.company_id = :companyId AND p.party_type = :partyType
+            AND p.deleted_at IS NULL AND i.buyer_name_key = p.name_key
+          WHERE i.company_id = :companyId AND i.party_id IS NULL
+            AND i.deleted_at IS NULL
+        )
+        GROUP BY party_id
+        """,
+    )
+    suspend fun customerSpendByParty(companyId: String, partyType: String): List<PartySpendAgg>
 }
 
 /** One [InvoiceDao.searchForGlobalSearch] projection row. */
@@ -345,4 +422,17 @@ data class LedgerInvoiceAgg(
     @ColumnInfo(name = "sales_count") val salesCount: Long,
     @ColumnInfo(name = "sales_total_paise") val salesTotalPaise: Long,
     @ColumnInfo(name = "invoice_debt_paise") val invoiceDebtPaise: Long,
+)
+
+/** One [InvoiceDao.invoiceDebtByParty] projection row (party_id is never null: the query filters it). */
+data class PartyInvoiceDebt(
+    @ColumnInfo(name = "party_id") val partyId: String,
+    @ColumnInfo(name = "invoice_debt_paise") val invoiceDebtPaise: Long,
+)
+
+/** One [InvoiceDao.customerSpendByParty] projection row. */
+data class PartySpendAgg(
+    @ColumnInfo(name = "party_id") val partyId: String,
+    @ColumnInfo(name = "spend_paise") val spendPaise: Long,
+    @ColumnInfo(name = "order_count") val orderCount: Long,
 )
