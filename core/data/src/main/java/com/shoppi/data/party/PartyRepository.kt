@@ -20,7 +20,7 @@ import com.shoppi.model.party.normalizePartyName
 import com.shoppi.model.party.partyNameKey
 import com.shoppi.model.party.phoneNormalized
 import androidx.paging.PagingSource
-import androidx.paging.PagingState
+import com.shoppi.data.db.PartyPagingSource
 import com.shoppi.model.search.CustomerMatchKind
 import com.shoppi.model.search.SearchableCustomer
 import com.shoppi.model.search.rankCustomers
@@ -501,7 +501,7 @@ class PartyRepository(
     /**
      * Candidate-set paging over the company's live customers
      * (spec D7, mirroring web app.customers.tsx and catalog's
-     * CandidatePagingSource shape): each load recomputes the full
+     * CandidatePagingSource shape): each generation computes the full
      * pipeline and slices by offset key. A non-blank [query] ranks
      * with rankCustomers (web src/lib/customer-search.ts via
      * :core:model) and keeps rank order with the similar flag set
@@ -521,7 +521,7 @@ class PartyRepository(
         query: String,
         sortKey: CustomerSort = CustomerSort.SPEND,
         ascending: Boolean = false,
-    ): PagingSource<Int, CustomerDirectoryRow> = CustomerCandidatePagingSource {
+    ): PagingSource<Int, CustomerDirectoryRow> = partyPages {
         val summaries = loadGroupedCustomerSummaries(companyId)
         if (query.isNotBlank()) {
             rankedCustomerRows(summaries, query, summaries.size)
@@ -574,9 +574,12 @@ class PartyRepository(
         }
     }
 
+    internal fun <T : Any> partyPages(build: suspend () -> List<T>): PagingSource<Int, T> =
+        PartyPagingSource(transactionRunner::invalidationTracker, build)
+
     /**
      * Ranked customer search for the invoice editor combobox (M11
-     * Task 7): the same fresh-per-load rank path as
+     * Task 7): the same rank path as
      * [customerPagingSource] (debt/spend recomputed from the DAO
      * aggregates on every call, unlike the STALE-prone
      * [observeCustomers] flow), capped at the web combobox limit
@@ -1120,34 +1123,4 @@ private data class SearchableSummary(val summary: CustomerDebtSummary) : Searcha
     override val phone: String? = summary.phone
     override val address: String? = summary.address
     override val gstin: String? = summary.gstin
-}
-
-/**
- * Candidate-set paging source: offset keys, full recompute per load.
- * Parties-local copy of catalog's CandidatePagingSource shape (Task 5
- * brief: extraction is hygiene, not this task).
- */
-private class CustomerCandidatePagingSource(
-    private val loadAll: suspend () -> List<CustomerDirectoryRow>,
-) : PagingSource<Int, CustomerDirectoryRow>() {
-
-    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, CustomerDirectoryRow> {
-        return try {
-            val all = loadAll()
-            val start = (params.key ?: 0).coerceIn(0, all.size)
-            val end = minOf(start + params.loadSize, all.size)
-            LoadResult.Page(
-                data = all.subList(start, end),
-                prevKey = if (start == 0) null else maxOf(0, start - params.loadSize),
-                nextKey = if (end >= all.size) null else end,
-            )
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            LoadResult.Error(e)
-        }
-    }
-
-    override fun getRefreshKey(state: PagingState<Int, CustomerDirectoryRow>): Int? =
-        state.anchorPosition
 }

@@ -1,7 +1,6 @@
 package com.shoppi.data.ledger
 
 import androidx.paging.PagingSource
-import androidx.paging.PagingState
 import com.shoppi.data.invoice.PaymentStatus
 import com.shoppi.data.party.PartyRepository
 import com.shoppi.database.dao.InvoiceDao
@@ -45,8 +44,7 @@ class LedgerRepository(
 
     /**
      * Candidate-set paging over the company's live customers
-     * (PartyRepository.CustomerCandidatePagingSource precedent):
-     * each load recomputes the full pipeline - live customers joined
+     * once per generation: live customers joined
      * with the three per-party aggregates and the stored opening
      * balance - filters via [ledgerMatchesQuery] (Long counts
      * converted to Int at this boundary), sorts name ascending
@@ -55,7 +53,7 @@ class LedgerRepository(
      * failure kind (customers paging precedent).
      */
     fun ledgerPagingSource(companyId: String, query: LedgerQuery): PagingSource<Int, LedgerListRow> =
-        LedgerCandidatePagingSource {
+        partyRepository.partyPages {
             val parties = partyDao.getLiveByCompany(companyId, TYPE_CUSTOMER)
             val invoiceAggByParty = invoiceDao.ledgerAggByParty(companyId).associateBy { it.partyId }
             val receiptAggByParty = receiptDao.ledgerAggByParty(companyId).associateBy { it.partyId }
@@ -166,7 +164,7 @@ class LedgerRepository(
      * wrong-company party yields empty pages (pre-flight ruling).
      */
     fun historyPagingSource(companyId: String, partyId: String): PagingSource<Int, LedgerHistoryRow> =
-        LedgerCandidatePagingSource {
+        partyRepository.partyPages {
             if (liveCustomer(companyId, partyId) == null) {
                 emptyList()
             } else {
@@ -315,35 +313,4 @@ class LedgerRepository(
         const val ALLOCATION_OPENING = "opening"
         const val OPENING_LABEL = "Opening balance"
     }
-}
-
-/**
- * Candidate-set paging source: offset keys, full recompute per
- * load. Ledger-local copy of CustomerCandidatePagingSource's
- * arithmetic (prev/next key rules identical), generic over the
- * list and history row types.
- */
-private class LedgerCandidatePagingSource<T : Any>(
-    private val loadAll: suspend () -> List<T>,
-) : PagingSource<Int, T>() {
-
-    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, T> {
-        return try {
-            val all = loadAll()
-            val start = (params.key ?: 0).coerceIn(0, all.size)
-            val end = minOf(start + params.loadSize, all.size)
-            LoadResult.Page(
-                data = all.subList(start, end),
-                prevKey = if (start == 0) null else maxOf(0, start - params.loadSize),
-                nextKey = if (end >= all.size) null else end,
-            )
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            LoadResult.Error(e)
-        }
-    }
-
-    override fun getRefreshKey(state: PagingState<Int, T>): Int? =
-        state.anchorPosition
 }

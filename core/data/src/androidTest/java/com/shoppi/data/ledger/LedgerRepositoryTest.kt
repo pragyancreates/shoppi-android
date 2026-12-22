@@ -86,6 +86,75 @@ class LedgerRepositoryTest {
     }
 
     @Test
+    fun twentyAppendsReuseOrderedRowsAndReleaseUnpagedRows() {
+        val retained = runBlocking {
+            db.companyDao().insert(seedCompany(SEED_ID))
+            val ids = (100..121).map { "p$it" }
+            for (id in ids.reversed()) {
+                db.partyDao().insert(customer(id = id, name = id, phone = null))
+                seedInvoice(id, "INV/$id", "2026-01-01", 100L, 0L, ids.first())
+            }
+            suspend fun <T : Any> checkPages(source: PagingSource<Int, T>, id: (T) -> String):
+                Pair<List<List<T>>, java.lang.ref.WeakReference<T>> {
+                suspend fun page(n: Int) = (source.load(
+                    if (n == 0) PagingSource.LoadParams.Refresh(null, 1, false)
+                    else PagingSource.LoadParams.Append(n, 1, false),
+                ) as PagingSource.LoadResult.Page).also {
+                    assertThat(it.itemsBefore + it.data.size + it.itemsAfter).isEqualTo(ids.size)
+                }.data
+                val pages = List(21) { page(it) }
+                assertThat(pages.flatten().map(id)).containsExactlyElementsIn(ids.take(21)).inOrder()
+                assertThat(page(20).single()).isSameInstanceAs(pages.last().single())
+                return pages to java.lang.ref.WeakReference(page(21).single())
+            }
+            val ledger = ledgerRepository()
+            listOf(
+                checkPages(partyRepository().customerPagingSource(SEED_ID, "")) { it.summary.partyId },
+                checkPages(ledger.ledgerPagingSource(SEED_ID, LedgerQuery())) { it.partyId },
+                checkPages(ledger.historyPagingSource(SEED_ID, ids.first())) { it.id },
+            )
+        }
+        runBlocking {
+            kotlinx.coroutines.withTimeout(10_000) {
+                while (retained.any { it.second.get() != null }) {
+                    Runtime.getRuntime().gc()
+                    kotlinx.coroutines.delay(100)
+                }
+            }
+        }
+        retained.forEach { assertThat(it.first).hasSize(21) }
+    }
+
+    @Test
+    fun eachInputTableInvalidatesAllThreeSources(): Unit = runBlocking {
+        db.companyDao().insert(seedCompany(SEED_ID))
+        val ledger = ledgerRepository()
+        suspend fun verify(write: suspend () -> Unit) {
+            val sources = listOf(
+                partyRepository().customerPagingSource(SEED_ID, ""),
+                ledger.ledgerPagingSource(SEED_ID, LedgerQuery()),
+                ledger.historyPagingSource(SEED_ID, "cust-1"),
+            )
+            sources.forEach {
+                assertThat(it.load(PagingSource.LoadParams.Refresh(null, 5, false)))
+                    .isInstanceOf(PagingSource.LoadResult.Page::class.java)
+            }
+            write()
+            kotlinx.coroutines.withTimeout(5_000) {
+                while (sources.any { !it.invalid }) kotlinx.coroutines.delay(20)
+            }
+        }
+        verify { db.partyDao().insert(customer(openingBalancePaise = 500L)) }
+        verify { seedInvoice("inv", "INV/001", "2026-01-01", 200L, 0L, "cust-1") }
+        receiptRepository().createReceipt(SEED_ID, Role.ADMIN, receiptInput("cust-1", 100L, "payment")).successResult()
+        val receipt = db.receiptDao().listForParty(SEED_ID, "cust-1").single()
+        verify { db.receiptDao().update(receipt.copy(updatedAt = NOW + 1)) }
+        verify { db.receiptAllocationDao().deleteForReceipt(SEED_ID, receipt.id) }
+        assertThat(loadAllRows(ledger.ledgerPagingSource(SEED_ID, LedgerQuery())).single().totalDebtPaise)
+            .isEqualTo(700L)
+    }
+
+    @Test
     fun mixedPartyRowCountsTotalsAndDebtAgreeWithCustomerSummary(): Unit = runBlocking {
         // Hand computation (paise):
         // opening gross 500_000 (Rs 5,000).

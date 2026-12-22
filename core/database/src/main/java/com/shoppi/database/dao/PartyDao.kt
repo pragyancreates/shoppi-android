@@ -25,6 +25,13 @@ import kotlinx.coroutines.flow.Flow
 interface PartyDao {
 
     @Query(
+        """SELECT opening_balance_paise FROM parties
+           WHERE company_id = :companyId AND id = :partyId
+           AND party_type = 'customer' AND deleted_at IS NULL""",
+    )
+    fun observeCustomerOpening(companyId: String, partyId: String): Flow<Long?>
+
+    @Query(
         """
         SELECT * FROM parties
         WHERE company_id = :companyId AND party_type = :partyType AND deleted_at IS NULL

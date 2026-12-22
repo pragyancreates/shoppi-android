@@ -37,7 +37,6 @@ import com.shoppi.model.receipt.ReceiptDebtItem
 import com.shoppi.model.receipt.allocateReceipt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -533,21 +532,19 @@ class ReceiptRepository(
      * reads as zero outstanding.
      */
     fun observeOutstandingForParty(companyId: String, partyId: String): Flow<PartyOutstanding> {
-        val partyFlow = partyDao.observeLiveByCompany(companyId, TYPE_CUSTOMER)
-            .map { parties -> parties.firstOrNull { it.id == partyId } }
         return combine(
-            partyFlow,
+            partyDao.observeCustomerOpening(companyId, partyId),
             receiptAllocationDao.observeOpeningPaidPaise(companyId, partyId),
             invoiceDao.observeDueForParty(companyId, partyId),
-        ) { party, openingPaidPaise, dueInvoices ->
-            if (party == null) {
+        ) { openingBalance, openingPaidPaise, dueInvoices ->
+            if (openingBalance == null) {
                 PartyOutstanding(
                     openingDuePaise = 0L,
                     invoiceDues = emptyList(),
                     totalDebtPaise = 0L,
                 )
             } else {
-                val openingDue = maxOf(party.openingBalancePaise - openingPaidPaise, 0L)
+                val openingDue = maxOf(openingBalance - openingPaidPaise, 0L)
                 val invoiceDues = dueInvoices.map { invoice ->
                     InvoiceDue(
                         invoiceId = invoice.id,
