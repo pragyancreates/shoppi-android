@@ -237,6 +237,19 @@ class InvoiceListViewModelTest {
     }
 
     @Test
+    fun unchangedDetailReturnKeepsTheExistingPager() {
+        val fake = FakeInvoices()
+        val vm = fake.newViewModel()
+        vm.onListResumed()
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.onDetailOpened(50)
+        vm.onListLeft()
+        vm.onListResumed()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.initialSizes).containsExactly(25)
+    }
+
+    @Test
     fun detailReturnRestoresLoadedRangeOnceAndSearchStartsSmall() {
         val fake = FakeInvoices()
         val vm = fake.newViewModel()
