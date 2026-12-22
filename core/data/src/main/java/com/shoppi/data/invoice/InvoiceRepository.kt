@@ -1,6 +1,8 @@
 package com.shoppi.data.invoice
 
 import androidx.paging.PagingSource
+import com.shoppi.database.InvoiceRevision
+import com.shoppi.database.invoiceRevision
 import androidx.paging.PagingState
 import com.shoppi.data.catalog.MOVEMENT_INVOICE_REVERSAL
 import com.shoppi.data.catalog.MOVEMENT_SALE
@@ -964,12 +966,12 @@ class InvoiceRepository(
         status: PaymentStatus?,
     ): PagingSource<Int, InvoiceListRow> {
         val pattern = searchPattern(query)
-        var revision: String? = null
+        var revision: InvoiceRevision? = null
         var total = 0
         return InvoiceSqlPagingSource { offset, limit ->
             // Room serializes writer transactions, including concurrent loads of this source.
             transactionRunner.inTransaction { db ->
-                val current = invoiceRevision(db.openHelper.writableDatabase)
+                val current = db.invoiceRevision()
                 val dao = db.invoiceDao()
                 if (revision == null) {
                     total = dao.countForListQuery(companyId, pattern, status?.name)
@@ -1400,30 +1402,6 @@ private data class PreparedLine(
     val serials: List<String>,
     val serviceNote: String?,
 )
-
-// Connection-local, like Room's invalidation triggers. The nonce changes on reopen.
-// Synchronous updates catch even equal-count changes before Room delivers observers.
-private fun invoiceRevision(sql: androidx.sqlite.db.SupportSQLiteDatabase): String {
-    val installed = sql.query(
-        "SELECT 1 FROM sqlite_temp_master WHERE name='invoice_page_revision'",
-    ).use { it.moveToFirst() }
-    if (!installed) {
-        sql.execSQL("CREATE TEMP TABLE invoice_page_revision(epoch TEXT, revision INTEGER)")
-        sql.execSQL("INSERT INTO invoice_page_revision VALUES(hex(randomblob(16)), 0)")
-        for (table in listOf("invoices", "invoice_lines")) {
-            for (action in listOf("INSERT", "UPDATE", "DELETE")) {
-                sql.execSQL(
-                    "CREATE TEMP TRIGGER page_${table}_$action AFTER $action ON main.$table " +
-                        "BEGIN UPDATE invoice_page_revision SET revision = revision + 1; END",
-                )
-            }
-        }
-    }
-    return sql.query("SELECT epoch || ':' || revision FROM invoice_page_revision").use {
-        check(it.moveToFirst())
-        it.getString(0)
-    }
-}
 
 private data class InvoicePage(val total: Int, val rows: List<InvoiceListRow>)
 

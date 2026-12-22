@@ -270,13 +270,24 @@ class InvoiceDeleteAndReadsTest {
     // ---------- list paging ----------
 
     @Test
-    fun encryptedPagingMatchesReferenceAcrossConcurrentInsert(): Unit = runBlocking {
+    fun encryptedPagingReadAndWriteCosts(): Unit = runBlocking {
         seedFourInvoices()
         val dao = db.invoiceDao()
         val repo = repository()
         TransactionRunner(dbProvider).inTransaction {
             repeat(196) { dao.insert(invoiceEntity("page-$it", "PAGE-$it")) }
         }
+        suspend fun measureUpdates(phase: String) {
+            val row = dao.listForListQuery(SEED_ID, null, null).first()
+            repeat(5) {
+                val start = System.nanoTime()
+                TransactionRunner(dbProvider).inTransaction {
+                    repeat(20) { dao.update(row) }
+                }
+                android.util.Log.i("InvoicePagingTest", "$phase updates20Us=${(System.nanoTime()-start)/1000}")
+            }
+        }
+        measureUpdates("before")
         repeat(5) {
             val start = System.nanoTime()
             val expected = dao.listForListQuery(SEED_ID, null, null)
@@ -288,29 +299,68 @@ class InvoiceDeleteAndReadsTest {
             val second = source.load(PagingSource.LoadParams.Append(first.nextKey!!, 20, false))
                 as PagingSource.LoadResult.Page<Int, InvoiceListRow>
             val end = System.nanoTime()
+            val count = dao.countForListQuery(SEED_ID, null, null)
+            val counted = System.nanoTime()
+            val tail = dao.pageForListQuery(SEED_ID, null, null, 20, 180)
+            val done = System.nanoTime()
+            assertThat(count).isEqualTo(expected.size)
+            assertThat(tail.map { it.id }).containsExactlyElementsIn(expected.takeLast(20).map { it.id }).inOrder()
             android.util.Log.i("InvoicePagingTest", "rows=${expected.size}/${first.data.size}/${second.data.size} " +
+                "count/tailUs=${(counted-end)/1000}/${(done-counted)/1000} " +
                 "full/refresh/appendUs=${(middle-start)/1000}/${(split-middle)/1000}/${(end-split)/1000}")
             assertThat(second.itemsAfter).isEqualTo(160)
             assertThat((first.data + second.data).map { it.id })
                 .containsExactlyElementsIn(expected.take(40).map { it.id }).inOrder()
         }
+        measureUpdates("after")
+    }
+
+    @Test
+    fun concurrentInsertAllowsOnlyOldSnapshotOrInvalid(): Unit = runBlocking {
+        seedFourInvoices()
+        val repo = repository()
+        val dao = db.invoiceDao()
         val source = repo.invoicePagingSource(SEED_ID, "", null)
         val old = dao.listForListQuery(SEED_ID, null, null)
-        source.load(PagingSource.LoadParams.Refresh<Int>(null, 20, false))
+        source.load(PagingSource.LoadParams.Refresh<Int>(null, 2, false))
         val writer = async(Dispatchers.IO) { dao.insert(invoiceEntity("new", "NEW", date = "2027-01-01")) }
-        val race = source.load(PagingSource.LoadParams.Append(20, 20, false))
+        val race = source.load(PagingSource.LoadParams.Append(2, 2, false))
         writer.await()
         if (race is PagingSource.LoadResult.Page) {
-            assertThat(race.data.map { it.id }).containsExactlyElementsIn(old.drop(20).take(20).map { it.id }).inOrder()
+            assertThat(race.data.map { it.id }).containsExactlyElementsIn(old.drop(2).map { it.id }).inOrder()
+            assertThat(race.itemsAfter).isEqualTo(0)
         } else {
             assertThat(race).isInstanceOf(PagingSource.LoadResult.Invalid::class.java)
         }
-        assertThat(source.load(PagingSource.LoadParams.Append(40, 20, false)))
+        assertThat(source.load(PagingSource.LoadParams.Append(4, 2, false)))
             .isInstanceOf(PagingSource.LoadResult.Invalid::class.java)
-        val fresh = loadAllPages(repo.invoicePagingSource(SEED_ID, "", null), 20).flatten()
+        val fresh = loadAllPages(repo.invoicePagingSource(SEED_ID, "", null), 2).flatten()
         assertThat(fresh.map { it.id }).containsExactlyElementsIn(
             dao.listForListQuery(SEED_ID, null, null).map { it.id },
         ).inOrder()
+    }
+
+    @Test
+    fun lineOnlyWriteInvalidatesSearchAndPrependStopsAtRefreshBoundary(): Unit = runBlocking {
+        seedFourInvoices()
+        val repo = repository()
+        val ordered = db.invoiceDao().listForListQuery(SEED_ID, null, null)
+        val source = repo.invoicePagingSource(SEED_ID, "", null)
+        val middle = source.load(PagingSource.LoadParams.Refresh(1, 3, false))
+            as PagingSource.LoadResult.Page<Int, InvoiceListRow>
+        val previous = source.load(PagingSource.LoadParams.Prepend(middle.prevKey!!, 2, false))
+            as PagingSource.LoadResult.Page<Int, InvoiceListRow>
+        assertThat(previous.data.single().id).isEqualTo(ordered.first().id)
+        assertThat(previous.itemsAfter).isEqualTo(3)
+        val search = repo.invoicePagingSource(SEED_ID, "uniquefixture", null)
+        assertThat(loadAll(search)).isEmpty()
+        db.invoiceLineDao().insertAll(listOf(
+            lineEntity("extra-line", ordered.first().id, 99).copy(description = "uniquefixture"),
+        ))
+        assertThat(search.load(PagingSource.LoadParams.Refresh<Int>(null, 2, false)))
+            .isInstanceOf(PagingSource.LoadResult.Invalid::class.java)
+        assertThat(loadAll(repo.invoicePagingSource(SEED_ID, "uniquefixture", null)).single().id)
+            .isEqualTo(ordered.first().id)
     }
 
     @Test
@@ -323,6 +373,7 @@ class InvoiceDeleteAndReadsTest {
         val first = source.load(PagingSource.LoadParams.Refresh<Int>(null, 2, false))
             as PagingSource.LoadResult.Page<Int, InvoiceListRow>
         assertThat(first.data.map { it.id }).containsExactlyElementsIn(before.take(2).map { it.id }).inOrder()
+        assertThat(first.itemsAfter).isEqualTo(2)
         dao.update(before.last().copy(invoiceDate = "2026-02-01"))
         val next = source.load(PagingSource.LoadParams.Append(first.nextKey!!, 2, false))
         assertThat(next).isInstanceOf(PagingSource.LoadResult.Invalid::class.java)
