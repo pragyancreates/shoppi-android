@@ -10,6 +10,7 @@ import androidx.paging.map
 import com.shoppi.data.auth.SessionManager
 import com.shoppi.data.auth.SessionState
 import com.shoppi.data.catalog.CatalogCounts
+import com.shoppi.data.catalog.CatalogGeneration
 import com.shoppi.data.catalog.CatalogRepository
 import com.shoppi.data.catalog.PresetResolver
 import com.shoppi.data.party.PartyRepository
@@ -49,6 +50,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -127,8 +130,8 @@ class CatalogViewModel internal constructor(
     private val observeSuppliers: (String) -> Flow<List<SupplierLookupEntry>> =
         { flowOf(emptyList()) },
     private val parsedQuery: suspend (String, String) -> ParsedCatalogQuery,
-    private val catalogCounts: suspend (String, String, CatalogFilters, CatalogSort) -> CatalogCounts,
-    private val pagingFlow: (String, String, CatalogFilters, CatalogSort) -> Flow<PagingData<StockItemEntity>>,
+    private val catalogCounts: (suspend (String, String, CatalogFilters, CatalogSort) -> CatalogCounts)? = null,
+    private val pagingFlow: ((String, String, CatalogFilters, CatalogSort) -> Flow<PagingData<StockItemEntity>>)? = null,
     private val presetResolver: PresetResolver,
     private val updateItem: suspend (String, Role, String, ItemPatch, Boolean) -> ItemResult,
     private val archiveItem: suspend (String, Role, String) -> ItemResult,
@@ -148,6 +151,7 @@ class CatalogViewModel internal constructor(
         { _, _, _, _ -> emptyList() },
     private val createItemForImport: suspend (String, Role, ItemInput) -> ItemResult =
         { _, _, _ -> ItemResult.Failure(ItemFailure.STORAGE, "Store not ready.") },
+    private val repository: CatalogRepository? = null,
 ) : ViewModel() {
 
     constructor(
@@ -171,17 +175,7 @@ class CatalogViewModel internal constructor(
             partyRepository.observeSuppliers(companyId).map { it.toSupplierLookupEntries() }
         },
         parsedQuery = catalogRepository::parsedQuery,
-        catalogCounts = catalogRepository::catalogCounts,
-        pagingFlow = { companyId, search, filters, sort ->
-            Pager(
-                PagingConfig(
-                    pageSize = CATALOG_PAGE_SIZE,
-                    initialLoadSize = CATALOG_PAGE_SIZE,
-                ),
-            ) {
-                catalogRepository.catalogPagingSource(companyId, search, filters, sort)
-            }.flow
-        },
+        repository = catalogRepository,
         presetResolver = presetResolver,
         updateItem = itemRepository::updateItem,
         archiveItem = itemRepository::archiveItem,
@@ -201,6 +195,7 @@ class CatalogViewModel internal constructor(
         val filters: CatalogFilters,
         val sort: CatalogSort,
         val generation: Int = 0,
+        val snapshot: CatalogGeneration? = null,
     )
 
     private val queryKey = MutableStateFlow<QueryKey?>(null)
@@ -245,16 +240,23 @@ class CatalogViewModel internal constructor(
         .flatMapLatest { query ->
             if (query == null) {
                 flowOf(PagingData.empty())
-            } else {
-                val paged = pagingFlow(query.companyId, query.search, query.filters, query.sort)
-                    .cachedIn(viewModelScope)
+            } else flow {
+              coroutineScope {
+                // Cancelling this query must also cancel Paging's replay cache.
+                val pages = query.snapshot?.let { snapshot ->
+                    Pager(PagingConfig(pageSize = CATALOG_PAGE_SIZE, initialLoadSize = CATALOG_PAGE_SIZE)) {
+                        snapshot.pagingSource()
+                    }.flow
+                } ?: checkNotNull(pagingFlow)(query.companyId, query.search, query.filters, query.sort)
+                val paged = pages.cachedIn(this)
                 val categoriesFlow = _uiState.map { it.categories }.distinctUntilChanged()
                 combine(paged, categoriesFlow, customsState) { data, categories, customs ->
                     val nameById = categories.associate { it.id to it.name }
                     data.map { entity ->
                         entity.toCatalogRowUi(nameById[entity.categoryId], customs, presetResolver)
                     }
-                }
+                }.collect { emit(it) }
+              }
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, PagingData.empty())
 
@@ -290,6 +292,7 @@ class CatalogViewModel internal constructor(
     /** Cancel load/observers (tests close the DB; lifecycle uses onCleared). */
     fun close() {
         closed = true
+        queryKey.value = null
         loadJob?.cancel()
         searchJob?.cancel()
         countsJob?.cancel()
@@ -552,7 +555,7 @@ class CatalogViewModel internal constructor(
             )
         }
         startObservers(companyId, userId)
-        publishQuery()
+        if (repository == null) publishQuery()
         refreshParsedChips(companyId, _uiState.value.debouncedSearch)
         // Task 12 deep links: an item clicked before this load
         // finished (shoppi://stock-catalog?item= consumed by the
@@ -573,6 +576,30 @@ class CatalogViewModel internal constructor(
     private fun startObservers(companyId: String, userId: String) {
         observerJobs.forEach { it.cancel() }
         observerJobs.clear()
+        if (repository != null) observerJobs += viewModelScope.launch {
+            // Include Room's initial emission so a write during registration cannot be lost.
+            repository.observeChanges(companyId).collect {
+                val role = try {
+                    loadRole(userId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (!isStillSessionUser(userId) || loadedCompanyId != companyId) return@collect
+                if (role == null) {
+                    clearLoadedStateForRestricted()
+                    return@collect
+                }
+                loadedRole = role
+                _uiState.update { state ->
+                    state.copy(canCreateItem = allowsCreateItem(role), canEditItem = allowsEditItem(role))
+                }
+                refresh()
+                val search = _uiState.value.debouncedSearch
+                if (search.isNotBlank()) refreshParsedChips(companyId, search)
+            }
+        }
         observerJobs += viewModelScope.launch {
             observeCategories(companyId).collect { categories ->
                 if (!isStillSessionUser(userId)) return@collect
@@ -685,6 +712,7 @@ class CatalogViewModel internal constructor(
             filters = state.filters,
             sort = state.sort,
             generation = queryGeneration,
+            snapshot = repository?.generation(companyId, state.debouncedSearch, state.filters, state.sort),
         )
         queryKey.value = query
         refreshCounts(query)
@@ -694,20 +722,20 @@ class CatalogViewModel internal constructor(
         countsJob?.cancel()
         countsJob = viewModelScope.launch {
             val counts = try {
-                catalogCounts(query.companyId, query.search, query.filters, query.sort)
+                query.snapshot?.counts() ?: checkNotNull(catalogCounts)(query.companyId, query.search, query.filters, query.sort)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 null
             } ?: return@launch
             if (queryKey.value != query) return@launch
-            var total = counts.visibleCount
-            if (counts.visibleCount == 0) {
+            var total = counts.totalItemCount ?: counts.visibleCount
+            if (counts.totalItemCount == null && counts.visibleCount == 0) {
                 // Distinguish "no items at all" from "no matches":
                 // one unfiltered counts pass when the visible set is
                 // empty (web allItems.length check).
                 val universe = try {
-                    catalogCounts(
+                    checkNotNull(catalogCounts)(
                         query.companyId,
                         "",
                         CatalogFilters(),

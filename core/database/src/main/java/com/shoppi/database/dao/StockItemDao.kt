@@ -33,6 +33,18 @@ interface StockItemDao {
     )
     fun observeLiveByCompany(companyId: String): Flow<List<StockItemEntity>>
 
+    @Query("""SELECT * FROM stock_items WHERE company_id = :companyId AND id = :itemId
+        AND deleted_at IS NULL AND status <> 'archived'""")
+    fun observeLiveItem(companyId: String, itemId: String): Flow<StockItemEntity?>
+
+    // Room emits on every referenced table invalidation, even when the scalar
+    // stays unchanged (e.g. a sync update to stock or a renamed brand).
+    @Query("""SELECT EXISTS(SELECT 1 FROM stock_items WHERE company_id = :companyId)
+        + EXISTS(SELECT 1 FROM categories WHERE company_id = :companyId)
+        + EXISTS(SELECT 1 FROM company_custom_presets WHERE company_id = :companyId)
+        + EXISTS(SELECT 1 FROM local_users WHERE company_id = :companyId)""")
+    fun observeCatalogChanges(companyId: String): Flow<Int>
+
     /**
      * Analytics read (M19 spec 5.7/Dv6): every non-tombstoned item
      * of the company including archived, in name order — web

@@ -25,7 +25,6 @@ import com.shoppi.model.preset.PresetItemValidationResult
 import com.shoppi.model.preset.PresetValidation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -138,7 +137,7 @@ internal const val REFERENCE_INVOICE = "invoice"
  *   patch, useInventoryMutations.ts:215-217). Archiving an already
  *   archived item is likewise an idempotent no-op success.
  * - observeItem is the live-catalog view (archived reads as null via
- *   StockItemDao.observeLiveByCompany); getItem still resolves
+ *   StockItemDao.observeLiveItem); getItem still resolves
  *   archived rows. CategorySeeder methods are called only inside the
  *   transaction below (their db-pair contract, Task 3).
  */
@@ -762,9 +761,7 @@ class ItemRepository(
 
     /** Live-catalog observation: archived items read as absent (see class KDoc). */
     fun observeItem(companyId: String, itemId: String): Flow<StockItemEntity?> =
-        itemDao.observeLiveByCompany(companyId).map { items ->
-            items.firstOrNull { it.id == itemId }
-        }
+        itemDao.observeLiveItem(companyId, itemId)
 
     /** Ledger rows for one item, newest first (detail history, Task 9). */
     fun observeMovements(companyId: String, itemId: String): Flow<List<StockMovementEntity>> =

@@ -20,13 +20,33 @@ import com.shoppi.model.preset.needsDetails
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 
 /** Header counts (web app.catalog.tsx:419-420): visible N, needs M. */
 data class CatalogCounts(
     val visibleCount: Int,
     val needsDetailsCount: Int,
+    val totalItemCount: Int? = null,
 )
+
+internal class CatalogSnapshot(val rows: List<StockItemEntity>, val counts: CatalogCounts)
+
+/** Owned by one applied query. Failed or cancelled computations can be retried. */
+class CatalogGeneration internal constructor(private val build: suspend () -> CatalogSnapshot) {
+    private val mutex = Mutex()
+    private var snapshot: CatalogSnapshot? = null
+
+    private suspend fun read() = mutex.withLock {
+        snapshot ?: withContext(Dispatchers.Default) { build() }.also { snapshot = it }
+    }
+
+    suspend fun counts() = read().counts
+    fun pagingSource(): PagingSource<Int, StockItemEntity> = CandidatePagingSource { read().rows }
+}
 
 /**
  * Catalog read pipeline: candidate set -> search parse/score ->
@@ -47,8 +67,7 @@ data class CatalogCounts(
  *    equivalent, so a MATCH pre-filter could silently drop items the
  *    web (and the pinned tests) match;
  *  - the web itself loads all items and scores/sorts in memory
- *    (filterCatalogItems, inventory-selectors.ts:26-50), so O(n) per
- *    page over the candidate set is parity, not a compromise.
+ *    (filterCatalogItems, inventory-selectors.ts:26-50). Score once per generation.
  * Semantics are therefore pinned by the same tests either way.
  *
  * Pipeline order mirrors web: archived always excluded at the DAO
@@ -88,26 +107,17 @@ class CatalogRepository(
         return parseCatalogQuery(rawSearch, categories, brands)
     }
 
-    /**
-     * Offset-key paging over the fully computed filtered list: each
-     * [PagingSource.load] recomputes the pipeline (O(n) per page,
-     * candidate-set per the spike decision above) and slices
-     * [LoadParams.key][androidx.paging.PagingSource.LoadParams.key] ..
-     * key+loadSize. Append loads partition the set without gaps or
-     * overlap while the underlying rows are unchanged (pinned by
-     * CatalogRepositoryTest via paging-testing snapshots); rows
-     * changing mid-paging can shift later pages, exactly as a fresh
-     * query would. Callers create a new source (new Pager) whenever
-     * search/filters/sort change.
-     */
+    fun observeChanges(companyId: String) = itemDao.observeCatalogChanges(companyId)
+
+    fun generation(companyId: String, rawSearch: String, filters: CatalogFilters, sort: CatalogSort) =
+        CatalogGeneration { computePipeline(companyId, rawSearch, filters, sort) }
+
     fun catalogPagingSource(
         companyId: String,
         rawSearch: String,
         filters: CatalogFilters,
         sort: CatalogSort,
-    ): PagingSource<Int, StockItemEntity> = CandidatePagingSource {
-        visibleItems(companyId, rawSearch, filters, sort)
-    }
+    ): PagingSource<Int, StockItemEntity> = generation(companyId, rawSearch, filters, sort).pagingSource()
 
     /** Unpaged filtered+ordered snapshot (CSV export consumes this). */
     suspend fun visibleItems(
@@ -116,7 +126,7 @@ class CatalogRepository(
         filters: CatalogFilters,
         sort: CatalogSort,
     ): List<StockItemEntity> =
-        computePipeline(companyId, rawSearch, filters, sort).map { it.entity }
+        computePipeline(companyId, rawSearch, filters, sort).rows
 
     /**
      * Header counts in one pipeline pass. Web pin
@@ -131,14 +141,7 @@ class CatalogRepository(
         rawSearch: String,
         filters: CatalogFilters,
         sort: CatalogSort,
-    ): CatalogCounts {
-        val base = computePipeline(
-            companyId, rawSearch, filters.copy(needsDetailsOnly = false), sort,
-        )
-        val needs = base.count { it.needs }
-        val visible = if (filters.needsDetailsOnly) needs else base.size
-        return CatalogCounts(visibleCount = visible, needsDetailsCount = needs)
-    }
+    ): CatalogCounts = computePipeline(companyId, rawSearch, filters, sort, order = false).counts
 
     /**
      * Needs-details count over the search/filtered set (see
@@ -155,7 +158,6 @@ class CatalogRepository(
     private data class ScoredItem(
         val entity: StockItemEntity,
         val score: Int,
-        val needs: Boolean,
     )
 
     private suspend fun computePipeline(
@@ -163,7 +165,8 @@ class CatalogRepository(
         rawSearch: String,
         filters: CatalogFilters,
         sort: CatalogSort,
-    ): List<ScoredItem> {
+        order: Boolean = true,
+    ): CatalogSnapshot {
         val candidates = itemDao.getCatalogCandidates(companyId)
         val categories = categoryDao.getLiveByCompany(companyId)
         val categoryRefs = categories.map { it.toCategoryRef() }
@@ -175,6 +178,7 @@ class CatalogRepository(
         // presetFor, CatalogTable "archived included" note).
         val customs = customPresetDao.observeLiveByCompany(companyId).first()
 
+        var needsCount = 0
         val scored = candidates.mapNotNull { entity ->
             if (filters.categoryId != null && entity.categoryId != filters.categoryId) {
                 return@mapNotNull null
@@ -210,12 +214,15 @@ class CatalogRepository(
             val needs = needsDetails(
                 preset, attrs, entity.modelNo, entity.modelNoNotApplicable, entity.needsReview,
             )
+            if (needs) needsCount++
             if (filters.needsDetailsOnly && !needs) return@mapNotNull null
-            ScoredItem(entity, score, needs)
+            ScoredItem(entity, score)
         }
 
         val sortKey = sort.key
-        return if (sortKey != null) {
+        val ordered = if (!order) {
+            emptyList()
+        } else if (sortKey != null) {
             val comparator = entityComparator(sortKey)
             if (sort.ascending) scored.sortedWith(comparator) else scored.sortedWith(comparator.reversed())
         } else if (rawSearch.isNotBlank()) {
@@ -225,6 +232,7 @@ class CatalogRepository(
         } else {
             scored
         }
+        return CatalogSnapshot(ordered.map { it.entity }, CatalogCounts(scored.size, needsCount, candidates.size))
     }
 
     private fun entityComparator(key: CatalogSortKey): Comparator<ScoredItem> = when (key) {
@@ -245,7 +253,7 @@ class CatalogRepository(
 }
 
 /**
- * Candidate-set paging source: offset keys, full recompute per load.
+ * Offset keys over the shared generation. Pages own their backing arrays.
  * See [CatalogRepository.catalogPagingSource] for the contract.
  */
 private class CandidatePagingSource(
@@ -258,7 +266,7 @@ private class CandidatePagingSource(
             val start = (params.key ?: 0).coerceIn(0, all.size)
             val end = minOf(start + params.loadSize, all.size)
             LoadResult.Page(
-                data = all.subList(start, end),
+                data = List(end - start) { all[start + it] },
                 prevKey = if (start == 0) null else maxOf(0, start - params.loadSize),
                 nextKey = if (end >= all.size) null else end,
             )

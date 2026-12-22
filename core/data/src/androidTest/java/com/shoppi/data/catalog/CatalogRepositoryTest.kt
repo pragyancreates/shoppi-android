@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.paging.Pager
+import androidx.paging.PagingSource
 import androidx.paging.PagingConfig
 import androidx.paging.testing.asSnapshot
 import androidx.test.core.app.ApplicationProvider
@@ -324,6 +325,33 @@ class CatalogRepositoryTest {
         assertThat(sorted(CatalogSortKey.MODEL_NO, true)).containsExactly("Charlie", "Alpha", "Bravo").inOrder()
         assertThat(sorted(CatalogSortKey.BRAND, true)).containsExactly("Charlie", "Alpha", "Bravo").inOrder()
         assertThat(sorted(CatalogSortKey.HSN_SAC, true)).containsExactly("Charlie", "Alpha", "Bravo").inOrder()
+        Unit
+    }
+
+    @Test fun countsAndAppendShareOneOrderedSnapshotUntilReplacement() = runBlocking {
+        val rows = List(41) { item("Widget ${100 + it}") }
+        insert(*rows.toTypedArray())
+        val repo = repository()
+        fun generation() = repo.generation(COMPANY, "", CatalogFilters(), CatalogSort(null, true))
+        val current = generation()
+        assertThat(current.counts().visibleCount).isEqualTo(41)
+        val source = current.pagingSource()
+        val first = source.load(PagingSource.LoadParams.Refresh(null, 20, false)) as PagingSource.LoadResult.Page
+        val dao = db.stockItemDao()
+        val target = rows[20]
+        assertThat(dao.observeLiveItem("other", target.id).first()).isNull()
+        assertThat(dao.observeLiveItem(COMPANY, target.id).first()).isEqualTo(target)
+        dao.update(target.copy(status = "archived"))
+        assertThat(dao.observeLiveItem(COMPANY, target.id).first()).isNull()
+        val next = source.load(PagingSource.LoadParams.Append(first.nextKey!!, 20, false)) as PagingSource.LoadResult.Page
+        assertThat((first.data + next.data).map { it.id }).containsExactlyElementsIn(rows.take(40).map { it.id }).inOrder()
+        assertThat(next.data).isInstanceOf(ArrayList::class.java)
+        assertThat(generation().counts().visibleCount).isEqualTo(40)
+        dao.update(target.copy(deletedAt = 99L))
+        assertThat(dao.observeLiveItem(COMPANY, target.id).first()).isNull()
+        val miss = repo.generation(COMPANY, "zzznomatch", CatalogFilters(), CatalogSort(null, true))
+        assertThat(miss.counts().totalItemCount).isEqualTo(40)
+        assertThat(miss.counts().visibleCount).isEqualTo(0)
         Unit
     }
 
