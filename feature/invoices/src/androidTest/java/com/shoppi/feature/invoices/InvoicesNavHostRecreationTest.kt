@@ -32,6 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -231,9 +233,14 @@ class InvoicesNavHostRecreationTest {
         // Tap Back inside the 500ms autosave debounce window.
         composeRule.onNodeWithTag("editorBackButton").performClick()
         // The NavHost back/dismiss flush must have persisted the latest edit.
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            val draft = runBlocking { db.invoiceDraftDao().getForCompany("company-1") }
-            draft?.payloadJson?.contains("Back Debounce Buyer") == true
+        // Observe the committed value without repeatedly competing for an
+        // encrypted DB connection. Virtual-time tests pin the 500 ms delay.
+        runBlocking {
+            withTimeout(45_000) {
+                invoiceRepository.observeDraft("company-1").first {
+                    it?.payloadJson?.contains("Back Debounce Buyer") == true
+                }
+            }
         }
     }
 
