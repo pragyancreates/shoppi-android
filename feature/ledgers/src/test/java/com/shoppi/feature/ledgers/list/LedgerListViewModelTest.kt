@@ -262,11 +262,18 @@ class LedgerListViewModelTest {
         val sourcesBefore = fake.sources.size
         val firstSource = fake.sources.last()
 
+        viewModel.onSearchChange("as")
+        dispatcher.scheduler.advanceTimeBy(100)
         viewModel.onSearchChange("asha")
+        assertThat(viewModel.query.value.search).isEqualTo("asha")
+        dispatcher.scheduler.advanceTimeBy(250)
+        assertThat(fake.queries).hasSize(queriesBefore)
+        dispatcher.scheduler.advanceTimeBy(51)
+        assertThat(fake.queries).hasSize(queriesBefore + 1)
         dispatcher.scheduler.advanceUntilIdle()
 
-        assertThat(fake.queries.size).isGreaterThan(queriesBefore)
-        assertThat(fake.sources.size).isGreaterThan(sourcesBefore)
+        assertThat(fake.queries).hasSize(queriesBefore + 1)
+        assertThat(fake.sources).hasSize(sourcesBefore + 1)
         assertThat(fake.sources.last()).isNotSameInstanceAs(firstSource)
         assertThat(fake.queries.last().query).isEqualTo(LedgerQuery(search = "asha"))
     }
