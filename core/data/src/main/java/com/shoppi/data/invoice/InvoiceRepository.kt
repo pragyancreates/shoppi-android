@@ -951,9 +951,7 @@ class InvoiceRepository(
     // ---------- reads (Task 4) ----------
 
     /**
-     * Candidate-set paging over the company's invoices (parties
-     * pattern): each load recomputes the SQL-filtered list and
-     * slices by offset key. Order is invoice_date DESC, id DESC
+     * SQL offset paging. Order is invoice_date DESC, id DESC
      * (web useInvoices). [query] matches web search_text
      * semantics (mig 00055): trimmed/lowercased substring over
      * invoice_no, buyer_name, buyer_contact, invoice_date and
@@ -964,9 +962,26 @@ class InvoiceRepository(
         companyId: String,
         query: String,
         status: PaymentStatus?,
-    ): PagingSource<Int, InvoiceListRow> = InvoiceCandidatePagingSource {
-        invoiceDao.listForListQuery(companyId, searchPattern(query), status?.name)
-            .map { it.toListRow() }
+    ): PagingSource<Int, InvoiceListRow> {
+        val pattern = searchPattern(query)
+        var revision: String? = null
+        var total = 0
+        return InvoiceSqlPagingSource { offset, limit ->
+            // Room serializes writer transactions, including concurrent loads of this source.
+            transactionRunner.inTransaction { db ->
+                val current = invoiceRevision(db.openHelper.writableDatabase)
+                val dao = db.invoiceDao()
+                if (revision == null) {
+                    total = dao.countForListQuery(companyId, pattern, status?.name)
+                    revision = current
+                } else if (current != revision) {
+                    return@inTransaction null
+                }
+                val rows = dao.pageForListQuery(companyId, pattern, status?.name, limit, offset)
+                InvoicePagingPerfTrace.rowsFetched(rows.size)
+                InvoicePage(total, rows.map { it.toListRow() })
+            }
+        }
     }
 
     /** Snapshot-faithful detail read, company-scoped (spec section 11). */
@@ -1386,12 +1401,34 @@ private data class PreparedLine(
     val serviceNote: String?,
 )
 
-/**
- * Candidate-set paging source: offset keys, full recompute per
- * load (parties-local copy of the catalog shape).
- */
-private class InvoiceCandidatePagingSource(
-    private val loadAllRows: suspend () -> List<InvoiceListRow>,
+// Connection-local, like Room's invalidation triggers. The nonce changes on reopen.
+// Synchronous updates catch even equal-count changes before Room delivers observers.
+private fun invoiceRevision(sql: androidx.sqlite.db.SupportSQLiteDatabase): String {
+    val installed = sql.query(
+        "SELECT 1 FROM sqlite_temp_master WHERE name='invoice_page_revision'",
+    ).use { it.moveToFirst() }
+    if (!installed) {
+        sql.execSQL("CREATE TEMP TABLE invoice_page_revision(epoch TEXT, revision INTEGER)")
+        sql.execSQL("INSERT INTO invoice_page_revision VALUES(hex(randomblob(16)), 0)")
+        for (table in listOf("invoices", "invoice_lines")) {
+            for (action in listOf("INSERT", "UPDATE", "DELETE")) {
+                sql.execSQL(
+                    "CREATE TEMP TRIGGER page_${table}_$action AFTER $action ON main.$table " +
+                        "BEGIN UPDATE invoice_page_revision SET revision = revision + 1; END",
+                )
+            }
+        }
+    }
+    return sql.query("SELECT epoch || ':' || revision FROM invoice_page_revision").use {
+        check(it.moveToFirst())
+        it.getString(0)
+    }
+}
+
+private data class InvoicePage(val total: Int, val rows: List<InvoiceListRow>)
+
+private class InvoiceSqlPagingSource(
+    private val read: suspend (Int, Int) -> InvoicePage?,
 ) : PagingSource<Int, InvoiceListRow>() {
 
     override suspend fun load(
@@ -1399,16 +1436,25 @@ private class InvoiceCandidatePagingSource(
     ): LoadResult<Int, InvoiceListRow> {
         InvoicePagingPerfTrace.loadAttempt()
         return try {
-            val all = loadAll()
-            val start = (params.key ?: 0).coerceIn(0, all.size)
-            val end = minOf(start + params.loadSize, all.size)
-            val data = all.subList(start, end)
+            val key = (params.key ?: 0).coerceAtLeast(0)
+            val prepend = params is LoadParams.Prepend
+            val offset = if (prepend) maxOf(0, key - params.loadSize) else key
+            val page = read(offset, if (prepend) key - offset else params.loadSize)
+            if (page == null) {
+                InvoicePagingPerfTrace.loadOutcome("invalid")
+                return LoadResult.Invalid()
+            }
+            val start = offset.coerceAtMost(page.total)
+            val data = page.rows
+            val end = start + data.size
             InvoicePagingPerfTrace.rowsReturned(data.size)
             InvoicePagingPerfTrace.loadOutcome("success")
             LoadResult.Page(
                 data = data,
-                prevKey = if (start == 0) null else maxOf(0, start - params.loadSize),
-                nextKey = if (end >= all.size) null else end,
+                prevKey = start.takeIf { it > 0 },
+                nextKey = end.takeIf { it < page.total },
+                itemsBefore = start,
+                itemsAfter = page.total - end,
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             InvoicePagingPerfTrace.loadOutcome("cancelled")
@@ -1416,22 +1462,6 @@ private class InvoiceCandidatePagingSource(
         } catch (e: Exception) {
             InvoicePagingPerfTrace.loadOutcome("error")
             LoadResult.Error(e)
-        }
-    }
-
-    private suspend fun loadAll(): List<InvoiceListRow> {
-        InvoicePagingPerfTrace.loadAllAttempt()
-        return try {
-            val rows = loadAllRows()
-            InvoicePagingPerfTrace.rowsFetched(rows.size)
-            InvoicePagingPerfTrace.loadAllOutcome("success")
-            rows
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            InvoicePagingPerfTrace.loadAllOutcome("cancelled")
-            throw e
-        } catch (e: Exception) {
-            InvoicePagingPerfTrace.loadAllOutcome("error")
-            throw e
         }
     }
 

@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -267,6 +268,70 @@ class InvoiceDeleteAndReadsTest {
     }
 
     // ---------- list paging ----------
+
+    @Test
+    fun encryptedPagingMatchesReferenceAcrossConcurrentInsert(): Unit = runBlocking {
+        seedFourInvoices()
+        val dao = db.invoiceDao()
+        val repo = repository()
+        TransactionRunner(dbProvider).inTransaction {
+            repeat(196) { dao.insert(invoiceEntity("page-$it", "PAGE-$it")) }
+        }
+        repeat(5) {
+            val start = System.nanoTime()
+            val expected = dao.listForListQuery(SEED_ID, null, null)
+            val middle = System.nanoTime()
+            val source = repo.invoicePagingSource(SEED_ID, "", null)
+            val first = source.load(PagingSource.LoadParams.Refresh<Int>(null, 20, false))
+                as PagingSource.LoadResult.Page<Int, InvoiceListRow>
+            val split = System.nanoTime()
+            val second = source.load(PagingSource.LoadParams.Append(first.nextKey!!, 20, false))
+                as PagingSource.LoadResult.Page<Int, InvoiceListRow>
+            val end = System.nanoTime()
+            android.util.Log.i("InvoicePagingTest", "rows=${expected.size}/${first.data.size}/${second.data.size} " +
+                "full/refresh/appendUs=${(middle-start)/1000}/${(split-middle)/1000}/${(end-split)/1000}")
+            assertThat(second.itemsAfter).isEqualTo(160)
+            assertThat((first.data + second.data).map { it.id })
+                .containsExactlyElementsIn(expected.take(40).map { it.id }).inOrder()
+        }
+        val source = repo.invoicePagingSource(SEED_ID, "", null)
+        val old = dao.listForListQuery(SEED_ID, null, null)
+        source.load(PagingSource.LoadParams.Refresh<Int>(null, 20, false))
+        val writer = async(Dispatchers.IO) { dao.insert(invoiceEntity("new", "NEW", date = "2027-01-01")) }
+        val race = source.load(PagingSource.LoadParams.Append(20, 20, false))
+        writer.await()
+        if (race is PagingSource.LoadResult.Page) {
+            assertThat(race.data.map { it.id }).containsExactlyElementsIn(old.drop(20).take(20).map { it.id }).inOrder()
+        } else {
+            assertThat(race).isInstanceOf(PagingSource.LoadResult.Invalid::class.java)
+        }
+        assertThat(source.load(PagingSource.LoadParams.Append(40, 20, false)))
+            .isInstanceOf(PagingSource.LoadResult.Invalid::class.java)
+        val fresh = loadAllPages(repo.invoicePagingSource(SEED_ID, "", null), 20).flatten()
+        assertThat(fresh.map { it.id }).containsExactlyElementsIn(
+            dao.listForListQuery(SEED_ID, null, null).map { it.id },
+        ).inOrder()
+    }
+
+    @Test
+    fun balancedReorderRejectsOldOffsetAndFreshPagesEndExactly(): Unit = runBlocking {
+        seedFourInvoices()
+        val dao = db.invoiceDao()
+        val before = dao.listForListQuery(SEED_ID, null, null)
+        val repo = repository()
+        val source = repo.invoicePagingSource(SEED_ID, "", null)
+        val first = source.load(PagingSource.LoadParams.Refresh<Int>(null, 2, false))
+            as PagingSource.LoadResult.Page<Int, InvoiceListRow>
+        assertThat(first.data.map { it.id }).containsExactlyElementsIn(before.take(2).map { it.id }).inOrder()
+        dao.update(before.last().copy(invoiceDate = "2026-02-01"))
+        val next = source.load(PagingSource.LoadParams.Append(first.nextKey!!, 2, false))
+        assertThat(next).isInstanceOf(PagingSource.LoadResult.Invalid::class.java)
+        val after = dao.listForListQuery(SEED_ID, null, null)
+        assertThat(after.first().id).isEqualTo(before.last().id)
+        val pages = loadAllPages(repo.invoicePagingSource(SEED_ID, "", null), 2)
+        assertThat(pages.map { it.size }).containsExactly(2, 2)
+        assertThat(pages.flatten().map { it.id }).containsExactlyElementsIn(after.map { it.id }).inOrder()
+    }
 
     @Test
     fun listPagingOrdersByDateDescIdDescAndPages(): Unit = runBlocking {
