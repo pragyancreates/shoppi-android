@@ -1,5 +1,6 @@
 package com.shoppi.database.dao
 
+import androidx.paging.PagingSource
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
@@ -20,11 +21,15 @@ interface NotificationDao {
     @Query(
         """
         SELECT * FROM notifications
-        WHERE company_id = :companyId
+        WHERE company_id = :companyId AND (
+            :tab = 'ALL' OR (:tab = 'UNREAD' AND is_read = 0)
+            OR (:tab = 'STOCK' AND type IN ('low_stock', 'zero_stock'))
+            OR (:tab = 'PO' AND type IN ('po_reminder', 'po_overdue'))
+        )
         ORDER BY created_at DESC, rowid DESC
         """,
     )
-    fun observeByCompany(companyId: String): Flow<List<NotificationEntity>>
+    fun pages(companyId: String, tab: String): PagingSource<Int, NotificationEntity>
 
     @Query(
         """

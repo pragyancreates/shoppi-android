@@ -1,8 +1,17 @@
 package com.shoppi.feature.dashboard.notifications
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.paging.cachedIn
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import androidx.lifecycle.viewModelScope
 import com.shoppi.data.clock.Clock
+import com.shoppi.data.notification.NotificationTab
 import com.shoppi.data.notification.NotificationRepository
 import com.shoppi.model.dashboard.Notification
 import com.shoppi.model.dashboard.NotificationPrefs
@@ -12,23 +21,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-
-/** Filter tabs (web NotificationCenter.tsx FilterTab :19, labels :84-87). */
-enum class NotificationTab(val label: String) {
-    ALL("All"),
-    UNREAD("Unread"),
-    STOCK("Stock"),
-    PO("PO"),
-}
-
-internal fun NotificationTab.matches(notification: Notification): Boolean = when (this) {
-    NotificationTab.ALL -> true
-    NotificationTab.UNREAD -> !notification.isRead
-    NotificationTab.STOCK ->
-        notification.type == NotificationType.LOW_STOCK || notification.type == NotificationType.ZERO_STOCK
-    NotificationTab.PO ->
-        notification.type == NotificationType.PO_REMINDER || notification.type == NotificationType.PO_OVERDUE
-}
 
 data class NotificationsUiState(
     val tab: NotificationTab = NotificationTab.ALL,
@@ -61,7 +53,15 @@ class NotificationsViewModel internal constructor(
     private val _uiState = MutableStateFlow(NotificationsUiState())
     val uiState: StateFlow<NotificationsUiState> = _uiState
 
-    private var allNotifications: List<Notification> = emptyList()
+    private fun pageScope() = CoroutineScope(
+        viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]),
+    )
+
+    private var generation = pageScope()
+    // A rapid All -> Stock -> All can conflate to the same tab before composition.
+    // Observe the generation itself so the cancelled cache is never reused.
+    internal var pages by mutableStateOf(notificationRepository.pages(companyId, NotificationTab.ALL).cachedIn(generation))
+        private set
 
     private var observeJob: kotlinx.coroutines.Job? = null
 
@@ -97,10 +97,8 @@ class NotificationsViewModel internal constructor(
         observeJob?.cancel()
         observeJob = viewModelScope.launch {
             try {
-                notificationRepository.observeNotifications(companyId).collect { rows ->
-                    allNotifications = rows
-                    _uiState.value = _uiState.value.copy(isLoading = false, loadError = false)
-                    publish()
+                notificationRepository.observeUnreadCount(companyId).collect { count ->
+                    _uiState.value = _uiState.value.copy(isLoading = false, loadError = false, unreadCount = count)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -117,8 +115,11 @@ class NotificationsViewModel internal constructor(
     }
 
     fun onTabSelected(tab: NotificationTab) {
+        if (tab == _uiState.value.tab) return
+        generation.cancel()
+        generation = pageScope()
+        pages = notificationRepository.pages(companyId, tab).cachedIn(generation)
         _uiState.value = _uiState.value.copy(tab = tab)
-        publish()
     }
 
     fun onMarkAllRead() {
@@ -164,14 +165,6 @@ class NotificationsViewModel internal constructor(
 
     fun onSnackbarShown() {
         _uiState.value = _uiState.value.copy(prefsSavedMessage = null)
-    }
-
-    private fun publish() {
-        val state = _uiState.value
-        _uiState.value = state.copy(
-            notifications = allNotifications.filter { state.tab.matches(it) },
-            unreadCount = allNotifications.count { !it.isRead },
-        )
     }
 
     private companion object {

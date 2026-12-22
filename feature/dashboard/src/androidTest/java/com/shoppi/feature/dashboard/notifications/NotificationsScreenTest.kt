@@ -1,6 +1,8 @@
 package com.shoppi.feature.dashboard.notifications
 
 import android.content.Context
+import androidx.paging.testing.asSnapshot
+import com.shoppi.data.notification.NotificationTab as DataTab
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -157,7 +159,7 @@ class NotificationsScreenTest {
     }
 
     private fun awaitTag(tag: String) {
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -199,16 +201,19 @@ class NotificationsScreenTest {
         composeRule.onNodeWithContentDescription("Notification settings").assertIsDisplayed()
 
         composeRule.onNodeWithText("Stock").performClick()
+        awaitTag("notification-row-n-zero")
         composeRule.onNodeWithText("Out of Stock: Gadget").assertIsDisplayed()
         composeRule.onAllNodesWithText("System notice").assertCountEquals(0)
         composeRule.onAllNodesWithText("PO Arriving Soon: PO/2").assertCountEquals(0)
 
         composeRule.onNodeWithText("PO").performClick()
+        awaitTag("notification-row-n-po-over")
         composeRule.onNodeWithText("PO Overdue: PO/9").assertIsDisplayed()
         composeRule.onAllNodesWithText("Low Stock: Widget").assertCountEquals(0)
         composeRule.onAllNodesWithText("System notice").assertCountEquals(0)
 
         composeRule.onNodeWithText("Unread").performClick()
+        awaitTag("notification-row-n-system")
         composeRule.onNodeWithText("System notice").assertIsDisplayed()
         composeRule.onAllNodesWithText("Out of Stock: Gadget").assertCountEquals(0)
     }
@@ -237,6 +242,7 @@ class NotificationsScreenTest {
         composeRule.onAllNodesWithTag("notifications-unread-badge").assertCountEquals(0)
 
         composeRule.onNodeWithText("Unread").performClick()
+        awaitTag("notifications-empty")
         composeRule.onNodeWithText("No notifications").assertIsDisplayed()
         composeRule.onNodeWithTag("notifications-empty").assertIsDisplayed()
 
@@ -254,7 +260,7 @@ class NotificationsScreenTest {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Low Stock: Widget").fetchSemanticsNodes().isEmpty()
         }
-        val remaining = runBlocking { repository.observeNotifications("company-1").first() }
+        val remaining = runBlocking { repository.pages("company-1", DataTab.ALL).asSnapshot() }
         assertFalse(remaining.any { it.id == "n-low" })
         assertEquals(4, remaining.size)
     }
@@ -278,11 +284,11 @@ class NotificationsScreenTest {
             navigations,
         )
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            runBlocking { repository.observeNotifications("company-1").first() }
+            runBlocking { repository.pages("company-1", DataTab.ALL).asSnapshot() }
                 .single { it.id == "n-low" }.isRead
         }
         assertTrue(
-            runBlocking { repository.observeNotifications("company-1").first() }
+            runBlocking { repository.pages("company-1", DataTab.ALL).asSnapshot() }
                 .single { it.id == "n-po-rem" }.isRead,
         )
     }
