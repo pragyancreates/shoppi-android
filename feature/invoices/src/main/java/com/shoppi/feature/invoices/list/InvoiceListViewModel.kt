@@ -219,7 +219,7 @@ class InvoiceListViewModel internal constructor(
      * back stack topped by a non-list destination (M21 fix round 2).
      * In that lifetime the list composable is never entered, so the
      * normal leave/resume effects cannot seed it; the first real
-     * pop-back resume must republish instead of coalescing with the
+     * pop-back resume must check for changes instead of coalescing with the
      * VM-init snapshot. Cold start at the list (or a restore topped
      * at the list) leaves the flag clear and still coalesces once.
      */
@@ -248,15 +248,17 @@ class InvoiceListViewModel internal constructor(
     }
 
     private fun publishQuery(initialSize: Int = INVOICE_PAGE_SIZE) {
-        baseline = null
-        InvoiceListPerfTrace.publishQuery()
         val state = _uiState.value
-        queryKey.value = QueryKey(
+        val key = QueryKey(
             initialSize = initialSize,
             companyId = companyId,
             query = appliedQuery,
             status = state.status,
             generation = queryGeneration,
         )
+        if (key == queryKey.value) return
+        baseline = null
+        InvoiceListPerfTrace.publishQuery()
+        queryKey.value = key
     }
 }
