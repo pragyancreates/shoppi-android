@@ -62,6 +62,8 @@ if (hasReleaseSigning && !file(releaseStoreFile!!).exists()) {
 }
 
 android {
+    sourceSets["test"].kotlin.srcDir("src/documentFixtures/java")
+    sourceSets["androidTest"].kotlin.srcDir("src/documentFixtures/java")
     namespace = "com.shoppi.app"
     compileSdk = 37
     compileSdkMinor = 1

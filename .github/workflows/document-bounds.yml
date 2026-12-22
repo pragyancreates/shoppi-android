@@ -1,0 +1,52 @@
+name: Document baseline bounds
+on:
+  push:
+    branches: [ticket-35-raster-baselines, master]
+    paths: ['docs/verification/qa04/**', '.github/workflows/document-bounds.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bounds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Extract text and verify raster coverage
+        working-directory: docs/verification/qa04
+        run: |
+          sudo apt-get install -y poppler-utils python3-pil
+          mkdir extracted
+          for pdf in *.pdf; do
+            pdftotext -bbox "$pdf" "extracted/${pdf%.pdf}.html"
+          done
+          /usr/bin/python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          from PIL import Image
+          expected = set()
+          for kind in ('invoice','statement','daybook','purchase','receipt'):
+              for variant in (0,1):
+                  name = f'{kind}-{variant}'
+                  pages = ET.parse(f'extracted/{name}.html').findall('.//{*}page')
+                  print(name, len(pages))
+                  assert len(pages) == 1 if not variant else len(pages) > 1
+                  size = (420,595) if kind == 'receipt' else (595,842)
+                  for i,page in enumerate(pages,1):
+                      assert tuple(float(page.get(k)) for k in ('width','height')) == size
+                      assert page.findall('{*}word')
+                      path = Path(f'{name}-{i}.png')
+                      expected.add(path)
+                      with Image.open(path) as image:
+                          assert image.size == tuple(2*x for x in size)
+                          assert image.convert('L').getextrema()[0] < 128
+          assert expected == set(Path('.').glob('*.png'))
+          PY
+          sha256sum *.pdf *.png > extracted/SHA256SUMS
+          if test -d bounds; then diff -ru bounds extracted; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bounds
+          path: docs/verification/qa04/extracted
