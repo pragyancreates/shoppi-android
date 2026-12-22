@@ -2,6 +2,13 @@ package com.shoppi.app.dashboard
 
 import android.os.Looper
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.performScrollToKey
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -45,6 +52,35 @@ class DashboardScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
+    @Test
+    fun offscreenSectionsAreLazyAndReturnAtTheSavedTabPosition() {
+        val visible = mutableStateOf(true)
+        val source = MutableStateFlow(fixtureState())
+        compose.setContent {
+            val holder = rememberSaveableStateHolder()
+            if (visible.value) holder.SaveableStateProvider("dashboard") {
+                ShoppiTheme {
+                    DashboardScreen(
+                        state = source,
+                        onMetricTap = {}, onItemTap = {}, onCreatePo = {}, onLogReceipt = {},
+                        onOpenPurchaseOrders = {}, onOpenDaybook = {}, onQuickAddPreset = {},
+                        onRetry = {}, modifier = Modifier.height(240.dp),
+                    )
+                }
+            }
+        }
+        val activity = compose.onNodeWithTag("activity-row-0")
+        activity.assertDoesNotExist()
+        compose.onNodeWithTag("dashboard-list").performScrollToKey("activity")
+        activity.assertIsDisplayed()
+        val y = activity.fetchSemanticsNode().positionInRoot.y
+        compose.runOnIdle { visible.value = false }
+        activity.assertDoesNotExist()
+        compose.runOnIdle { visible.value = true }
+        activity.assertIsDisplayed()
+        org.junit.Assert.assertEquals(y, activity.fetchSemanticsNode().positionInRoot.y, 1f)
+    }
+
     @Test fun dashboardPhoneLight() = capture(darkTheme = false, file = "dashboard-phone-light.png")
 
     @Test fun dashboardPhoneDark() = capture(darkTheme = true, file = "dashboard-phone-dark.png")
@@ -61,7 +97,7 @@ class DashboardScreenshotTest {
         compose.setContent {
             ShoppiTheme(darkTheme = darkTheme) {
                 DashboardScreen(
-                    state = androidx.compose.runtime.remember { kotlinx.coroutines.flow.MutableStateFlow(fixtureState()) },
+                    state = remember { MutableStateFlow(fixtureState()) },
                     onMetricTap = {},
                     onItemTap = {},
                     onCreatePo = {},
