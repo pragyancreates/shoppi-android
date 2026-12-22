@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.shoppi.designsystem.components.ShoppiAlertDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -165,6 +166,22 @@ fun NotificationsHost(
             onSnackbarShown = notificationsViewModel::onSnackbarShown,
             onDismiss = { showPreferences = false },
         )
+    }
+    state.failure?.let { failure ->
+        androidx.compose.runtime.key(failure) {
+            ShoppiAlertDialog(
+                onDismissRequest = failure.dismiss,
+                text = {
+                    androidx.compose.material3.Text(failure.message)
+                },
+                confirmButton = {
+                    ShoppiTextButton(text = "Retry", onClick = failure.retry)
+                },
+                dismissButton = {
+                    ShoppiTextButton(text = "Cancel", onClick = failure.dismiss)
+                },
+            )
+        }
     }
 }
 

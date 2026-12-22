@@ -27,6 +27,7 @@ import com.shoppi.data.clock.Clock
 import com.shoppi.data.clock.WallClock
 import com.shoppi.data.db.AppDatabaseProvider
 import com.shoppi.data.notification.DefaultNotificationRepository
+import com.shoppi.data.notification.NotificationRepository
 import com.shoppi.database.ShoppiDatabase
 import com.shoppi.database.entity.CompanyEntity
 import com.shoppi.database.entity.NotificationEntity
@@ -142,11 +143,11 @@ class NotificationsScreenTest {
         }
     }
 
-    private fun setContent() {
+    private fun setContent(source: NotificationRepository = repository) {
         composeRule.setContent {
             ShoppiTheme {
                 NotificationsHost(
-                    notificationRepository = repository,
+                    notificationRepository = source,
                     companyId = "company-1",
                     userId = "user-1",
                     todayKeyProvider = { "2026-01-15" },
@@ -156,6 +157,35 @@ class NotificationsScreenTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun failedDismissAnnouncesOnceAndRetriesTheSameRow() {
+        seed()
+        setContent(object : NotificationRepository by repository {
+            var first = true
+            override suspend fun dismiss(id: String) {
+                if (first) {
+                    first = false
+                    error("injected")
+                }
+                repository.dismiss(id)
+            }
+        })
+        val tag = "notification-dismiss-n-low"
+        awaitTag(tag)
+        composeRule.onNodeWithTag(tag).performClick()
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+        ).assertCountEquals(1)
+        composeRule.onNodeWithText("Retry").performClick()
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()
+        }
+        awaitTag("notification-row-n-system")
     }
 
     private fun awaitTag(tag: String) {
