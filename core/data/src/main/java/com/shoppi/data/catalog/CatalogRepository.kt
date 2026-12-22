@@ -33,7 +33,11 @@ data class CatalogCounts(
     val totalItemCount: Int,
 )
 
-internal class CatalogSnapshot(val rows: List<StockItemEntity>, val counts: CatalogCounts)
+internal class CatalogSnapshot(
+    val rows: List<StockItemEntity>,
+    val counts: CatalogCounts,
+    val needsIds: Set<String>,
+)
 
 /** Owned by one applied query. Failed or cancelled computations can be retried. */
 class CatalogGeneration internal constructor(private val build: suspend () -> CatalogSnapshot) {
@@ -45,6 +49,7 @@ class CatalogGeneration internal constructor(private val build: suspend () -> Ca
     }
 
     suspend fun counts() = read().counts
+    suspend fun needsDetailsFor(itemId: String) = itemId in read().needsIds
     fun pagingSource(): PagingSource<Int, StockItemEntity> = CandidatePagingSource { read().rows }
 }
 
@@ -179,6 +184,7 @@ class CatalogRepository(
         val customs = customPresetDao.observeLiveByCompany(companyId).first()
 
         var needsCount = 0
+        val needsIds = mutableSetOf<String>()
         val scored = candidates.mapNotNull { entity ->
             if (filters.categoryId != null && entity.categoryId != filters.categoryId) {
                 return@mapNotNull null
@@ -214,7 +220,10 @@ class CatalogRepository(
             val needs = needsDetails(
                 preset, attrs, entity.modelNo, entity.modelNoNotApplicable, entity.needsReview,
             )
-            if (needs) needsCount++
+            if (needs) {
+                needsCount++
+                if (order) needsIds.add(entity.id)
+            }
             if (filters.needsDetailsOnly && !needs) return@mapNotNull null
             ScoredItem(entity, score)
         }
@@ -232,7 +241,7 @@ class CatalogRepository(
         } else {
             scored
         }
-        return CatalogSnapshot(ordered.map { it.entity }, CatalogCounts(scored.size, needsCount, candidates.size))
+        return CatalogSnapshot(ordered.map { it.entity }, CatalogCounts(scored.size, needsCount, candidates.size), needsIds)
     }
 
     private fun entityComparator(key: CatalogSortKey): Comparator<ScoredItem> = when (key) {

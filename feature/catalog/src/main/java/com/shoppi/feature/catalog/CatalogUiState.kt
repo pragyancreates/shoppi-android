@@ -181,6 +181,7 @@ fun StockItemEntity.toCatalogRowUi(
     categoryName: String?,
     customs: List<CompanyCustomPresetEntity>,
     resolver: PresetResolver,
+    scoredNeedsDetails: Boolean? = null,
 ): CatalogRowUi {
     val preset = presetKey?.let { resolver.presetFor(it, customs) }
     val custom = presetKey?.let { key ->
@@ -195,15 +196,14 @@ fun StockItemEntity.toCatalogRowUi(
         preset != null -> preset.label
         else -> key
     }
-    val attrs = PresetAttributeCodec.decodeTolerant(attributesJson)
     return CatalogRowUi(
         item = this,
         categoryName = categoryName ?: "Uncategorized",
         presetLabel = label,
         isCustom = custom != null,
         isCustomArchived = custom?.isActive == false,
-        needsDetails = needsDetails(
-            preset, attrs, modelNo, modelNoNotApplicable, needsReview,
+        needsDetails = scoredNeedsDetails ?: needsDetails(
+            preset, PresetAttributeCodec.decodeTolerant(attributesJson), modelNo, modelNoNotApplicable, needsReview,
         ),
         stockBadge = stockBadge(currentStockMilli, reorderPointMilli),
     )

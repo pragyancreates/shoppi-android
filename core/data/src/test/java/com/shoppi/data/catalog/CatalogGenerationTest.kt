@@ -22,7 +22,7 @@ class CatalogGenerationTest {
         var builds = 0
         val generation = CatalogGeneration {
             builds++
-            CatalogSnapshot(rows, CatalogCounts(rows.size, 0, rows.size))
+            CatalogSnapshot(rows, CatalogCounts(rows.size, 1, rows.size), setOf("399"))
         }
         val counts = async { generation.counts() }
         val source = generation.pagingSource()
@@ -33,6 +33,8 @@ class CatalogGenerationTest {
             page.data
         }
         assertEquals(2000, counts.await().totalItemCount)
+        assertTrue(generation.needsDetailsFor("399"))
+        assertTrue(!generation.needsDetailsFor("398"))
         assertEquals(1, builds)
         // A retained subList would break on structural modification of its backing list.
         rows.clear()

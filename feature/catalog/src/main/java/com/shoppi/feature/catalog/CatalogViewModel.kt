@@ -251,7 +251,10 @@ class CatalogViewModel internal constructor(
                 combine(paged, categoriesFlow, customsState) { data, categories, customs ->
                     val nameById = categories.associate { it.id to it.name }
                     data.map { entity ->
-                        entity.toCatalogRowUi(nameById[entity.categoryId], customs, presetResolver)
+                        entity.toCatalogRowUi(
+                            nameById[entity.categoryId], customs, presetResolver,
+                            scoredNeedsDetails = query.snapshot?.needsDetailsFor(entity.id),
+                        )
                     }
                 }.collect { emit(it) }
               }

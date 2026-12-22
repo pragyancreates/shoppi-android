@@ -11,6 +11,8 @@ import androidx.paging.testing.asSnapshot
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.withTimeout
+import java.lang.ref.WeakReference
+import kotlinx.coroutines.delay
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -360,6 +362,30 @@ class CatalogRepositoryTest {
             changes.cancel()
         }
         Unit
+    }
+
+    @Test fun retainedPagesReleaseUnpagedRowsAfterGenerationEnds() {
+        val (pages, unpaged) = runBlocking {
+            val rows = List(420) { item("Widget ${1000 + it}") }
+            db.withTransaction { insert(*rows.toTypedArray()) }
+            val source = repository().generation(COMPANY, "", CatalogFilters(), CatalogSort(null, true)).pagingSource()
+            suspend fun pageAt(offset: Int) = (source.load(
+                PagingSource.LoadParams.Append(offset, 20, false),
+            ) as PagingSource.LoadResult.Page).data
+            val pages = List(20) { pageAt(it * 20) }
+            pages to WeakReference(pageAt(400).last())
+        }
+        // The coroutine and source have returned. Keep the first 400 rows
+        // strongly reachable while checking whether they pin the other 20.
+        runBlocking {
+            withTimeout(10_000) {
+                while (unpaged.get() != null) {
+                    Runtime.getRuntime().gc()
+                    delay(100)
+                }
+            }
+        }
+        assertThat(pages.flatten().map { it.id }.distinct()).hasSize(400)
     }
 
     @Test fun twentyAppendsReuseRowsFromOneCandidateRead() = runBlocking {
