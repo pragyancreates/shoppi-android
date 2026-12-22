@@ -49,7 +49,7 @@ import java.time.format.ResolverStyle
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
-/** Fixed purchase-order list page size; each load fetches one extra row to resolve nextKey. */
+/** Default purchase-order list page size. */
 const val PURCHASE_ORDER_PAGE_SIZE = 20
 
 /**
@@ -818,11 +818,7 @@ class PurchaseOrderRepository(
     /**
      * Offset paging over the filtered list, newest first
      * (`created_at DESC, id DESC` in SQL; web `usePurchaseOrders`
-     * parity). Each load fetches [PURCHASE_ORDER_PAGE_SIZE] + 1 rows:
-     * an extra row proves a next page exists, so
-     * `nextKey = offset + PAGE_SIZE` iff it is present and
-     * `prevKey = offset - PAGE_SIZE` iff offset > 0
-     * (DaybookPagingSource precedent, incl. Error mapping).
+     * parity). One extra row detects whether more orders follow.
      * A reversed date range simply binds an empty millis range and
      * yields an empty page.
      */
@@ -1309,12 +1305,8 @@ private fun PurchaseOrderListRow.toListItem(): PurchaseOrderListItem = PurchaseO
 )
 
 /**
- * Offset paging source: keys are row offsets into the filtered,
- * created/id-ordered result. The page size is fixed at
- * [PURCHASE_ORDER_PAGE_SIZE] (params.loadSize is intentionally not
- * consulted, DaybookPagingSource precedent): each load fetches
- * PAGE_SIZE + 1 rows so the extra row resolves nextKey. Storage
- * exceptions surface as [LoadResult.Error].
+ * Keys are absolute offsets in the filtered result. A prepend ends
+ * immediately before its key, even when adjacent loads differ in size.
  */
 private class PurchaseOrderPagingSource(
     private val purchaseOrderDao: PurchaseOrderDao,
@@ -1329,21 +1321,36 @@ private class PurchaseOrderPagingSource(
         params: LoadParams<Int>,
     ): LoadResult<Int, PurchaseOrderListItem> {
         return try {
-            val offset = (params.key ?: 0).coerceAtLeast(0)
-            val rows = purchaseOrderDao.listPage(
+            val boundary = (params.key ?: 0).coerceAtLeast(0)
+            val prepend = params is LoadParams.Prepend
+            val size = if (prepend) minOf(boundary, params.loadSize) else params.loadSize
+            var offset = if (prepend) boundary - size else boundary
+            suspend fun read(start: Int) = purchaseOrderDao.listPage(
                 companyId,
                 statuses,
                 supplierId,
                 createdFromMillis,
                 createdToExclusiveMillis,
-                PURCHASE_ORDER_PAGE_SIZE + 1,
-                offset,
+                size + 1,
+                start,
             )
-            val hasNextPage = rows.size > PURCHASE_ORDER_PAGE_SIZE
+            var rows = read(offset)
+            // A stale boundary can outlive orders removed from the filtered list.
+            if (boundary > 0 && (rows.isEmpty() || (prepend && rows.size < size))) {
+                val count = purchaseOrderDao.stats(
+                    companyId, statuses, supplierId, createdFromMillis, createdToExclusiveMillis,
+                ).totalCount
+                if (params is LoadParams.Append) {
+                    offset = count
+                } else {
+                    offset = maxOf(0, count - size)
+                    rows = read(offset)
+                }
+            }
             LoadResult.Page(
-                data = rows.take(PURCHASE_ORDER_PAGE_SIZE).map { it.toListItem() },
-                prevKey = if (offset > 0) offset - PURCHASE_ORDER_PAGE_SIZE else null,
-                nextKey = if (hasNextPage) offset + PURCHASE_ORDER_PAGE_SIZE else null,
+                data = rows.take(size).map { it.toListItem() },
+                prevKey = offset.takeIf { it > 0 },
+                nextKey = if (rows.size > size) offset + size else null,
             )
         } catch (e: CancellationException) {
             throw e
@@ -1352,6 +1359,13 @@ private class PurchaseOrderPagingSource(
         }
     }
 
-    override fun getRefreshKey(state: PagingState<Int, PurchaseOrderListItem>): Int? =
-        state.anchorPosition
+    override fun getRefreshKey(state: PagingState<Int, PurchaseOrderListItem>): Int? {
+        val anchor = state.anchorPosition ?: return null
+        val page = state.closestPageToPosition(anchor) ?: return null
+        val item = state.closestItemToPosition(anchor) ?: return null
+        val absolute = (page.prevKey ?: 0) + page.data.indexOf(item)
+        val size = state.config.pageSize
+        val pagesBefore = (state.config.initialLoadSize / size - 1).coerceAtLeast(0) / 2
+        return (absolute / size - pagesBefore).coerceAtLeast(0) * size
+    }
 }

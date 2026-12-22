@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.paging.PagingConfig
 import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -102,6 +104,57 @@ class PurchaseOrderReadTest {
     }
 
     @Test
+    fun refreshAfterPageDropReconstructsOrderedPurchaseOrders(): Unit = runBlocking {
+        seedCompanies()
+        val ids = (123 downTo 1).map { "po-${it.toString().padStart(3, '0')}" }
+        for (id in ids.reversed()) {
+            db.purchaseOrderDao().insert(purchaseOrder(id = id, poNumber = "PO/$id"))
+        }
+        val repo = repository()
+        val source = repo.pagingSource(SEED_ID, PurchaseOrderFilters())
+        suspend fun key(start: Int, initial: Int): Int? {
+            val config = PagingConfig(pageSize = 20, initialLoadSize = initial, enablePlaceholders = false)
+            return source.getRefreshKey(PagingState(listOf(loadPage(source, start, 20)), 7, config, 0))
+        }
+        assertThat(key(0, 20)).isEqualTo(0)
+        assertThat(key(60, 20)).isEqualTo(60)
+        val refresh = key(60, 60)
+        assertThat(refresh).isEqualTo(40)
+        val middle = loadPage(source, refresh, 60)
+        assertThat(middle.data.map { it.id }).containsExactlyElementsIn(ids.subList(40, 100)).inOrder()
+        val rows = middle.data.toMutableList()
+        var page = middle
+        repeat(3) {
+            val end = requireNotNull(page.prevKey)
+            page = source.load(PagingSource.LoadParams.Prepend(end, 17, false))
+                as PagingSource.LoadResult.Page<Int, PurchaseOrderListItem>
+            assertThat(page.data).hasSize(minOf(end, 17))
+            assertThat(page.nextKey).isEqualTo(end)
+            rows.addAll(0, page.data)
+        }
+        assertThat(page.prevKey).isNull()
+        page = middle
+        repeat(2) {
+            page = source.load(PagingSource.LoadParams.Append(requireNotNull(page.nextKey), 13, false))
+                as PagingSource.LoadResult.Page<Int, PurchaseOrderListItem>
+            rows.addAll(page.data)
+        }
+        assertThat(page.nextKey).isNull()
+        assertThat(rows.map { it.id }).containsExactlyElementsIn(ids).inOrder()
+
+        db.openHelper.writableDatabase.execSQL("DELETE FROM purchase_orders WHERE id > 'po-037'")
+        val tail = loadPage(source, 60, 20)
+        assertThat(tail.data.map { it.id }).containsExactlyElementsIn(ids.takeLast(20)).inOrder()
+        assertThat(tail.prevKey).isEqualTo(17)
+        assertThat(tail.nextKey).isNull()
+        val reversed = PurchaseOrderFilters(dateFromIso = "2026-01-11", dateToIso = "2026-01-10")
+        val empty = loadPage(repo.pagingSource(SEED_ID, reversed), 60, 20)
+        assertThat(empty.data).isEmpty()
+        assertThat(empty.prevKey).isNull()
+        assertThat(empty.nextKey).isNull()
+    }
+
+    @Test
     fun pagingSourcePagesTwentyWithExtraRowNextKey(): Unit = runBlocking {
         seedCompanies()
         val base = LocalDate.of(2026, 1, 10).atStartOfDay(ZoneId.systemDefault())
@@ -141,14 +194,12 @@ class PurchaseOrderReadTest {
 
         val secondPage = loadPage(source, key = 20, loadSize = 20)
         assertThat(secondPage.data.map { it.id }).containsExactly("po-001").inOrder()
-        assertThat(secondPage.prevKey).isEqualTo(0)
+        assertThat(secondPage.prevKey).isEqualTo(20)
         assertThat(secondPage.nextKey).isNull()
 
-        // A loadSize other than the page size still pages 20 at a time
-        // (DaybookPagingSource pin).
         val smallLoad = loadPage(source, key = null, loadSize = 5)
-        assertThat(smallLoad.data).hasSize(20)
-        assertThat(smallLoad.nextKey).isEqualTo(20)
+        assertThat(smallLoad.data).hasSize(5)
+        assertThat(smallLoad.nextKey).isEqualTo(5)
 
         // Chained loads cover every row exactly once, newest first.
         val chained = loadAll(repository.pagingSource(SEED_ID, PurchaseOrderFilters()))
