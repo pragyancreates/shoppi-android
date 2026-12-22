@@ -57,9 +57,9 @@ class NotificationRepositoryTest {
     private lateinit var db: ShoppiDatabase
     private lateinit var clock: TestClock
 
-    private suspend fun loadPage(offset: Int = 0): List<NotificationEntity> {
+    private suspend fun loadPage(offset: Int = 0, size: Int = 40): List<NotificationEntity> {
         val source = db.notificationDao().pages(SEED_ID, "ALL")
-        val result = source.load(PagingSource.LoadParams.Refresh(offset, 40, false))
+        val result = source.load(PagingSource.LoadParams.Refresh(offset, size, false))
         return (result as PagingSource.LoadResult.Page).data
     }
 
@@ -92,7 +92,9 @@ class NotificationRepositoryTest {
         android.util.Log.i("Ticket33", "twoPagesNs=${read-start} markNs=${marked-before} regenNs=${regenerated-marked}")
         assertThat(inserted).isEqualTo(1)
         assertThat(repo.observeUnreadCount(SEED_ID).first()).isEqualTo(5004)
-        assertThat(loadPage(10_000).map { it.id }).containsExactlyElementsIn((4 downTo 0).map { "history-$it" }).inOrder()
+        // Refresh backfills to its requested size at the end of a list.
+        assertThat(loadPage(10_000, size = 5).map { it.id })
+            .containsExactlyElementsIn((4 downTo 0).map { "history-$it" }).inOrder()
         repo.markAllRead(SEED_ID)
         assertThat(repo.pages(SEED_ID, NotificationTab.UNREAD).asSnapshot()).isEmpty()
     }
