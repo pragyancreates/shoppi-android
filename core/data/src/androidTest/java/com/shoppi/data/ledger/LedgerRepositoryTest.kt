@@ -158,7 +158,9 @@ class LedgerRepositoryTest {
         }
         verify { db.partyDao().insert(customer(openingBalancePaise = 500L)) }
         verify { seedInvoice("inv", "INV/001", "2026-01-01", 200L, 0L, "cust-1") }
-        receiptRepository().createReceipt(SEED_ID, Role.ADMIN, receiptInput("cust-1", 100L, "payment")).successResult()
+        verify {
+            receiptRepository().createReceipt(SEED_ID, Role.ADMIN, receiptInput("cust-1", 100L, "payment")).successResult()
+        }
         val receipt = db.receiptDao().listForParty(SEED_ID, "cust-1").single()
         verify { db.receiptDao().update(receipt.copy(updatedAt = NOW + 1)) }
         verify { db.receiptAllocationDao().deleteForReceipt(SEED_ID, receipt.id) }
@@ -221,13 +223,18 @@ class LedgerRepositoryTest {
         seedInvoice("inv-linked", "INV/20260105/001", "2026-01-05", 100_000L, 0L, partyId = "cust-1", buyerName = "Jiban Das", buyerNameKey = "jiban das")
         seedInvoice("inv-unlinked", "INV/20260106/002", "2026-01-06", 555_000L, 0L, partyId = null, buyerName = "Jiban Das", buyerNameKey = "jiban das")
 
-        val before = loadAllRows(ledgerRepository().ledgerPagingSource(SEED_ID, LedgerQuery())).single()
+        val original = ledgerRepository().ledgerPagingSource(SEED_ID, LedgerQuery())
+        val before = loadAllRows(original).single()
         assertThat(before.salesCount).isEqualTo(1L)
         assertThat(before.salesTotalPaise).isEqualTo(100_000L)
         assertThat(before.totalDebtPaise).isEqualTo(100_000L)
 
         val stored = db.partyDao().getById("cust-1")!!
         db.partyDao().update(stored.copy(name = "Jiban Kumar", nameKey = "jiban kumar"))
+        // Like Pager, replace the source after Room delivers the rename.
+        kotlinx.coroutines.withTimeout(5_000) {
+            while (!original.invalid) kotlinx.coroutines.delay(20)
+        }
 
         val after = loadAllRows(ledgerRepository().ledgerPagingSource(SEED_ID, LedgerQuery())).single()
         assertThat(after.name).isEqualTo("Jiban Kumar")
@@ -289,7 +296,23 @@ class LedgerRepositoryTest {
         db.partyDao().insert(customer(id = "cust-b1", companyId = OTHER_COMPANY_ID, name = "B One", openingBalancePaise = 777_000L))
         db.partyDao().insert(customer(id = "cust-b2", companyId = OTHER_COMPANY_ID, name = "B Two", openingBalancePaise = 0L))
 
-        val totalsA = ledgerRepository().observeHeaderTotals(SEED_ID).first()
+        val ledger = ledgerRepository()
+        val parties = partyRepository()
+        for (company in listOf(SEED_ID, OTHER_COMPANY_ID)) {
+            val expected = if (company == SEED_ID) listOf("cust-a1", "cust-a3", "cust-a2")
+                else listOf("cust-b1", "cust-b2")
+            assertThat(loadAllRows(ledger.ledgerPagingSource(company, LedgerQuery())).map { it.partyId })
+                .containsExactlyElementsIn(expected).inOrder()
+            val customers = parties.customerPagingSource(company, "").load(
+                PagingSource.LoadParams.Refresh(null, 10, false),
+            ) as PagingSource.LoadResult.Page
+            assertThat(customers.data.map { it.summary.partyId }).containsExactlyElementsIn(expected)
+            val history = ledger.historyPagingSource(company, "cust-a2").load(
+                PagingSource.LoadParams.Refresh(null, 10, false),
+            ) as PagingSource.LoadResult.Page
+            assertThat(history.data.map { it.id }).isEqualTo(if (company == SEED_ID) listOf("inv-a2") else emptyList())
+        }
+        val totalsA = ledger.observeHeaderTotals(SEED_ID).first()
         assertThat(totalsA.customerCount).isEqualTo(3)
         assertThat(totalsA.totalDebtPaise).isEqualTo(150_000L)
         assertThat(totalsA.debtorCount).isEqualTo(2)
