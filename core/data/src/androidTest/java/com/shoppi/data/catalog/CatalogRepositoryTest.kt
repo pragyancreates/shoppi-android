@@ -8,6 +8,9 @@ import androidx.paging.Pager
 import androidx.paging.PagingSource
 import androidx.paging.PagingConfig
 import androidx.paging.testing.asSnapshot
+import androidx.room.withTransaction
+import kotlinx.coroutines.flow.produceIn
+import kotlinx.coroutines.withTimeout
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -326,6 +329,59 @@ class CatalogRepositoryTest {
         assertThat(sorted(CatalogSortKey.BRAND, true)).containsExactly("Charlie", "Alpha", "Bravo").inOrder()
         assertThat(sorted(CatalogSortKey.HSN_SAC, true)).containsExactly("Charlie", "Alpha", "Bravo").inOrder()
         Unit
+    }
+
+    @Test fun roomSignalsItemBrandCategoryAndPresetWritesEvenWhenCountsStayEqual() = runBlocking {
+        val row = item("Widget", brand = "Initial")
+        insert(row)
+        val changes = repository().observeChanges(COMPANY).produceIn(this)
+        try {
+            withTimeout(15_000) {
+                changes.receive()
+                db.stockItemDao().update(row.copy(currentStockMilli = 0))
+                changes.receive()
+                db.stockItemDao().update(row.copy(brand = "Replacement"))
+                changes.receive()
+                val category = checkNotNull(db.categoryDao().getById("cat-tv"))
+                db.categoryDao().update(category.copy(name = "Displays"))
+                changes.receive()
+                db.companyCustomPresetDao().insert(
+                    CompanyCustomPresetEntity(
+                        id = "custom-1", companyId = COMPANY, key = "custom_tv", label = "Display",
+                        basePresetKey = null, fieldsJson = "[]", defaultHsn = null,
+                        defaultGstPercent = 18, defaultUnit = "Nos", defaultIsStockTracked = true,
+                        hasModelNo = true, categoryId = "cat-tv", isActive = true,
+                        createdAt = 1L, updatedAt = 1L, rowVersion = 1L, deletedAt = null,
+                    ),
+                )
+                changes.receive()
+            }
+        } finally {
+            changes.cancel()
+        }
+        Unit
+    }
+
+    @Test fun twentyAppendsReuseRowsFromOneCandidateRead() = runBlocking {
+        val rows = List(420) { item("Widget ${1000 + it}") }
+        db.withTransaction { insert(*rows.toTypedArray()) }
+        val generation = repository().generation(COMPANY, "", CatalogFilters(), CatalogSort(null, true))
+        val source = generation.pagingSource()
+        val reference = generation.pagingSource().load(
+            PagingSource.LoadParams.Refresh(null, 420, false),
+        ) as PagingSource.LoadResult.Page
+        var params: PagingSource.LoadParams<Int> = PagingSource.LoadParams.Refresh(null, 20, false)
+        repeat(21) { index ->
+            val page = source.load(params) as PagingSource.LoadResult.Page
+            assertThat(page.data).hasSize(20)
+            assertThat(page.data).isInstanceOf(ArrayList::class.java)
+            page.data.forEachIndexed { offset, entity ->
+                val position = index * 20 + offset
+                assertThat(entity.id).isEqualTo(rows[position].id)
+                assertThat(entity).isSameInstanceAs(reference.data[position])
+            }
+            if (index < 20) params = PagingSource.LoadParams.Append(page.nextKey!!, 20, false)
+        }
     }
 
     @Test fun countsAndAppendShareOneOrderedSnapshotUntilReplacement() = runBlocking {
