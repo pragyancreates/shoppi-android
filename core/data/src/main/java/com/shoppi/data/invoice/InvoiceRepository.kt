@@ -971,7 +971,7 @@ class InvoiceRepository(
         val pattern = searchPattern(query)
         var revision: InvoiceRevision? = null
         var total = 0
-        return InvoiceSqlPagingSource { offset, limit ->
+        return InvoiceSqlPagingSource { params ->
             // Room serializes writer transactions, including concurrent loads of this source.
             transactionRunner.inTransaction { db ->
                 val current = db.invoiceRevision(companyId)
@@ -982,9 +982,18 @@ class InvoiceRepository(
                 } else if (current != revision) {
                     return@inTransaction null
                 }
+                // Clamp against this generation's count before computing the exclusive prepend end.
+                val boundary = (params.key ?: 0).coerceIn(0, total)
+                val offset = when {
+                    params is PagingSource.LoadParams.Prepend -> maxOf(0, boundary - params.loadSize)
+                    params is PagingSource.LoadParams.Refresh && boundary == total ->
+                        maxOf(0, total - params.loadSize)
+                    else -> boundary
+                }
+                val limit = if (params is PagingSource.LoadParams.Prepend) boundary - offset else params.loadSize
                 val rows = dao.pageForListQuery(companyId, pattern, status?.name, limit, offset)
                 InvoicePagingPerfTrace.rowsFetched(rows.size)
-                InvoicePage(total, rows.map { it.toListRow() })
+                InvoicePage(total, offset, rows.map { it.toListRow() })
             }
         }
     }
@@ -1406,10 +1415,10 @@ private data class PreparedLine(
     val serviceNote: String?,
 )
 
-private data class InvoicePage(val total: Int, val rows: List<InvoiceListRow>)
+private data class InvoicePage(val total: Int, val offset: Int, val rows: List<InvoiceListRow>)
 
 private class InvoiceSqlPagingSource(
-    private val read: suspend (Int, Int) -> InvoicePage?,
+    private val read: suspend (PagingSource.LoadParams<Int>) -> InvoicePage?,
 ) : PagingSource<Int, InvoiceListRow>() {
 
     override suspend fun load(
@@ -1417,15 +1426,12 @@ private class InvoiceSqlPagingSource(
     ): LoadResult<Int, InvoiceListRow> {
         InvoicePagingPerfTrace.loadAttempt()
         return try {
-            val key = (params.key ?: 0).coerceAtLeast(0)
-            val prepend = params is LoadParams.Prepend
-            val offset = if (prepend) maxOf(0, key - params.loadSize) else key
-            val page = read(offset, if (prepend) key - offset else params.loadSize)
+            val page = read(params)
             if (page == null) {
                 InvoicePagingPerfTrace.loadOutcome("invalid")
                 return LoadResult.Invalid()
             }
-            val start = offset.coerceAtMost(page.total)
+            val start = page.offset
             val data = page.rows
             val end = start + data.size
             InvoicePagingPerfTrace.rowsReturned(data.size)
@@ -1446,8 +1452,15 @@ private class InvoiceSqlPagingSource(
         }
     }
 
-    override fun getRefreshKey(state: PagingState<Int, InvoiceListRow>): Int? =
-        state.anchorPosition
+    override fun getRefreshKey(state: PagingState<Int, InvoiceListRow>): Int? {
+        val anchor = state.anchorPosition ?: return null
+        val item = state.closestItemToPosition(anchor) ?: return null
+        val page = state.closestPageToPosition(anchor) ?: return null
+        val absolute = (page.prevKey ?: 0) + page.data.indexOf(item)
+        val size = state.config.pageSize
+        val pagesBefore = (state.config.initialLoadSize / size - 1).coerceAtLeast(0) / 2
+        return (absolute / size - pagesBefore).coerceAtLeast(0) * size
+    }
 }
 
 /**

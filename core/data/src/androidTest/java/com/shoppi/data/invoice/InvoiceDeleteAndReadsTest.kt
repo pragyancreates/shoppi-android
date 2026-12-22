@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.paging.PagingConfig
 import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -359,6 +361,61 @@ class InvoiceDeleteAndReadsTest {
                 .containsExactlyElementsIn(expected.take(40).map { it.id }).inOrder()
         }
         measureUpdates("after")
+    }
+
+    @Test
+    fun refreshAfterDropsPreservesOrderedInvoiceWindows(): Unit = runBlocking {
+        seedCompanyAndCatalog(1000L)
+        val dao = db.invoiceDao()
+        val repo = repository()
+        val runner = TransactionRunner(dbProvider)
+        runner.inTransaction {
+            repeat(123) { dao.insert(invoiceEntity("page-$it", "PAGE-$it")) }
+        }
+        suspend fun verify(expected: List<String>) {
+            val source = repo.invoicePagingSource(SEED_ID, "", null)
+            suspend fun load(params: PagingSource.LoadParams<Int>) =
+                source.load(params) as PagingSource.LoadResult.Page<Int, InvoiceListRow>
+            val first = load(PagingSource.LoadParams.Refresh(null, 60, false))
+            val retained = load(PagingSource.LoadParams.Append(first.nextKey!!, 17, false))
+            val last = load(PagingSource.LoadParams.Append(retained.nextKey!!, 23, false))
+            fun key(pages: List<PagingSource.LoadResult.Page<Int, InvoiceListRow>>, anchor: Int, initial: Int) =
+                source.getRefreshKey(PagingState(pages, anchor, PagingConfig(20, initialLoadSize = initial,
+                    enablePlaceholders = false), 0))
+            assertThat(key(listOf(first), 7, 20)).isEqualTo(0)
+            val pages = listOf(retained, last)
+            assertThat(key(pages, 7, 20)).isEqualTo(60)
+            val start = key(pages, 25, 60)
+            assertThat(start).isEqualTo(60)
+            val middle = load(PagingSource.LoadParams.Refresh(start, 60, false))
+            val left = load(PagingSource.LoadParams.Prepend(middle.prevKey!!, 37, false))
+            val head = load(PagingSource.LoadParams.Prepend(left.prevKey!!, 41, false))
+            val tail = load(PagingSource.LoadParams.Append(middle.nextKey!!, 11, false))
+            assertThat(head.prevKey).isNull()
+            assertThat(tail.nextKey).isNull()
+            assertThat((head.data + left.data + middle.data + tail.data).map { it.id })
+                .containsExactlyElementsIn(expected).inOrder()
+        }
+        val original = dao.listForListQuery(SEED_ID, null, null)
+        verify(original.map { it.id })
+        runner.inTransaction {
+            val base = java.time.LocalDate.of(2026, 1, 1)
+            original.forEachIndexed { i, row ->
+                dao.update(row.copy(invoiceDate = base.plusDays(i.toLong()).toString()))
+            }
+        }
+        val reversed = dao.listForListQuery(SEED_ID, null, null).map { it.id }
+        assertThat(reversed).containsExactlyElementsIn(original.map { it.id }.reversed()).inOrder()
+        verify(reversed)
+        for (remaining in listOf(37, 0)) {
+            runner.inTransaction { reversed.drop(remaining).forEach { dao.deleteById(SEED_ID, it) } }
+            val source = repo.invoicePagingSource(SEED_ID, "", null)
+            val page = source.load(PagingSource.LoadParams.Refresh(60, 60, false))
+                as PagingSource.LoadResult.Page<Int, InvoiceListRow>
+            assertThat(page.data.map { it.id }).containsExactlyElementsIn(reversed.take(remaining)).inOrder()
+            assertThat(page.prevKey).isNull()
+            assertThat(page.nextKey).isNull()
+        }
     }
 
     @Test
