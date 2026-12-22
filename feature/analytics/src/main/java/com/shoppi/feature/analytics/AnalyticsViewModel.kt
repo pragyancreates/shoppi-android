@@ -129,14 +129,22 @@ data class SupplierSpendRow(
 
 /**
  * CSV export state machine (web tab-dependent export): [Ready]
- * carries the built content + filename for the screen's SAF
+ * carries the lazy rows + filename for the screen's SAF
  * CreateDocument write; [Exported] and [Error] are one-shot
  * messages the screen shows via snackbar then consumes back to
  * [Idle] through onExportMessageShown.
  */
 sealed interface AnalyticsExportState {
     data object Idle : AnalyticsExportState
-    data class Ready(val content: String, val fileName: String) : AnalyticsExportState
+    class Ready(val rows: () -> Sequence<List<String>>, val fileName: String) : AnalyticsExportState {
+        // A recreated screen may observe the same request before its outcome is delivered.
+        private var submitted = false
+        internal fun submitOnce(submit: () -> Unit) {
+            if (submitted) return
+            submitted = true
+            submit()
+        }
+    }
     data object Exported : AnalyticsExportState
     data class Error(val message: String) : AnalyticsExportState
 }
@@ -536,10 +544,11 @@ class AnalyticsViewModel(
     /**
      * Tab-dependent CSV export (web handleExportStock /
      * handleExportSupplier): an empty source yields the web error
-     * message, otherwise the built content + filename wait in
+     * message, otherwise the lazy rows + filename wait in
      * [AnalyticsExportState.Ready] for the screen's SAF write.
      */
     fun onExportCsv() {
+        if (_uiState.value.export is AnalyticsExportState.Ready) return
         val current = _uiState.value
         val today = Instant.ofEpochMilli(clock.nowMillis())
             .atZone(ZoneId.systemDefault()).toLocalDate().toString()
@@ -559,21 +568,23 @@ class AnalyticsViewModel(
                     )
                     return
                 }
-                val itemsById = readyItems.associateBy { it.id }
-                val csvMovements = readyMovements.map { movement ->
-                    val item = itemsById[movement.itemId]
-                    AnalyticsCsvMovement(
-                        dateMillis = movement.createdAtMillis,
-                        itemName = item?.name ?: "",
-                        itemSku = item?.sku ?: "",
-                        kindLabel = exportKindLabel(movement.kind),
-                        quantityMilli = movement.quantityMilli,
-                        referenceNo = movement.referenceNo,
-                    )
-                }
                 _uiState.value = current.copy(
                     export = AnalyticsExportState.Ready(
-                        content = buildStockCsv(readyItems, csvMovements),
+                        rows = {
+                            val itemsById = readyItems.associateBy { it.id }
+                            val csvMovements = readyMovements.asSequence().map { movement ->
+                                val item = itemsById[movement.itemId]
+                                AnalyticsCsvMovement(
+                                    dateMillis = movement.createdAtMillis,
+                                    itemName = item?.name ?: "",
+                                    itemSku = item?.sku ?: "",
+                                    kindLabel = exportKindLabel(movement.kind),
+                                    quantityMilli = movement.quantityMilli,
+                                    referenceNo = movement.referenceNo,
+                                )
+                            }
+                            stockRows(readyItems, csvMovements)
+                        },
                         fileName = "shoppi-analytics-$today.csv",
                     ),
                 )
@@ -605,7 +616,7 @@ class AnalyticsViewModel(
                 }
                 _uiState.value = current.copy(
                     export = AnalyticsExportState.Ready(
-                        content = buildSupplierCsv(metrics, costs),
+                        rows = { supplierRows(metrics, costs) },
                         fileName = "shoppi-supplier-report-$today.csv",
                     ),
                 )
@@ -615,18 +626,15 @@ class AnalyticsViewModel(
 
     /** Screen SAF write succeeded: surface the web success toast. */
     fun onExportWriteSuccess() {
-        if (_uiState.value.export is AnalyticsExportState.Ready) {
-            _uiState.value = _uiState.value.copy(export = AnalyticsExportState.Exported)
-        }
+        // The picker can outlive the original analytics ViewModel after process death.
+        _uiState.value = _uiState.value.copy(export = AnalyticsExportState.Exported)
     }
 
     /** Screen SAF write failed: surface the shipped export-failed message. */
     fun onExportWriteFailure() {
-        if (_uiState.value.export is AnalyticsExportState.Ready) {
-            _uiState.value = _uiState.value.copy(
-                export = AnalyticsExportState.Error("Export failed. Please try again."),
-            )
-        }
+        _uiState.value = _uiState.value.copy(
+            export = AnalyticsExportState.Error("Export failed. Please try again."),
+        )
     }
 
     /** Screen SAF picker cancelled: back to Idle with no message. */

@@ -1,8 +1,7 @@
 package com.shoppi.feature.catalog
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.shoppi.designsystem.rememberCsvExport
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
@@ -67,15 +66,11 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.shoppi.database.entity.StockItemEntity
 import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
-import com.shoppi.feature.catalog.csv.CATALOG_CSV_BOM
 import com.shoppi.feature.catalog.csv.CATALOG_CSV_EXPORT_PREFIX
 import com.shoppi.feature.catalog.csv.CatalogCsvImportSheet
-import com.shoppi.feature.catalog.csv.buildCatalogCsvText
+import com.shoppi.feature.catalog.csv.catalogExportRowsSequence
 import com.shoppi.model.catalog.CsvEngine
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import com.shoppi.designsystem.components.ShoppiAdaptiveSheet
 import com.shoppi.designsystem.components.shoppiMinTouchTarget
@@ -210,50 +205,20 @@ fun CatalogRoute(
         }
     }
     var importOpen by remember { mutableStateOf(false) }
-    // Fix round 1: saveable so activity recreation between the
-    // CreateDocument launch and its result cannot lose the text
-    // (a plain remember would write a BOM-only file).
-    var pendingExportText by rememberSaveable { mutableStateOf("") }
-    val createDocument = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv"),
-    ) { uri ->
-        if (uri != null) {
-            val text = pendingExportText
-            csvScope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        val stream = csvContext.contentResolver.openOutputStream(uri)
-                            ?: throw java.io.IOException("No output stream for export URI")
-                        stream.use { out ->
-                            out.write((CATALOG_CSV_BOM + text).toByteArray(Charsets.UTF_8))
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    snackbarHostState.showSnackbar("Export failed. Please try again.")
-                }
-            }
-        }
+    val exportCsv = rememberCsvExport("catalog") {
+        snackbarHostState.showSnackbar("Export failed. Please try again.")
     }
     fun startCsvExport() {
-        csvScope.launch {
-            try {
-                val items = viewModel.exportSnapshotRows()
-                if (items.isEmpty()) return@launch
-                pendingExportText = buildCatalogCsvText(
-                    items,
-                    state.categories.associate { it.id to it.name },
-                    state.suppliers.associate { it.id to it.name },
-                )
-                createDocument.launch(
-                    CsvEngine.exportFileName(CATALOG_CSV_EXPORT_PREFIX, LocalDate.now()),
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                snackbarHostState.showSnackbar("Export failed. Please try again.")
-            }
+        val snapshot = state
+        exportCsv(CsvEngine.exportFileName(CATALOG_CSV_EXPORT_PREFIX, LocalDate.now())) { out ->
+            val items = viewModel.exportSnapshotRows(snapshot)
+            check(items.isNotEmpty())
+            val rows = catalogExportRowsSequence(
+                items,
+                snapshot.categories.associate { it.id to it.name },
+                snapshot.suppliers.associate { it.id to it.name },
+            )
+            CsvEngine.write(out, rows, bom = true)
         }
     }
     // Scaffold-level snackbar host (Task 8 lesson, Task 9 binding):

@@ -48,3 +48,33 @@ This records current output on one phone. It does not certify clipping-free
 layout, preview parity, print spooler behavior or performance. No timing,
 memory or frame comparison. Robolectric intercepted requests and closed-document
 errors contribute no evidence to this set.
+
+## QA02 · Ticket 39 · CSV exports · 2026-12-23
+
+Android `2b175e0468ed71d11ecaed8f29f214ae70734f73` → `cac4de9106da5e6b24dd9213036ac70971bff2e9`;
+web `d722949cc40852b50b463e843f49600ef3fd2cfd` (`src/lib/csv.ts`).
+Catalog and Suppliers retain their BOM; Analytics and Daybook omit it.
+Suppliers still exports the unfiltered list. Daybook captures the query used
+for its filename. No styling or motion changes.
+
+Android stages UTF-8 rows on IO in private cache before SAF, trading temporary
+disk space and a second copy for a stable snapshot. Only the UUID survives in
+saved state. Cancellation, write failure and success remove the file; the next
+export prunes abandoned snapshots older than one day. Eviction requires retry.
+The source queries still return domain lists. A killed process during copying
+or a failing provider can leave a partial destination. No automatic replay.
+
+- [Hosted JVM, 092b2cd](https://github.com/pragyancreates/shoppi-android/actions/runs/51139905655)
+  and [final branch JVM, cac4de9](https://github.com/pragyancreates/shoppi-android/actions/runs/51142292958):
+  passed. Byte comparisons cover columns, BOM, quotes, Unicode, formulas, line
+  breaks and paise. Saved-state reconstruction, duplicate attempts, cancellation,
+  cache loss, injected ENOSPC and retry are model tests.
+- [Debug APKs, f0869582275db1054cf3c3c15438ee91eacb154f](https://github.com/pragyancreates/shoppi-android/actions/runs/51140192831):
+  fresh install on Samsung J810G `5db0e007`, API 29. App SHA-256
+  `2992019B590EB30F61EE7155173C340584A6DDF48BFCF04997A30AA874588679`,
+  test `9FD6250527AF4009ADBEF189E4772A685A73877E5FE9735AABF81A0D45BF7D7F`.
+  `CsvExportRecreationTest` passed 1/1, 100,000 synthetic rows, activity
+  recreation, one launch and exact output. Log: `%TEMP%/opencode/qa02-51140192831/rotation.txt`.
+  This used a test registry and file URI, before the final Analytics guard.
+  No live provider, OS process kill, physical disk exhaustion, frame, SQL,
+  heap or GC measurements. No performance claim.

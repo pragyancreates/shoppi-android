@@ -1,8 +1,8 @@
 package com.shoppi.feature.parties.suppliers
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.shoppi.designsystem.rememberCsvExport
+import com.shoppi.model.catalog.CsvEngine
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,15 +29,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -57,11 +53,6 @@ import com.shoppi.designsystem.components.ShoppiSnackbar
 import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiMotion
 import com.shoppi.designsystem.theme.ShoppiSpacing
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.time.LocalDate
 
 // Matches the shell/DS medium breakpoint (ShoppiShell.kt, customers).
@@ -90,47 +81,16 @@ fun SuppliersRoute(
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    // CSV export (Task 8): SAF CreateDocument write of the export
-    // bytes (catalog CatalogScreen precedent). Dv4 web quirk mirrored
-    // deliberately: web app.suppliers.tsx passes data={suppliers}
-    // (unfiltered) to CSVExportButton, so export here uses
-    // state.allSuppliers and ignores the search/status filter. The
-    // snapshot is saveable so recreation between the CreateDocument
-    // launch and its result cannot lose it; it is the
-    // supplierCsvBytes text, UTF-8 BOM included.
-    val csvContext = LocalContext.current
-    val csvScope = rememberCoroutineScope()
-    var pendingExportText by rememberSaveable { mutableStateOf("") }
-    val createDocument = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv"),
-    ) { uri ->
-        if (uri != null) {
-            val text = pendingExportText
-            csvScope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        val stream = csvContext.contentResolver.openOutputStream(uri)
-                            ?: throw IOException("No output stream for export URI")
-                        stream.use { out ->
-                            out.write(text.toByteArray(Charsets.UTF_8))
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    snackbarHostState.showSnackbar("Export failed. Please try again.")
-                }
-            }
-        }
+    val exportCsv = rememberCsvExport("suppliers") {
+        snackbarHostState.showSnackbar("Export failed. Please try again.")
     }
     fun startSupplierCsvExport() {
+        // Web exports the unfiltered list, including inactive suppliers.
         val suppliers = state.allSuppliers
         if (suppliers.isEmpty()) return
-        pendingExportText = String(
-            supplierCsvBytes(supplierCsvRows(suppliers)),
-            Charsets.UTF_8,
-        )
-        createDocument.launch(supplierCsvFileName(LocalDate.now()))
+        exportCsv(supplierCsvFileName(LocalDate.now())) { out ->
+            CsvEngine.write(out, supplierCsvRowsSequence(suppliers), bom = true)
+        }
     }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { message ->

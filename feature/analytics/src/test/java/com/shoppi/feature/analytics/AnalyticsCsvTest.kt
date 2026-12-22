@@ -17,6 +17,12 @@ import java.time.Instant
  * supplier nulls as empty cells, category costs descending.
  */
 class AnalyticsCsvTest {
+    @Test fun streamedStockMatchesLegacyBytes() {
+        val rows = stockRows(listOf(item("id", "=A,\"₹\"\nB", "SKU", 1000, 101)), emptySequence())
+        val golden = com.shoppi.model.catalog.CsvEngine.format(rows.toList())
+        val actual = buildString { com.shoppi.model.catalog.CsvEngine.write(this, rows) }
+        assertThat(actual.toByteArray()).isEqualTo(golden.toByteArray())
+    }
 
     private fun item(
         id: String,

@@ -15,6 +15,11 @@ import org.junit.Test
  * [DaybookCsv.bytes] instead of reimplementing quoting here.
  */
 class DaybookCsvTest {
+    @Test fun streamedDaybookMatchesLegacyBytes() {
+        val entries = listOf(entry(partyName = "@A,\"₹\"\nB", totalAmountPaise = 101L))
+        val actual = buildString { CsvEngine.write(this, DaybookCsv.stream(entries)) }
+        assertThat(actual.toByteArray()).isEqualTo(DaybookCsv.bytes(entries))
+    }
 
     private fun entry(
         id: String = "v-1",

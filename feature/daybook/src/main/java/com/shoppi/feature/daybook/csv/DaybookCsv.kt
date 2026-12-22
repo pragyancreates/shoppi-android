@@ -37,7 +37,11 @@ object DaybookCsv {
      * repository's filtered order). Money cells are raw numbers via
      * [csvMoney], or `"0"` on the blank side.
      */
-    fun rows(entries: List<DaybookEntry>): List<List<String>> = entries.map { entry ->
+    fun rows(entries: List<DaybookEntry>): List<List<String>> = dataRows(entries).toList()
+
+    fun stream(entries: List<DaybookEntry>) = sequenceOf(HEADERS) + dataRows(entries)
+
+    private fun dataRows(entries: List<DaybookEntry>) = entries.asSequence().map { entry ->
         listOf(
             daybookDisplayDate(entry.dateIso),
             entry.voucherType,
