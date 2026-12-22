@@ -44,11 +44,19 @@ internal class PartyPagingSource<T : Any>(
             rows = null
             LoadResult.Invalid()
         } else {
-            val start = (params.key ?: 0).coerceIn(0, all.size)
-            val end = start + minOf(params.loadSize, all.size - start)
+            val boundary = (params.key ?: 0).coerceIn(0, all.size)
+            val start = when {
+                params is LoadParams.Prepend -> maxOf(0, boundary - params.loadSize)
+                params is LoadParams.Refresh && boundary == all.size ->
+                    maxOf(0, all.size - params.loadSize)
+                else -> boundary
+            }
+            val end = if (params is LoadParams.Prepend) boundary
+                else start + minOf(params.loadSize, all.size - start)
             LoadResult.Page(
                 data = all.subList(start, end).toList(),
-                prevKey = if (start == 0) null else maxOf(0, start - params.loadSize),
+                // A prepend ends here, regardless of the size Paging requests next.
+                prevKey = start.takeIf { it > 0 },
                 nextKey = if (end == all.size) null else end,
                 itemsBefore = start,
                 itemsAfter = all.size - end,
@@ -60,5 +68,13 @@ internal class PartyPagingSource<T : Any>(
         LoadResult.Error(e)
     }
 
-    override fun getRefreshKey(state: PagingState<Int, T>): Int? = state.anchorPosition
+    override fun getRefreshKey(state: PagingState<Int, T>): Int? {
+        val anchor = state.anchorPosition ?: return null
+        val first = state.pages.firstOrNull { it.data.isNotEmpty() } ?: return null
+        // Without placeholders the presented positions restart at zero after page drops.
+        val absolute = if (state.config.enablePlaceholders) anchor else (first.prevKey ?: 0) + anchor
+        val size = state.config.pageSize
+        val pagesBefore = (state.config.initialLoadSize / size - 1).coerceAtLeast(0) / 2
+        return (absolute / size - pagesBefore).coerceAtLeast(0) * size
+    }
 }
