@@ -6,6 +6,11 @@ on:
     branches: [ticket/05-crash-safe-restore, integration/05-crash-safe-restore]
     paths-ignore: ['docs/**']
   workflow_dispatch:
+    inputs:
+      data_apk:
+        description: Build the core data instrumentation APK for a physical device
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,11 +38,22 @@ jobs:
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
 
       - name: Run model and Android debug JVM suites
+        if: ${{ !inputs.data_apk }}
         id: tests
         run: >-
           ./gradlew :core:model:test testDebugUnitTest
           --no-daemon --no-build-cache --no-configuration-cache
           --max-workers=2 --continue --console=plain
+
+      - if: inputs.data_apk
+        run: ./gradlew :core:data:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain
+      - if: inputs.data_apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-tests
+          path: core/data/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Summarize JUnit results
         if: always() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure')

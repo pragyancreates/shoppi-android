@@ -232,9 +232,17 @@ interface InvoiceDao {
         status: String?,
     ): List<InvoiceEntity>
 
+    @Query("SELECT COUNT(*) " + LIST_FROM)
+    suspend fun countForListQuery(companyId: String, pattern: String?, status: String?): Int
+
+    @Query(LIST_SQL + " LIMIT :limit OFFSET :offset")
+    suspend fun pageForListQuery(
+        companyId: String, pattern: String?, status: String?, limit: Int, offset: Int,
+    ): List<InvoiceEntity>
+
     companion object {
-        const val LIST_SQL = """
-        SELECT * FROM invoices
+        const val LIST_FROM = """
+        FROM invoices
         WHERE company_id = :companyId AND deleted_at IS NULL
           AND (:status IS NULL OR :status = CASE
                 WHEN amount_paid_paise >= grand_total_paise THEN 'PAID'
@@ -253,8 +261,8 @@ interface InvoiceDao {
                     AND (lower(il.description) LIKE :pattern ESCAPE '\'
                          OR lower(COALESCE(il.model_no, '')) LIKE :pattern ESCAPE '\'
                          OR lower(il.serial_no) LIKE :pattern ESCAPE '\')))
-        ORDER BY invoice_date DESC, id DESC
         """
+        const val LIST_SQL = "SELECT * " + LIST_FROM + " ORDER BY invoice_date DESC, id DESC"
     }
 
     /**
