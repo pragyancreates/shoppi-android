@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.paging.PagingConfig
 import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -84,6 +86,68 @@ class LedgerRepositoryTest {
         File(dbPath).delete(); File(dbPath + "-journal").delete()
         File(dbPath + "-wal").delete(); File(dbPath + "-shm").delete()
         if (::dataStoreFile.isInitialized) dataStoreFile.delete()
+    }
+
+    @Test
+    fun ledgerListRefreshKeepsEveryPartyInNameOrder(): Unit = runBlocking {
+        val repo = ledgerRepository()
+        verifyRefresh({ repo.ledgerPagingSource(SEED_ID, LedgerQuery()) }) { it.partyId }
+    }
+
+    @Test
+    fun ledgerHistoryRefreshKeepsEverySameDayInvoiceInIdOrder(): Unit = runBlocking {
+        val repo = ledgerRepository()
+        verifyRefresh({ repo.historyPagingSource(SEED_ID, "p100") }) { it.id }
+    }
+
+    private suspend fun <T : Any> verifyRefresh(factory: () -> PagingSource<Int, T>, id: (T) -> String) {
+        val ids = (100..222).map { "p$it" }
+        db.companyDao().insert(seedCompany(SEED_ID))
+        db.withTransaction {
+            for (key in ids.reversed()) db.partyDao().insert(customer(id = key, name = key, phone = null))
+            for (key in ids.reversed()) seedInvoice(key, "INV/$key", "2026-01-01", 100L, 0L, ids.first())
+        }
+        val old = factory()
+        val first = old.load(PagingSource.LoadParams.Refresh(null, 60, false)) as PagingSource.LoadResult.Page
+        val retained = old.load(PagingSource.LoadParams.Append(first.nextKey!!, 40, false)) as PagingSource.LoadResult.Page
+        fun key(page: PagingSource.LoadResult.Page<Int, T>, initial: Int) = old.getRefreshKey(
+            PagingState(listOf(page), 7, PagingConfig(20, enablePlaceholders = false, initialLoadSize = initial), 0),
+        )
+        suspend fun traverse(refresh: Int?, initial: Int, expected: List<String>) {
+            val source = factory()
+            suspend fun load(params: PagingSource.LoadParams<Int>) =
+                source.load(params) as PagingSource.LoadResult.Page
+            val center = load(PagingSource.LoadParams.Refresh(refresh, initial, false))
+            val result = center.data.map(id).toMutableList()
+            var page = center
+            while (page.prevKey != null) {
+                page = load(PagingSource.LoadParams.Prepend(page.prevKey!!, 17, false))
+                check(page.data.isNotEmpty() && result.size < expected.size)
+                result.addAll(0, page.data.map(id))
+            }
+            page = center
+            while (page.nextKey != null) {
+                page = load(PagingSource.LoadParams.Append(page.nextKey!!, 13, false))
+                check(page.data.isNotEmpty() && result.size < expected.size)
+                result.addAll(page.data.map(id))
+            }
+            assertThat(result).containsExactlyElementsIn(expected).inOrder()
+        }
+        assertThat(key(first, 20)).isEqualTo(0)
+        traverse(key(first, 20), 20, ids)
+        val deep = key(retained, 20)
+        assertThat(deep).isEqualTo(60)
+        traverse(deep, 20, ids)
+        assertThat(key(retained, 60)).isEqualTo(40)
+        traverse(key(retained, 60), 60, ids)
+        for (remaining in listOf(37, 0)) {
+            db.withTransaction {
+                val sql = db.openHelper.writableDatabase
+                sql.execSQL("DELETE FROM invoices WHERE id >= 'p${100 + remaining}'")
+                sql.execSQL("DELETE FROM parties WHERE id >= 'p${100 + remaining}'")
+            }
+            traverse(deep, 20, ids.take(remaining))
+        }
     }
 
     @Test
@@ -356,7 +420,7 @@ class LedgerRepositoryTest {
         assertThat(page1.nextKey).isEqualTo(25)
         val page2 = loadPage(source, key = 25, loadSize = 25)
         assertThat(page2.data.map { it.name }).containsExactlyElementsIn((26..30).map { "Cust" + "%02d".format(it) }).inOrder()
-        assertThat(page2.prevKey).isEqualTo(0)
+        assertThat(page2.prevKey).isEqualTo(25)
         assertThat(page2.nextKey).isNull()
 
         val salesOnly = loadAllRows(repo.ledgerPagingSource(SEED_ID, LedgerQuery(filter = LedgerTypeFilter.SALES_ONLY)))

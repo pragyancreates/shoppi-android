@@ -318,7 +318,7 @@ class LedgerDetailHistoryTest {
         val page2 = loadHistoryPage(source, key = 25, loadSize = 25)
         assertThat(page2.data.map { it.id })
             .containsExactlyElementsIn((25..29).map { "row-" + "%02d".format(it) }).inOrder()
-        assertThat(page2.prevKey).isEqualTo(0)
+        assertThat(page2.prevKey).isEqualTo(25)
         assertThat(page2.nextKey).isNull()
 
         val union = page1.data.map { it.id } + page2.data.map { it.id }
