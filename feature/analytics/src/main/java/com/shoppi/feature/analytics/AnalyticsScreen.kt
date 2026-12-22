@@ -139,8 +139,8 @@ fun AnalyticsScreen(
     )
     LaunchedEffect(state.export) {
         when (val export = state.export) {
-            is AnalyticsExportState.Ready -> exportCsv(export.fileName) { out ->
-                CsvEngine.write(out, export.rows())
+            is AnalyticsExportState.Ready -> export.submitOnce {
+                exportCsv(export.fileName) { out -> CsvEngine.write(out, export.rows()) }
             }
             is AnalyticsExportState.Error -> {
                 snackbarHostState.showSnackbar(export.message)

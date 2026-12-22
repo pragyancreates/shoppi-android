@@ -794,6 +794,9 @@ class AnalyticsViewModelTest {
 
         vm.onExportCsv()
         val export = vm.uiState.value.export as AnalyticsExportState.Ready
+        var launches = 0
+        repeat(2) { export.submitOnce { launches++ } }
+        assertThat(launches).isEqualTo(1)
         assertThat(export.fileName).isEqualTo("shoppi-analytics-2026-06-15.csv")
         assertThat(buildString { com.shoppi.model.catalog.CsvEngine.write(this, export.rows()) }).contains("Section,Name,SKU,Qty,Cost,Value,Status")
         assertThat(buildString { com.shoppi.model.catalog.CsvEngine.write(this, export.rows()) }).contains("Stock,Alpha Mouse,SKU-item-1,10,100.00,1000.00,active")

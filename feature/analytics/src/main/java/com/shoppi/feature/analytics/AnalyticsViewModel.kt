@@ -136,7 +136,15 @@ data class SupplierSpendRow(
  */
 sealed interface AnalyticsExportState {
     data object Idle : AnalyticsExportState
-    data class Ready(val rows: () -> Sequence<List<String>>, val fileName: String) : AnalyticsExportState
+    class Ready(val rows: () -> Sequence<List<String>>, val fileName: String) : AnalyticsExportState {
+        // A recreated screen may observe the same request before its outcome is delivered.
+        private var submitted = false
+        internal fun submitOnce(submit: () -> Unit) {
+            if (submitted) return
+            submitted = true
+            submit()
+        }
+    }
     data object Exported : AnalyticsExportState
     data class Error(val message: String) : AnalyticsExportState
 }
@@ -618,18 +626,15 @@ class AnalyticsViewModel(
 
     /** Screen SAF write succeeded: surface the web success toast. */
     fun onExportWriteSuccess() {
-        if (_uiState.value.export is AnalyticsExportState.Ready) {
-            _uiState.value = _uiState.value.copy(export = AnalyticsExportState.Exported)
-        }
+        // The picker can outlive the original analytics ViewModel after process death.
+        _uiState.value = _uiState.value.copy(export = AnalyticsExportState.Exported)
     }
 
     /** Screen SAF write failed: surface the shipped export-failed message. */
     fun onExportWriteFailure() {
-        if (_uiState.value.export is AnalyticsExportState.Ready) {
-            _uiState.value = _uiState.value.copy(
-                export = AnalyticsExportState.Error("Export failed. Please try again."),
-            )
-        }
+        _uiState.value = _uiState.value.copy(
+            export = AnalyticsExportState.Error("Export failed. Please try again."),
+        )
     }
 
     /** Screen SAF picker cancelled: back to Idle with no message. */

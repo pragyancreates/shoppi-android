@@ -16,6 +16,11 @@ import java.time.LocalDate
  * order; the screen passes all suppliers unfiltered (Dv4 web quirk).
  */
 class SupplierCsvExportTest {
+    @Test fun streamedSuppliersMatchLegacyBytes() {
+        val suppliers = listOf(supplier(name = "+A,\"₹\"\nB"))
+        val actual = buildString { CsvEngine.write(this, supplierCsvRowsSequence(suppliers), bom = true) }
+        assertThat(actual.toByteArray()).isEqualTo(supplierCsvBytes(supplierCsvRows(suppliers)))
+    }
 
     private fun supplier(
         id: String = "sup-1",

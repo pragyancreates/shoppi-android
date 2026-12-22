@@ -339,6 +339,18 @@ class CatalogCsvImportTest {
     }
 
     @Test
+    fun streamedCatalogMatchesBomAndLegacyBytes() {
+        val items = listOf(testItem(
+            id = "csv", name = "=SUM(1,2)\n\"₹\"", categoryId = catTv.id,
+            sellingPaise = 101L, costPaise = 1L,
+        ))
+        val golden = CATALOG_CSV_BOM + buildCatalogCsvText(items, emptyMap(), emptyMap())
+        val rows = catalogExportRowsSequence(items, emptyMap(), emptyMap())
+        val actual = buildString { com.shoppi.model.catalog.CsvEngine.write(this, rows, bom = true) }
+        assertThat(actual.toByteArray()).isEqualTo(golden.toByteArray())
+    }
+
+    @Test
     fun exportRowsUseWebVisibleColumnsWithSupplierNameLookup() {
         val item = testItem(
             id = "item-1", name = "LG TV X100", brand = "LG", modelNo = "X100",
