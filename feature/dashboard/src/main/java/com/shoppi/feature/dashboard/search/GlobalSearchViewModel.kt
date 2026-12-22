@@ -14,6 +14,8 @@ import com.shoppi.model.dashboard.SearchSupplierResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -99,33 +101,23 @@ class GlobalSearchViewModel(
         val trimmed = rawQuery.trim()
         if (trimmed.isEmpty()) return loadPagesActions(rawQuery)
         val base = loadPagesActions(rawQuery)
-        return base.copy(
-            items = if (allows(Permission.CATALOG)) {
-                searchOrEmpty { repository.searchItems(companyId, trimmed) }
-            } else {
-                emptyList()
-            },
-            customers = if (allows(Permission.CUSTOMERS)) {
-                searchOrEmpty { repository.searchCustomers(companyId, trimmed) }
-            } else {
-                emptyList()
-            },
-            invoices = if (allows(Permission.BILLING)) {
-                searchOrEmpty { repository.searchInvoices(companyId, trimmed) }
-            } else {
-                emptyList()
-            },
-            suppliers = if (allows(Permission.SUPPLIERS)) {
-                searchOrEmpty { repository.searchSuppliers(companyId, trimmed) }
-            } else {
-                emptyList()
-            },
-            purchaseOrders = if (allows(Permission.PURCHASE_ORDERS)) {
-                searchOrEmpty { repository.searchPurchaseOrders(companyId, trimmed) }
-            } else {
-                emptyList()
-            },
-        )
+        return coroutineScope {
+            fun <T> section(permission: Permission, read: suspend (String, String) -> List<T>) =
+                if (allows(permission)) async { searchOrEmpty { read(companyId, trimmed) } } else null
+
+            val items = section(Permission.CATALOG, repository::searchItems)
+            val customers = section(Permission.CUSTOMERS, repository::searchCustomers)
+            val invoices = section(Permission.BILLING, repository::searchInvoices)
+            val suppliers = section(Permission.SUPPLIERS, repository::searchSuppliers)
+            val orders = section(Permission.PURCHASE_ORDERS, repository::searchPurchaseOrders)
+            base.copy(
+                items = items?.await().orEmpty(),
+                customers = customers?.await().orEmpty(),
+                invoices = invoices?.await().orEmpty(),
+                suppliers = suppliers?.await().orEmpty(),
+                purchaseOrders = orders?.await().orEmpty(),
+            )
+        }
     }
 
     private suspend fun <T> searchOrEmpty(block: suspend () -> List<T>): List<T> =

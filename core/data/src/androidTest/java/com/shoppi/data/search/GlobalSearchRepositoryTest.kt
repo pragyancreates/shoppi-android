@@ -1,6 +1,18 @@
 package com.shoppi.data.search
 
 import android.content.Context
+import android.util.Log
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
+import androidx.sqlite.db.SimpleSQLiteQuery
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executor
+import kotlin.system.measureNanoTime
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -181,6 +193,70 @@ class GlobalSearchRepositoryTest {
         assertThat(repository.searchItems(COMPANY, "alpha").map { it.id })
             .doesNotContain("item-other-company")
         assertThat(repository.searchInvoices("company-2", "asha")).isEmpty()
+    }
+
+    @Test
+    fun measureGlobalSearch10k(): Unit = runBlocking {
+        db.withTransaction {
+            for (i in 1..10_000) {
+                db.stockItemDao().insert(stockItem("i$i", COMPANY, "Probe $i", "P$i", null, null, "active"))
+                db.partyDao().insert(party("c$i", COMPANY, "Probe C$i", "customer", "${8100000000L + i}"))
+                db.partyDao().insert(party("s$i", COMPANY, "Probe S$i", "supplier", "${8200000000L + i}"))
+                db.invoiceDao().insert(invoice("v$i", COMPANY, "c$i").copy(invoiceNo = "V$i"))
+                db.purchaseOrderDao().insert(purchaseOrder("o$i", COMPANY, "s$i").copy(poNumber = "O$i"))
+            }
+        }
+        db.close()
+        val selects = ConcurrentLinkedQueue<Pair<String, List<Any?>>>()
+        val callback = object : RoomDatabase.QueryCallback {
+            override fun onQuery(sqlQuery: String, bindArgs: List<Any?>) {
+                if (sqlQuery.trimStart().startsWith("SELECT", true) &&
+                    !sqlQuery.contains("room_table_modification_log")
+                ) selects.add(sqlQuery to bindArgs.toList())
+            }
+        }
+        db = Room.databaseBuilder(context, ShoppiDatabase::class.java, databaseName)
+            .openHelperFactory(SupportOpenHelperFactory(keyManager.existingKey()))
+            .setQueryCallback(callback, Executor { it.run() }).build()
+        val repo = DefaultGlobalSearchRepository(db)
+        val reads = linkedMapOf<String, suspend (String) -> List<*>>(
+            "items" to { repo.searchItems(COMPANY, it) },
+            "customers" to { repo.searchCustomers(COMPANY, it) },
+            "invoices" to { repo.searchInvoices(COMPANY, it) },
+            "suppliers" to { repo.searchSuppliers(COMPANY, it) },
+            "orders" to { repo.searchPurchaseOrders(COMPANY, it) },
+        )
+        repo.searchItems(COMPANY, "probe")
+        for ((name, read) in reads) {
+            selects.clear()
+            assertThat(read("probe")).hasSize(8)
+            val (sql, args) = selects.single()
+            val plan = SimpleSQLiteQuery("EXPLAIN QUERY PLAN $sql", args.toTypedArray())
+            db.openHelper.readableDatabase.query(plan).use { cursor ->
+                while (cursor.moveToNext()) Log.i("PF07", "$name ${cursor.getString(3)}")
+            }
+        }
+        for (query in listOf("probe", "missing")) {
+            repeat(5) { round ->
+                for (parallel in listOf(round % 2 == 0, round % 2 != 0)) {
+                    selects.clear()
+                    val times = LongArray(reads.size)
+                    val tasks = reads.values.mapIndexed { index, read ->
+                        suspend {
+                            times[index] = measureNanoTime {
+                                assertThat(read(query)).hasSize(if (query == "probe") 8 else 0)
+                            } / 1000
+                        }
+                    }
+                    val elapsed = measureNanoTime {
+                        if (parallel) coroutineScope { tasks.map { async { it() } }.awaitAll() }
+                        else tasks.forEach { it() }
+                    } / 1000
+                    Log.i("PF07", "$query parallel=$parallel us=$elapsed sections=${times.toList()} selects=${selects.size}")
+                    assertThat(selects.size).isEqualTo(5)
+                }
+            }
+        }
     }
 
     private suspend fun seed() {
