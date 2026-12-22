@@ -414,11 +414,32 @@ class CustomersScreenTest {
     }
 
     @Test
+    fun directorySearchAtScale() {
+        val vm = viewModel(List(1999) { summary("$it", "Customer $it") } + summary("target", "Zebra Traders"))
+        composeRule.setContent { ShoppiTheme { CustomersRoute(viewModel = vm) } }
+        composeRule.waitUntil(15000) {
+            composeRule.onAllNodesWithTag("customerRow-0").fetchSemanticsNodes().isNotEmpty()
+        }
+        val start = android.os.SystemClock.elapsedRealtime()
+        val field = composeRule.onNodeWithTag("customerSearchField")
+        field.performTextReplacement("Zebra")
+        field.assertTextContains("Zebra")
+        val echo = android.os.SystemClock.elapsedRealtime() - start
+        composeRule.waitUntil(15000) {
+            composeRule.onAllNodesWithTag("customerRow-target").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("customerRow-target").assertIsDisplayed()
+        android.util.Log.i("BuyerTiming", "Customers echo=$echo result=${android.os.SystemClock.elapsedRealtime() - start} ms")
+    }
+
+    @Test
     fun searchMarksOnlyTheSimilarMatch() {
         setContent(listOf(jibanDas, jibonPaul, rohanSharma))
 
         composeRule.onNodeWithTag("customerSearchField").performTextInput("Jibon")
-        composeRule.waitForIdle()
+        composeRule.waitUntil(10000) {
+            composeRule.onAllNodesWithTag("customerSimilarBadge-cust-jiban").fetchSemanticsNodes().isNotEmpty()
+        }
 
         // rankCustomers("Jibon"): Jibon Paul is prefix-ranked first,
         // Jiban Das is the similar (fuzzy) match; Rohan is excluded.

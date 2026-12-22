@@ -22,6 +22,7 @@ import com.shoppi.model.auth.Role
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -164,7 +165,7 @@ sealed interface CustomersEvent {
  * CatalogViewModel: tests drive fakes, production delegates to the
  * repository.
  *
- * Query lifecycle: every search/sort change publishes a fresh
+ * Query lifecycle: settled search and immediate sort changes publish a fresh
  * QueryKey; [items] flatMapLatest-creates a new Pager per key and
  * caches pages in the ViewModel scope (cachedIn, catalog precedent).
  * [refresh] bumps the generation so mutations (Task 6 forms) can
@@ -263,6 +264,8 @@ class CustomersViewModel internal constructor(
 
     /** Bumped by [refresh] so an unchanged query still republishes. */
     private var queryGeneration = 0
+    private var pendingSearch: Job? = null
+    private var appliedQuery = ""
 
     private var detailJob: Job? = null
 
@@ -323,7 +326,12 @@ class CustomersViewModel internal constructor(
         when (event) {
             is CustomersEvent.SearchChanged -> {
                 _uiState.update { it.copy(query = event.text) }
-                publishQuery()
+                pendingSearch?.cancel()
+                pendingSearch = viewModelScope.launch {
+                    delay(275)
+                    appliedQuery = event.text
+                    publishQuery()
+                }
             }
             is CustomersEvent.SortClicked -> {
                 val current = _uiState.value
@@ -430,7 +438,7 @@ class CustomersViewModel internal constructor(
         val state = _uiState.value
         queryKey.value = QueryKey(
             companyId = companyId,
-            query = state.query,
+            query = appliedQuery,
             sort = state.sort,
             ascending = state.ascending,
             generation = queryGeneration,

@@ -20,6 +20,7 @@ import com.shoppi.model.receipt.ReceiptDebtItem
 import com.shoppi.model.receipt.allocateReceipt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -186,6 +187,8 @@ class ReceivePaymentViewModel internal constructor(
     val uiState: StateFlow<ReceivePaymentUiState> = _uiState.asStateFlow()
 
     private var allCustomers: List<CustomerDebtSummary> = emptyList()
+    private var pendingSearch: Job? = null
+    private var appliedSearch = ""
     private var outstandingJob: Job? = null
 
     /** Web amountInitializedFor: the party whose first loaded emission already prefilled. */
@@ -203,7 +206,7 @@ class ReceivePaymentViewModel internal constructor(
                 observeCustomers(companyId).collect { customers ->
                     allCustomers = customers
                     _uiState.update { state ->
-                        state.copy(customerResults = filterCustomers(state.searchText))
+                        state.copy(customerResults = filterCustomers(appliedSearch))
                     }
                 }
             } catch (e: CancellationException) {
@@ -225,10 +228,15 @@ class ReceivePaymentViewModel internal constructor(
             recompute(
                 state.copy(
                     searchText = text,
-                    customerResults = filterCustomers(text),
                     errorMessage = null,
                 ),
             )
+        }
+        pendingSearch?.cancel()
+        pendingSearch = viewModelScope.launch {
+            delay(275)
+            appliedSearch = text
+            _uiState.update { it.copy(customerResults = filterCustomers(text)) }
         }
     }
 
@@ -237,6 +245,8 @@ class ReceivePaymentViewModel internal constructor(
     /** Clears the selection (picker "change customer"); locked forms ignore it. */
     fun onCustomerCleared() {
         if (_uiState.value.customerLocked || _uiState.value.submitting) return
+        pendingSearch?.cancel()
+        appliedSearch = ""
         selectionGeneration++
         outstandingJob?.cancel()
         outstandingJob = null
@@ -303,6 +313,8 @@ class ReceivePaymentViewModel internal constructor(
                 _uiState.update { it.copy(errorMessage = CUSTOMER_NOT_FOUND_MESSAGE) }
                 return@launch
             }
+            pendingSearch?.cancel()
+            appliedSearch = summary.name
             _uiState.update { state ->
                 recompute(
                     state.copy(
@@ -560,10 +572,10 @@ class ReceivePaymentViewModel internal constructor(
     private fun filterCustomers(query: String): List<CustomerDebtSummary> {
         val term = query.trim().lowercase(Locale.ROOT)
         if (term.isEmpty()) return allCustomers.take(RECEIVE_CUSTOMER_LIMIT)
-        return allCustomers.filter { customer ->
+        return allCustomers.asSequence().filter { customer ->
             customer.name.lowercase(Locale.ROOT).contains(term) ||
-                (customer.phone?.lowercase(Locale.ROOT)?.contains(term) == true)
-        }.take(RECEIVE_CUSTOMER_LIMIT)
+                customer.phone?.lowercase(Locale.ROOT)?.contains(term) == true
+        }.take(RECEIVE_CUSTOMER_LIMIT).toList()
     }
 
     private fun debtItems(outstanding: PartyOutstanding?): List<ReceiptDebtItem> {
