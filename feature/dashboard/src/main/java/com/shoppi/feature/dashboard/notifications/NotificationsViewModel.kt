@@ -21,6 +21,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
+
+class NotificationFailure(val message: String, val retry: () -> Unit, val dismiss: () -> Unit)
 
 data class NotificationsUiState(
     val tab: NotificationTab = NotificationTab.ALL,
@@ -30,6 +33,7 @@ data class NotificationsUiState(
     val unreadCount: Int = 0,
     val prefs: NotificationPrefs = NotificationPrefs.FACTORY,
     val prefsSavedMessage: String? = null,
+    val failure: NotificationFailure? = null,
 )
 
 /**
@@ -64,6 +68,10 @@ class NotificationsViewModel internal constructor(
         private set
 
     private var observeJob: kotlinx.coroutines.Job? = null
+    private val failures = ArrayDeque<NotificationFailure>()
+    private val pending = mutableListOf<Toggle>()
+    private val changes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private var stored = NotificationPrefs.FACTORY
 
     init {
         viewModelScope.launch {
@@ -81,14 +89,8 @@ class NotificationsViewModel internal constructor(
             }
         }
         viewModelScope.launch {
-            try {
-                val prefs = notificationRepository.loadPrefs()
-                _uiState.value = _uiState.value.copy(prefs = prefs)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                println("Notifications: loadPrefs failed: " + e.message)
-            }
+            refreshPrefs()
+            for (change in changes) change()
         }
         startObserving()
     }
@@ -122,17 +124,42 @@ class NotificationsViewModel internal constructor(
         _uiState.value = _uiState.value.copy(tab = tab)
     }
 
+    private fun report(message: String, retry: () -> Unit) {
+        lateinit var failure: NotificationFailure
+        fun consume(): Boolean {
+            if (failures.firstOrNull() !== failure) return false
+            failures.removeFirst()
+            _uiState.value = _uiState.value.copy(failure = failures.firstOrNull())
+            return true
+        }
+        failure = NotificationFailure(message, { if (consume()) retry() }, { consume() })
+        failures.addLast(failure)
+        _uiState.value = _uiState.value.copy(failure = failures.first(), prefsSavedMessage = null)
+    }
+
+    private fun write(message: String, action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                report(message) { write(message, action) }
+            }
+        }
+    }
+
     fun onMarkAllRead() {
-        viewModelScope.launch { notificationRepository.markAllRead(companyId) }
+        write("Couldn’t mark all notifications as read.") { notificationRepository.markAllRead(companyId) }
     }
 
     fun onDismiss(id: String) {
-        viewModelScope.launch { notificationRepository.dismiss(id) }
+        write("Couldn’t dismiss notification.") { notificationRepository.dismiss(id) }
     }
 
     /** Tap: mark read, then navigate from the row's reference (web :44-51). */
     fun onNotificationTap(notification: Notification) {
-        viewModelScope.launch { notificationRepository.markRead(notification.id) }
+        write("Couldn’t mark notification as read.") { notificationRepository.markRead(notification.id) }
         onNavigate(notification.referenceType, notification.referenceId)
     }
 
@@ -142,25 +169,61 @@ class NotificationsViewModel internal constructor(
      * toggle (NotificationPreferences.tsx:16-21) and is a no-op.
      */
     fun onPrefToggled(type: NotificationType, enabled: Boolean) {
-        val current = _uiState.value.prefs
-        val updated = when (type) {
+        if (type == NotificationType.SYSTEM) return
+        val change = Toggle(type, enabled)
+        pending.add(change)
+        publishPrefs()
+        changes.trySend { save(change) }
+    }
+
+    private class Toggle(val type: NotificationType, val enabled: Boolean) {
+        fun applyTo(current: NotificationPrefs) = when (type) {
             NotificationType.LOW_STOCK -> current.copy(lowStock = enabled)
             NotificationType.ZERO_STOCK -> current.copy(zeroStock = enabled)
             NotificationType.PO_REMINDER -> current.copy(poReminder = enabled)
             NotificationType.PO_OVERDUE -> current.copy(poOverdue = enabled)
-            NotificationType.SYSTEM -> return
+            NotificationType.SYSTEM -> current
         }
-        _uiState.value = _uiState.value.copy(prefs = updated)
-        viewModelScope.launch {
-            try {
-                notificationRepository.savePrefs(updated)
-                _uiState.value = _uiState.value.copy(prefsSavedMessage = PREFS_SAVED_MESSAGE)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                println("Notifications: savePrefs failed: " + e.message)
+    }
+
+    private fun publishPrefs(saved: Boolean = false) {
+        _uiState.value = _uiState.value.copy(
+            prefs = pending.fold(stored) { prefs, change -> change.applyTo(prefs) },
+            prefsSavedMessage = PREFS_SAVED_MESSAGE.takeIf { saved && pending.isEmpty() && failures.isEmpty() },
+        )
+    }
+
+    private suspend fun refreshPrefs() {
+        try {
+            stored = notificationRepository.loadPrefs()
+            publishPrefs()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            report("Couldn’t load notification preferences.") { changes.trySend { refreshPrefs() } }
+        }
+    }
+
+    // Room stores one payload. Rebase each intent on disk, never on a failed optimistic edit.
+    private suspend fun save(change: Toggle) {
+        var saved = false
+        try {
+            stored = notificationRepository.loadPrefs()
+            val updated = change.applyTo(stored)
+            notificationRepository.savePrefs(updated)
+            stored = updated
+            saved = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            val latest = pending.last { it.type == change.type }
+            report("Couldn’t save notification preferences.") {
+                onPrefToggled(latest.type, latest.enabled)
             }
+            refreshPrefs()
         }
+        pending.remove(change)
+        publishPrefs(saved)
     }
 
     fun onSnackbarShown() {

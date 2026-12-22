@@ -65,20 +65,30 @@ class NotificationsViewModelTest {
             if (observeAttempts <= failObserveAttempts) throw IllegalStateException("observe boom")
             rows.collect { list -> emit(list.count { !it.isRead }) }
         }
+        var failWrites = false
+        var slowSave = false
         override suspend fun markRead(id: String) {
+            check(!failWrites)
             markReadIds += id
             rows.value = rows.value.map { if (it.id == id) it.copy(isRead = true) else it }
         }
         override suspend fun markAllRead(companyId: String) {
+            check(!failWrites)
             markAllCompanyIds += companyId
             rows.value = rows.value.map { it.copy(isRead = true) }
         }
         override suspend fun dismiss(id: String) {
+            check(!failWrites)
             dismissIds += id
             rows.value = rows.value.filterNot { it.id == id }
         }
         override suspend fun loadPrefs(): NotificationPrefs = storedPrefs
         override suspend fun savePrefs(prefs: NotificationPrefs) {
+            if (slowSave) {
+                slowSave = false
+                kotlinx.coroutines.delay(100)
+            }
+            check(!failWrites)
             savedPrefs += prefs
             storedPrefs = prefs
         }
@@ -103,6 +113,50 @@ class NotificationsViewModelTest {
         todayKeyProvider = { "2026-01-15" },
         onNavigate = { type, id -> navigations += Nav(type, id) },
     )
+
+    @Test fun failedActionsRetryIndividuallyWithoutRepeatingNavigationOrGeneration() {
+        val fake = FakeNotificationRepository().apply { failWrites = true }
+        val nav = mutableListOf<Nav>()
+        val vm = newViewModel(fake, nav)
+        vm.onNotificationTap(FIXTURE.first())
+        assertThat(nav).hasSize(1)
+        vm.onDismiss("n-low")
+        vm.onMarkAllRead()
+        vm.onPrefToggled(NotificationType.LOW_STOCK, false)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(vm.uiState.value.prefs).isEqualTo(fake.storedPrefs)
+        assertThat(vm.uiState.value.prefsSavedMessage).isNull()
+        fake.failWrites = false
+        repeat(4) {
+            vm.uiState.value.failure!!.retry()
+            dispatcher.scheduler.advanceUntilIdle()
+        }
+        assertThat(vm.uiState.value.failure).isNull()
+        assertThat(fake.markReadIds).containsExactly(FIXTURE.first().id)
+        assertThat(fake.dismissIds).containsExactly("n-low")
+        assertThat(fake.markAllCompanyIds).containsExactly("company-1")
+        assertThat(fake.storedPrefs.lowStock).isFalse()
+        assertThat(nav).hasSize(1)
+        assertThat(fake.generateCalls).hasSize(1)
+    }
+
+    @Test fun rapidChangesBeforeLoadRespectStoredFieldsAndSurviveRecreation() {
+        val initial = NotificationPrefs.FACTORY.copy(poReminder = false)
+        val fake = FakeNotificationRepository().apply { storedPrefs = initial; slowSave = true }
+        val vm = newViewModel(fake)
+        vm.onPrefToggled(NotificationType.LOW_STOCK, false)
+        vm.onPrefToggled(NotificationType.LOW_STOCK, true)
+        vm.onPrefToggled(NotificationType.ZERO_STOCK, false)
+        dispatcher.scheduler.runCurrent()
+        assertThat(fake.savedPrefs).isEmpty()
+        val expected = initial.copy(zeroStock = false)
+        assertThat(vm.uiState.value.prefs).isEqualTo(expected)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.savedPrefs).containsExactly(initial.copy(lowStock = false), initial, expected).inOrder()
+        val reopened = newViewModel(fake)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(reopened.uiState.value.prefs).isEqualTo(expected)
+    }
 
     @Test fun onlySelectedTabsRequestPagesAndReuseTheCompanyCount() {
         val fake = FakeNotificationRepository(List(300) { FIXTURE.first().copy(id = "$it") })
