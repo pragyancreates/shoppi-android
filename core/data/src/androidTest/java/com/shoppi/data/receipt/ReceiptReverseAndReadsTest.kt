@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.paging.PagingConfig
 import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -216,6 +218,57 @@ class ReceiptReverseAndReadsTest {
             RestoredInvoice(invoiceId = "inv-1", invoiceNo = "INV/20260110/001", amountPaise = 40_000L),
         ).inOrder()
         assertThat(db.invoiceDao().getById(SEED_ID, "inv-1")!!.amountPaidPaise).isEqualTo(0L)
+    }
+
+    @Test
+    fun refreshAfterPageDropReconstructsOrderedReceipts(): Unit = runBlocking {
+        db.companyDao().insert(seedCompany())
+        db.partyDao().insert(customer())
+        val ids = (123 downTo 1).map { "r-${it.toString().padStart(3, '0')}" }
+        for (id in ids.reversed()) seedReceipt(id, "RCPT/$id", "2026-01-15", "Jiban")
+        val repo = repository()
+        val source = repo.receiptPagingSource(SEED_ID, null)
+        suspend fun load(params: PagingSource.LoadParams<Int>) =
+            source.load(params) as PagingSource.LoadResult.Page<Int, ReceiptListItem>
+        suspend fun key(start: Int, initial: Int): Int? {
+            val page = load(PagingSource.LoadParams.Refresh(start, 20, false))
+            val config = PagingConfig(pageSize = 20, initialLoadSize = initial, enablePlaceholders = false)
+            return source.getRefreshKey(PagingState(listOf(page), 7, config, 0))
+        }
+        assertThat(key(0, 20)).isEqualTo(0)
+        assertThat(key(60, 20)).isEqualTo(60)
+        val refresh = key(60, 60)
+        assertThat(refresh).isEqualTo(40)
+        val middle = load(PagingSource.LoadParams.Refresh(refresh, 60, false))
+        val rows = middle.data.toMutableList()
+        assertThat(rows.map { it.id }).containsExactlyElementsIn(ids.subList(40, 100)).inOrder()
+        var page = middle
+        repeat(3) {
+            val end = requireNotNull(page.prevKey)
+            page = load(PagingSource.LoadParams.Prepend(end, 17, false))
+            assertThat(page.nextKey).isEqualTo(end)
+            rows.addAll(0, page.data)
+        }
+        assertThat(page.prevKey).isNull()
+        page = middle
+        repeat(2) {
+            page = load(PagingSource.LoadParams.Append(requireNotNull(page.nextKey), 13, false))
+            rows.addAll(page.data)
+        }
+        assertThat(page.nextKey).isNull()
+        assertThat(rows.map { it.id }).containsExactlyElementsIn(ids).inOrder()
+
+        db.openHelper.writableDatabase.execSQL("DELETE FROM receipts WHERE id > 'r-037'")
+        val tail = load(PagingSource.LoadParams.Refresh(60, 20, false))
+        assertThat(tail.data.map { it.id }).containsExactlyElementsIn(ids.takeLast(20)).inOrder()
+        assertThat(tail.prevKey).isEqualTo(17)
+        assertThat(tail.nextKey).isNull()
+        val empty = repo.receiptPagingSource(SEED_ID, "%missing%")
+            .load(PagingSource.LoadParams.Refresh(60, 20, false))
+            as PagingSource.LoadResult.Page<Int, ReceiptListItem>
+        assertThat(empty.data).isEmpty()
+        assertThat(empty.prevKey).isNull()
+        assertThat(empty.nextKey).isNull()
     }
 
     @Test

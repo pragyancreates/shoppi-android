@@ -690,13 +690,20 @@ private class ReceiptListPagingSource(
         params: LoadParams<Int>,
     ): LoadResult<Int, ReceiptListItem> {
         return try {
-            val offset = (params.key ?: 0).coerceAtLeast(0)
-            val entities = receiptDao.listForPage(companyId, pattern, params.loadSize, offset)
             val total = receiptDao.countForQuery(companyId, pattern)
+            val boundary = (params.key ?: 0).coerceIn(0, total)
+            // Prepend ends just before the first retained row, even across size changes.
+            val size = if (params is LoadParams.Prepend) minOf(boundary, params.loadSize) else params.loadSize
+            val offset = when {
+                params is LoadParams.Prepend -> boundary - size
+                params is LoadParams.Refresh && boundary == total -> maxOf(0, total - size)
+                else -> boundary
+            }
+            val entities = receiptDao.listForPage(companyId, pattern, size, offset)
             val end = offset + entities.size
             LoadResult.Page(
                 data = entities.map { it.toListItem() },
-                prevKey = if (offset == 0) null else maxOf(0, offset - params.loadSize),
+                prevKey = offset.takeIf { it > 0 },
                 nextKey = if (entities.isEmpty() || end >= total) null else end,
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -706,6 +713,13 @@ private class ReceiptListPagingSource(
         }
     }
 
-    override fun getRefreshKey(state: PagingState<Int, ReceiptListItem>): Int? =
-        state.anchorPosition
+    override fun getRefreshKey(state: PagingState<Int, ReceiptListItem>): Int? {
+        val anchor = state.anchorPosition ?: return null
+        val page = state.closestPageToPosition(anchor) ?: return null
+        val item = state.closestItemToPosition(anchor) ?: return null
+        val absolute = (page.prevKey ?: 0) + page.data.indexOf(item)
+        val size = state.config.pageSize
+        val pagesBefore = (state.config.initialLoadSize / size - 1).coerceAtLeast(0) / 2
+        return (absolute / size - pagesBefore).coerceAtLeast(0) * size
+    }
 }
