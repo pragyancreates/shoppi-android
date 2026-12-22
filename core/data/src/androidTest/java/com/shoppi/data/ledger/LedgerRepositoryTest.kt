@@ -88,6 +88,7 @@ class LedgerRepositoryTest {
 
     @Test
     fun twentyAppendsReuseOrderedRowsAndReleaseUnpagedRows() {
+        val collected = java.lang.ref.ReferenceQueue<Any>()
         val retained = runBlocking {
             db.companyDao().insert(seedCompany(SEED_ID))
             val ids = (100..539).map { "p$it" }
@@ -110,7 +111,11 @@ class LedgerRepositoryTest {
                 val pages = List(21) { page(it) }
                 assertThat(pages.flatten().map(id)).containsExactlyElementsIn(ids.take(420)).inOrder()
                 assertThat(page(20).last()).isSameInstanceAs(pages.last().last())
-                return pages to java.lang.ref.WeakReference(page(21).last())
+                val probe = java.lang.ref.WeakReference<T>(page(21).last(), collected)
+                source.invalidate()
+                assertThat(source.load(PagingSource.LoadParams.Append(420, 20, false)))
+                    .isInstanceOf(PagingSource.LoadResult.Invalid::class.java)
+                return pages to probe
             }
             val ledger = ledgerRepository()
             listOf(
@@ -121,9 +126,11 @@ class LedgerRepositoryTest {
         }
         runBlocking {
             kotlinx.coroutines.withTimeout(10_000) {
-                while (retained.any { it.second.get() != null }) {
+                var count = 0
+                while (count < retained.size) {
                     Runtime.getRuntime().gc()
                     kotlinx.coroutines.delay(100)
+                    while (collected.poll() != null) count++
                 }
             }
         }
