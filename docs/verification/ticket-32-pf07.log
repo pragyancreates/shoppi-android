@@ -1,0 +1,32 @@
+items SEARCH stock_items USING INDEX index_stock_items_company_id_tally_guid (company_id=?)
+items USE TEMP B-TREE FOR ORDER BY
+customers SEARCH parties USING INDEX index_parties_company_id_party_type_is_active (company_id=? AND party_type=?)
+customers USE TEMP B-TREE FOR ORDER BY
+invoices SEARCH i USING INDEX index_invoices_company_id_invoice_date_invoice_no (company_id=?)
+invoices SEARCH p USING INDEX sqlite_autoindex_parties_1 (id=?) LEFT-JOIN
+invoices USE TEMP B-TREE FOR LAST TERM OF ORDER BY
+suppliers SEARCH parties USING INDEX index_parties_company_id_party_type_is_active (company_id=? AND party_type=?)
+suppliers USE TEMP B-TREE FOR ORDER BY
+orders SEARCH po USING INDEX index_purchase_orders_company_id_created_at (company_id=?)
+orders SEARCH p USING INDEX sqlite_autoindex_parties_1 (id=?) LEFT-JOIN
+orders USE TEMP B-TREE FOR LAST TERM OF ORDER BY
+probe parallel=true us=17857931 sections=[13061792, 17417264, 17414927, 17416841, 17850072] selects=5
+probe parallel=false us=1527112 sections=[149329, 307822, 540905, 88508, 440217] selects=5
+probe parallel=false us=1507520 sections=[149338, 296142, 530650, 87712, 443418] selects=5
+probe parallel=true us=556660 sections=[162292, 329708, 553904, 102335, 391194] selects=5
+probe parallel=true us=614895 sections=[164830, 203418, 549343, 310116, 611857] selects=5
+probe parallel=false us=1508316 sections=[153198, 298248, 526111, 299796, 230681] selects=5
+probe parallel=false us=1504175 sections=[148273, 86716, 529986, 298030, 440919] selects=5
+probe parallel=true us=603795 sections=[158400, 313163, 547531, 184760, 600422] selects=5
+probe parallel=true us=607850 sections=[154429, 313718, 545316, 312650, 604580] selects=5
+probe parallel=false us=1715006 sections=[149267, 296596, 527556, 299045, 442286] selects=5
+missing parallel=true us=663654 sections=[235750, 362958, 540922, 288243, 660585] selects=5
+missing parallel=false us=1753705 sections=[181880, 319404, 507506, 321277, 423369] selects=5
+missing parallel=false us=1760139 sections=[181289, 322426, 512103, 320996, 423058] selects=5
+missing parallel=true us=651778 sections=[222561, 359912, 538464, 265916, 648609] selects=5
+missing parallel=true us=641454 sections=[210196, 354452, 535047, 383723, 638040] selects=5
+missing parallel=false us=1543817 sections=[180898, 319692, 509374, 321580, 211999] selects=5
+missing parallel=false us=1544972 sections=[181552, 109516, 509117, 320999, 423524] selects=5
+missing parallel=true us=664298 sections=[234308, 366637, 543523, 283754, 661130] selects=5
+missing parallel=true us=651158 sections=[218387, 355617, 537410, 357417, 648053] selects=5
+missing parallel=false us=1556539 sections=[180440, 320437, 514808, 325210, 215380] selects=5
