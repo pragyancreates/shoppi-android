@@ -624,16 +624,23 @@ private fun EditorFormSections(
             )
         }
         state.lines.forEachIndexed { index, line ->
-            EditorLineEditor(
-                state = state,
-                line = line,
-                lineIndex = index,
-                viewModel = viewModel,
-                fieldError = fieldError,
-                serialDraft = serialDrafts[line.key].orEmpty(),
-                onSerialDraftChange = { serialDrafts[line.key] = it },
-                onScanLine = onScanLine,
-            )
+            androidx.compose.runtime.key(line.key) {
+                val errors = remember(state.validationTouched, state.fieldErrors, line.key) {
+                    if (state.validationTouched) state.fieldErrors.filterKeys { it.startsWith("lines.${line.key}.") }
+                    else emptyMap()
+                }
+                EditorLineEditor(
+                    suggestions = state.dropdownSuggestions[line.key].orEmpty(),
+                    lineTotal = state.totals.lineResults.getOrNull(index)?.lineTotal,
+                    line = line,
+                    lineIndex = index,
+                    viewModel = viewModel,
+                    fieldError = remember(errors) { { key -> errors[key] } },
+                    serialDraft = serialDrafts[line.key].orEmpty(),
+                    onSerialDraftChange = { serialDrafts[line.key] = it },
+                    onScanLine = onScanLine,
+                )
+            }
         }
         ShoppiButton(
             text = "Add line",
@@ -681,7 +688,8 @@ private fun EditorFormSections(
 
 @Composable
 private fun EditorLineEditor(
-    state: InvoiceEditorUiState,
+    suggestions: List<CatalogItemSummary>,
+    lineTotal: Money?,
     line: InvoiceDraftLine,
     lineIndex: Int,
     viewModel: InvoiceEditorViewModel,
@@ -729,7 +737,6 @@ private fun EditorLineEditor(
                     },
                 ),
         )
-        val suggestions = state.dropdownSuggestions[key].orEmpty()
         if (suggestions.isNotEmpty() && !line.isService) {
             Column(modifier = Modifier.padding(top = ShoppiSpacing.extraSmall)) {
                 suggestions.forEach { item ->
@@ -839,7 +846,6 @@ private fun EditorLineEditor(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth().testTag("lineDiscount-" + key),
         )
-        val lineTotal = state.totals.lineResults.getOrNull(lineIndex)?.lineTotal
         Text(
             text = "Line total: " + (lineTotal?.formatInr() ?: "\u2014"),
             style = MaterialTheme.typography.titleSmall,

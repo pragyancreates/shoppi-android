@@ -107,6 +107,7 @@ class InvoiceEditorViewModelTest {
             },
             deleteDraft = { deleteDraftCalls++ },
             catalogItems = { _, _ -> catalog.toList() },
+            indexDispatcher = dispatcher,
             searchCustomers = { _, query ->
                 rankCustomers(query, customers.map { FakeSummary(it) }, 20).map { m ->
                     CustomerDirectoryRow(m.customer.s, m.kind == CustomerMatchKind.SIMILAR)

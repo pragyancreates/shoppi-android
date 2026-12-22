@@ -43,8 +43,7 @@ import com.shoppi.model.gst.sumProcessedTax
 import com.shoppi.model.numbering.isValidInvoiceNo
 import com.shoppi.model.search.ItemCodeMatch
 import com.shoppi.model.search.MAX_SERIAL_LENGTH
-import com.shoppi.model.search.findItemsByModel
-import com.shoppi.model.search.findItemsByName
+import com.shoppi.model.search.ItemLookupIndex
 import com.shoppi.model.search.matchItemByCode
 import com.shoppi.model.search.nextHsnAfterService
 import com.shoppi.model.search.nextHsnForService
@@ -65,6 +64,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -173,6 +174,7 @@ class InvoiceEditorViewModel internal constructor(
     private val todayProvider: () -> LocalDate = { LocalDate.now() },
     private val idempotencyKeyProvider: () -> String = { UUID.randomUUID().toString() },
     resumeDraftJson: String? = null,
+    private val indexDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     constructor(
@@ -214,6 +216,14 @@ class InvoiceEditorViewModel internal constructor(
         return candidate
     }
 
+    private data class PriceInputs(val quantity: String, val rate: String, val discount: String, val gst: Int)
+    private data class TotalInputs(
+        val context: TaxContextInput,
+        val prices: List<PriceInputs>,
+        val paidNow: String?,
+    )
+    private var lastTotals: Pair<TotalInputs, InvoiceTotalsPreview>? = null
+
     private val _uiState = MutableStateFlow(
         recompute(
             sanitizeRestoredDraft(
@@ -226,6 +236,8 @@ class InvoiceEditorViewModel internal constructor(
     private var lineCounter: Int = _uiState.value.lines.mapNotNull { lineKeyNumber(it.key) }.maxOrNull() ?: 1
 
     private var catalogCache: List<CatalogItemSummary> = emptyList()
+    private var lookup = ItemLookupIndex(catalogCache)
+    private var catalogGeneration = 0L
     private var catalogLoaded: Boolean = false
 
     private var saving: Boolean = false
@@ -432,7 +444,7 @@ class InvoiceEditorViewModel internal constructor(
             mutate { updateLine(it, lineKey) { l -> l.copy(description = text) } }
             return
         }
-        val matches = findItemsByName(catalogCache, text)
+        val matches = lookup.byName(text)
         mutate { state ->
             val current = state.lines.firstOrNull { it.key == lineKey } ?: return@mutate state
             val updated: InvoiceDraftLine
@@ -469,7 +481,7 @@ class InvoiceEditorViewModel internal constructor(
             mutate { updateLine(it, lineKey) { l -> l.copy(modelNo = text) } }
             return ModelApplyOutcome.NoMatch
         }
-        val matches = findItemsByModel(catalogCache, text)
+        val matches = lookup.byModel(text)
         mutate { state ->
             val current = state.lines.firstOrNull { it.key == lineKey } ?: return@mutate state
             val updated: InvoiceDraftLine
@@ -489,6 +501,8 @@ class InvoiceEditorViewModel internal constructor(
             state.copy(
                 lines = state.lines.map { if (it.key == lineKey) updated else it },
                 ambiguityCandidates = ambiguity,
+                dropdownSuggestions = if (matches.size == 1) state.dropdownSuggestions - lineKey
+                    else state.dropdownSuggestions,
             )
         }
         return when {
@@ -598,7 +612,10 @@ class InvoiceEditorViewModel internal constructor(
         if (_uiState.value.lines.none { it.key == lineKey }) return
         mutate { state ->
             val updated = updateLine(state, lineKey) { applyFill(it, item, FillMode.PRESERVE_RATE) }
-            updated.copy(ambiguityCandidates = updated.ambiguityCandidates - lineKey)
+            updated.copy(
+                ambiguityCandidates = updated.ambiguityCandidates - lineKey,
+                dropdownSuggestions = updated.dropdownSuggestions - lineKey,
+            )
         }
     }
 
@@ -668,7 +685,11 @@ class InvoiceEditorViewModel internal constructor(
                         val updated = updateLine(state, targetKey) {
                             applyFill(it, item, FillMode.OVERWRITE_RATE)
                         }
-                        updated.copy(codeMessage = null)
+                        updated.copy(
+                            codeMessage = null,
+                            dropdownSuggestions = updated.dropdownSuggestions - targetKey,
+                            ambiguityCandidates = updated.ambiguityCandidates - targetKey,
+                        )
                     } else {
                         val newKey = nextLineKey()
                         state.copy(
@@ -1076,15 +1097,28 @@ class InvoiceEditorViewModel internal constructor(
     }
 
     private suspend fun loadCatalog() {
-        try {
-            catalogCache = catalogItems(companyId, "")
+        val generation = ++catalogGeneration
+        val items = try {
+            catalogItems(companyId, "")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!catalogLoaded) catalogCache = emptyList()
+            if (catalogLoaded) return
+            emptyList()
         }
+        val index = withContext(indexDispatcher) { ItemLookupIndex(items) }
+        if (generation != catalogGeneration) return
+        catalogCache = items
+        lookup = index
         catalogLoaded = true
-        _uiState.update { it.copy(catalogLoaded = true) }
+        _uiState.update { state ->
+            state.copy(
+                catalogLoaded = true,
+                catalogSearchSuggestions = dropdownSuggestionsFor(state.catalogSearchQuery),
+                dropdownSuggestions = state.lines.filter { it.key in state.dropdownSuggestions }
+                    .associate { it.key to dropdownSuggestionsFor(it.description) },
+            )
+        }
     }
 
     private fun launchCustomerSearch(query: String) {
@@ -1110,14 +1144,8 @@ class InvoiceEditorViewModel internal constructor(
         }
     }
 
-    private fun dropdownSuggestionsFor(query: String): List<CatalogItemSummary> {
-        val q = query.trim().lowercase(Locale.ROOT)
-        if (q.isEmpty()) return emptyList()
-        return catalogCache.filter { item ->
-            !item.isArchived && listOfNotNull(item.name, item.modelNo, item.sku, item.barcode)
-                .any { it.lowercase(Locale.ROOT).contains(q) }
-        }.take(DROPDOWN_SUGGESTION_LIMIT)
-    }
+    private fun dropdownSuggestionsFor(query: String) =
+        lookup.suggestions(query, DROPDOWN_SUGGESTION_LIMIT)
 
     private fun wasLinked(line: InvoiceDraftLine): Boolean = line.itemId != null
 
@@ -1194,12 +1222,14 @@ class InvoiceEditorViewModel internal constructor(
         if (schedule) scheduleAutosave()
     }
 
-    private fun recompute(state: InvoiceEditorUiState): InvoiceEditorUiState =
-        state.copy(
-            totals = computeTotals(state),
+    private fun recompute(state: InvoiceEditorUiState): InvoiceEditorUiState {
+        val totals = computeTotals(state)
+        return state.copy(
+            totals = totals,
             gstinWarning = computeGstinWarning(state),
-            fieldErrors = validate(state),
+            fieldErrors = validate(state, totals),
         )
+    }
 
     private fun scheduleAutosave() {
         autosavePending = true
@@ -1249,6 +1279,16 @@ class InvoiceEditorViewModel internal constructor(
     )
 
     private fun computeTotals(state: InvoiceEditorUiState): InvoiceTotalsPreview {
+        val inputs = TotalInputs(
+            taxContextInput(state),
+            state.lines.map { PriceInputs(it.quantityText, it.rateText, it.discountPercentText, it.gstRatePercent) },
+            state.amountPaidNowText.takeIf { state.payLater },
+        )
+        lastTotals?.let { (previous, totals) -> if (previous == inputs) return totals }
+        return calculateTotals(state).also { lastTotals = inputs to it }
+    }
+
+    private fun calculateTotals(state: InvoiceEditorUiState): InvoiceTotalsPreview {
         val states = resolveInvoiceStates(
             InvoiceTaxPolicyInput(
                 context = taxContextInput(state),
@@ -1338,7 +1378,10 @@ class InvoiceEditorViewModel internal constructor(
         return null
     }
 
-    private fun validate(state: InvoiceEditorUiState): Map<String, String> {
+    private fun validate(
+        state: InvoiceEditorUiState,
+        totals: InvoiceTotalsPreview = state.totals,
+    ): Map<String, String> {
         val errors = linkedMapOf<String, String>()
         when (val parsed = InvoiceDate.parse(state.invoiceDateText)) {
             is InvoiceDateResult.Ok -> Unit
@@ -1423,7 +1466,6 @@ class InvoiceEditorViewModel internal constructor(
         ) {
             errors["amountPaid"] = "Enter a valid amount."
         }
-        val totals = computeTotals(state)
         val isCashWalkIn = state.buyerName.isBlank() ||
             state.buyerName.trim().equals("Cash Customer", ignoreCase = true)
         if (totals.computable && totals.balanceDuePaise > 0 &&
