@@ -97,7 +97,9 @@ class VoucherBackfillTest {
         db.receiptDao().insert(directReceipt())
         db.receiptAllocationDao().insertAll(listOf(directAllocation()))
 
+        val revisions = com.shoppi.data.invoiceCheck(db, SEED_ID)
         backfill().ensureBackfilled()
+        revisions(true)
 
         val salesVoucherId = UUID.nameUUIDFromBytes(
             "shoppi:voucher:sales:inv-1".toByteArray(Charsets.UTF_8),
@@ -430,7 +432,9 @@ class VoucherBackfillTest {
             clock,
         )
 
+        val revisions = com.shoppi.data.invoiceCheck(db, SEED_ID)
         val thrown = runCatching { backfill(failingOnVoucher).ensureBackfilled() }
+        revisions(false)
 
         assertThat(thrown.isFailure).isTrue()
         assertThat(thrown.exceptionOrNull()?.message).isEqualTo("outbox boom on voucher")

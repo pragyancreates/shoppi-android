@@ -81,10 +81,12 @@ class InvoiceListViewModelTest {
         val initialSizes = mutableListOf<Int>()
         val draftFlow = MutableStateFlow<InvoiceDraftEntity?>(null)
         var deleteDraftCalls = 0
+        var writes = 0L
 
         fun newViewModel(companyId: String = "company-1"): InvoiceListViewModel =
             InvoiceListViewModel(
                 companyId = companyId,
+                listRevision = { com.shoppi.database.InvoiceRevision(it, writes + rows.size) },
                 pagingFlow = { cid, query, status, size ->
                     initialSizes += size
                     queries += RecordedQuery(cid, query, status)
@@ -256,6 +258,7 @@ class InvoiceListViewModelTest {
         vm.onListResumed()
         dispatcher.scheduler.advanceUntilIdle()
         vm.onDetailOpened(50)
+        fake.writes++
         vm.onListLeft()
         vm.onListResumed()
         dispatcher.scheduler.advanceUntilIdle()
@@ -429,6 +432,7 @@ class InvoiceListViewModelTest {
         val before = fake.queries.size
 
         viewModel.onListLeft()
+        fake.writes++
         viewModel.onListResumed()
         dispatcher.scheduler.advanceUntilIdle()
 

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.paging.PagingSource
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -195,10 +196,47 @@ class InvoiceDeleteAndReadsTest {
     }
 
     @Test
+    fun revisionFollowsOnlyCommittedHeaderAndLineWritesForItsCompany(): Unit = runBlocking {
+        seedCompanyAndCatalog(stockMilli = 5_000L)
+        db.companyDao().insert(seedCompany().copy(id = "company-2"))
+        val repo = repository()
+        val other = repo.listRevision("company-2")
+        val sql = db.openHelper.writableDatabase
+        suspend fun verify(write: suspend () -> Unit) {
+            val before = repo.listRevision(SEED_ID)
+            try {
+                db.withTransaction {
+                    write()
+                    check(repo.listRevision(SEED_ID) != before)
+                    throw Rollback()
+                }
+            } catch (_: Rollback) {
+                assertThat(repo.listRevision(SEED_ID)).isEqualTo(before)
+            }
+            write()
+            assertThat(repo.listRevision(SEED_ID)).isNotEqualTo(before)
+            assertThat(repo.listRevision("company-2")).isEqualTo(other)
+        }
+        val header = invoiceEntity("revision", "REV-1")
+        verify { db.invoiceDao().insert(header) }
+        verify { db.invoiceDao().update(header.copy(invoiceNo = "REV-2")) }
+        verify { db.invoiceDao().updateVoucherId(SEED_ID, header.id, "voucher") }
+        verify { db.invoiceDao().upsert(header.copy(amountPaidPaise = 0)) }
+        val line = lineEntity("revision-line", header.id, 0)
+        verify { db.invoiceLineDao().insertAll(listOf(line)) }
+        verify { db.invoiceLineDao().upsertAll(listOf(line.copy(description = "edited"))) }
+        verify { sql.execSQL("DELETE FROM invoice_lines WHERE id='revision-line'") }
+        verify { sql.execSQL("DELETE FROM invoices WHERE id='revision'") }
+    }
+
+    private class Rollback : RuntimeException()
+
+    @Test
     fun deleteBlockedByRealReceiptAllocationUntilReversed(): Unit = runBlocking {
         seedCompanyAndCatalog(stockMilli = 5_000L)
         db.partyDao().insert(party(id = "cust-1", name = "Asha Rao"))
         val repository = repository()
+        val initial = repository.listRevision(SEED_ID)
         val saved = repository.saveInvoice(
             SEED_ID, Role.ADMIN,
             saveInput(
@@ -209,6 +247,8 @@ class InvoiceDeleteAndReadsTest {
         ) as InvoiceResult.Success
         assertThat(stockOf("item-1")).isEqualTo(4_000L)
 
+        val afterSave = repository.listRevision(SEED_ID)
+        assertThat(afterSave).isNotEqualTo(initial)
         val created = receiptRepository().createReceipt(
             SEED_ID, Role.ADMIN,
             ReceiptCreateInput(
@@ -219,6 +259,8 @@ class InvoiceDeleteAndReadsTest {
         )
         assertThat(created).isInstanceOf(ReceiptCreateResult.Success::class.java)
         val receiptId = (created as ReceiptCreateResult.Success).result.receiptId
+        val afterPayment = repository.listRevision(SEED_ID)
+        assertThat(afterPayment).isNotEqualTo(afterSave)
         assertThat(db.receiptAllocationDao().countForInvoice(SEED_ID, saved.invoiceId))
             .isEqualTo(1)
 
@@ -233,12 +275,16 @@ class InvoiceDeleteAndReadsTest {
         assertThat(stockOf("item-1")).isEqualTo(4_000L)
         assertThat(countRows("stock_movements")).isEqualTo(1)
 
+        assertThat(repository.listRevision(SEED_ID)).isEqualTo(afterPayment)
         val reversed = receiptRepository().reverseReceipt(SEED_ID, Role.ADMIN, receiptId)
+        val afterReverse = repository.listRevision(SEED_ID)
+        assertThat(afterReverse).isNotEqualTo(afterPayment)
         assertThat(reversed).isInstanceOf(ReverseReceiptResult.Success::class.java)
         assertThat(db.receiptAllocationDao().countForInvoice(SEED_ID, saved.invoiceId))
             .isEqualTo(0)
 
         val deleted = repository.deleteInvoice(SEED_ID, Role.ADMIN, saved.invoiceId)
+        assertThat(repository.listRevision(SEED_ID)).isNotEqualTo(afterReverse)
         assertThat(deleted).isInstanceOf(DeleteInvoiceResult.Success::class.java)
         assertThat(db.invoiceDao().getById(SEED_ID, saved.invoiceId)).isNull()
         assertThat(stockOf("item-1")).isEqualTo(5_000L)

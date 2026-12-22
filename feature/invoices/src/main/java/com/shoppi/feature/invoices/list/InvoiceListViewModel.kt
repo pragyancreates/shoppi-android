@@ -10,6 +10,7 @@ import com.shoppi.data.invoice.InvoiceListRow
 import com.shoppi.data.invoice.InvoiceRepository
 import com.shoppi.data.invoice.PaymentStatus
 import com.shoppi.database.entity.InvoiceDraftEntity
+import com.shoppi.database.InvoiceRevision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -72,6 +73,7 @@ class InvoiceListViewModel internal constructor(
     ) -> Flow<PagingData<InvoiceListRow>>,
     private val observeDraft: (companyId: String) -> Flow<InvoiceDraftEntity?>,
     private val deleteDraft: suspend (companyId: String) -> Unit,
+    private val listRevision: suspend (String) -> InvoiceRevision? = { null },
 ) : ViewModel() {
 
     constructor(
@@ -91,6 +93,7 @@ class InvoiceListViewModel internal constructor(
         },
         observeDraft = repository::observeDraft,
         deleteDraft = repository::deleteDraft,
+        listRevision = repository::listRevision,
     )
 
     private val _uiState = MutableStateFlow(InvoiceListUiState())
@@ -114,9 +117,11 @@ class InvoiceListViewModel internal constructor(
     /**
      * True once the list destination has resumed or left at least
      * once (M21 final-review fix). Lets the first resume coalesce
-     * with the init publish while any return to the list refreshes.
+     * with the init publish while later returns check for changes.
      */
     private var listVisited = false
+    private var baseline: InvoiceRevision? = null
+    private var resumeCheck: Job? = null
 
     /**
      * Paging rows, shared as a StateFlow so the screen collects one
@@ -127,6 +132,10 @@ class InvoiceListViewModel internal constructor(
     val items: StateFlow<PagingData<InvoiceListRow>> = queryKey
         .filterNotNull()
         .flatMapLatest { query ->
+            // Sample before starting the Pager: a concurrent save may cause an
+            // extra refresh, but cannot be mistaken for part of an older page.
+            val revision = readRevision()
+            if (queryKey.value == query) baseline = revision
             pagingFlow(query.companyId, query.query, query.status, query.initialSize)
         }
         .cachedIn(viewModelScope)
@@ -179,21 +188,29 @@ class InvoiceListViewModel internal constructor(
         }
     }
 
-    /**
-     * List destination resumed (M21 final-review fix). The list VM
-     * outlives editor/detail navigation and cachedIn never re-queries
-     * the snapshot PagingSource on its own; the first resume skips
-     * (init already started the initial load) and every later resume
-     * republishes the current query so in-session saves, deletes and
-     * payment changes are visible on return.
-     */
+    private suspend fun readRevision() = try {
+        listRevision(companyId)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null // Unknown freshness must never suppress a reload.
+    }
+
     fun onListResumed() {
-        if (listVisited) {
-            queryGeneration++
-            publishQuery(returnSize)
-            returnSize = INVOICE_PAGE_SIZE
-        } else {
+        if (!listVisited) {
             listVisited = true
+            return
+        }
+        resumeCheck?.cancel()
+        val key = queryKey.value
+        resumeCheck = viewModelScope.launch {
+            val current = readRevision()
+            if (queryKey.value != key) return@launch
+            if (current == null || current != baseline) {
+                queryGeneration++
+                publishQuery(returnSize)
+            }
+            returnSize = INVOICE_PAGE_SIZE
         }
     }
 
@@ -212,6 +229,7 @@ class InvoiceListViewModel internal constructor(
 
     /** List destination left composition (navigated to editor/detail). */
     fun onListLeft() {
+        resumeCheck?.cancel()
         markVisitedForRestoredBackStack()
     }
 
@@ -230,6 +248,7 @@ class InvoiceListViewModel internal constructor(
     }
 
     private fun publishQuery(initialSize: Int = INVOICE_PAGE_SIZE) {
+        baseline = null
         InvoiceListPerfTrace.publishQuery()
         val state = _uiState.value
         queryKey.value = QueryKey(

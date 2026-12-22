@@ -170,7 +170,9 @@ class PullMergeRoomTest {
         var fetches = 0
         gw.rowsFor = { _, _ -> fetches++; emptyList() }
 
+        val revisions = com.shoppi.data.invoiceCheck(db, link)
         engine(gw).runSyncPass(SyncTrigger.PERIODIC)
+        revisions(true)
 
         assertThat(db.invoiceDao().getById(link, "inv1")).isNull()
         assertThat(db.invoiceLineDao().listForInvoice(link, "inv1")).isEmpty()

@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: jvm-tests-${{ github.ref }}
+  group: jvm-tests-${{ github.ref }}-${{ inputs.data_apk }}
   cancel-in-progress: true
 
 jobs:

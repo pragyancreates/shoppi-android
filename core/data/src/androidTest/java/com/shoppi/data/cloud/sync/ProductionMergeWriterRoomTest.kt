@@ -110,11 +110,13 @@ class ProductionMergeWriterRoomTest {
             "parties" -> 1; "invoices" -> 1; else -> 0
         } }
         gw.maxSeq = 50L
+        val revisions = com.shoppi.data.invoiceCheck(db, link)
         val result = SnapshotMerge(
             CloudDownloader(gw), gw, writer(), db.syncOutboxDao(), db.syncStateDao(), link, now,
         ).repair()
 
         org.junit.Assert.assertFalse(result.incomplete)
+        revisions(true)
         val repaired = db.invoiceLineDao().getById(link, "line1")!!
         org.junit.Assert.assertEquals(2, repaired.position)
         org.junit.Assert.assertEquals("S-1", repaired.serialNo)
