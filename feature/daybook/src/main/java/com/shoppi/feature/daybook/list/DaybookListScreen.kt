@@ -1,7 +1,7 @@
 package com.shoppi.feature.daybook.list
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.shoppi.designsystem.rememberCsvExport
+import com.shoppi.model.catalog.CsvEngine
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,13 +36,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -76,12 +74,8 @@ import com.shoppi.model.daybook.daybookDisplayDate
 import com.shoppi.model.daybook.daybookPaymentMode
 import com.shoppi.model.daybook.debitPaise
 import com.shoppi.model.daybook.isImported
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
@@ -119,8 +113,8 @@ private const val MS_PER_DAY = 86_400_000L
  * Export CSV (Task 8) writes every row matching the current
  * query through SAF `CreateDocument("text/csv")` (supplier/catalog
  * precedent): with no header yet or `filteredCount == 0` it shows
- * the web zero-row snackbar instead of launching the picker; on a
- * SAF result the entries are recomputed via
+ * the web zero-row snackbar instead of launching the picker; before
+ * launching the picker the entries are captured via
  * [DaybookListViewModel.allFilteredEntries] and written on IO, with
  * failures surfacing as the shared export-failed snackbar. The PDF
  * button delegates to [onExportPdf] (Task 10, trailing optional
@@ -148,35 +142,10 @@ fun DaybookListScreen(
     val reversedRange by viewModel.reversedRange.collectAsStateWithLifecycle()
     val pagingItems = viewModel.items.collectAsLazyPagingItems()
 
-    // CSV export (Task 8): SAF CreateDocument write (supplier/catalog
-    // precedent). On a non-null result the entries are recomputed
-    // after the result — never snapshotted at tap time — then
-    // DaybookCsv.bytes is written on IO; a null stream or write
-    // failure shows the shared export-failed snackbar.
     val snackbarHostState = remember { SnackbarHostState() }
     val csvScope = rememberCoroutineScope()
-    val csvContext = LocalContext.current
-    val createDaybookCsvDocument = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv"),
-    ) { uri ->
-        if (uri != null) {
-            viewModel.viewModelScope.launch {
-                try {
-                    val entries = viewModel.allFilteredEntries()
-                    withContext(Dispatchers.IO) {
-                        val stream = csvContext.contentResolver.openOutputStream(uri)
-                            ?: throw IOException("No output stream for export URI")
-                        stream.use { out ->
-                            out.write(DaybookCsv.bytes(entries))
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    snackbarHostState.showSnackbar("Export failed. Please try again.")
-                }
-            }
-        }
+    val exportCsv = rememberCsvExport("daybook") {
+        snackbarHostState.showSnackbar("Export failed. Please try again.")
     }
 
     val listState = rememberLazyListState()
@@ -444,9 +413,11 @@ fun DaybookListScreen(
                                 )
                             }
                         } else {
-                            createDaybookCsvDocument.launch(
-                                DaybookCsv.fileName(query.fromIso, query.toIso),
-                            )
+                            val snapshot = query
+                            exportCsv(DaybookCsv.fileName(snapshot.fromIso, snapshot.toIso)) { out ->
+                                val entries = viewModel.allFilteredEntries(snapshot)
+                                CsvEngine.write(out, DaybookCsv.stream(entries))
+                            }
                         }
                     },
                     modifier = Modifier

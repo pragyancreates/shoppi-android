@@ -11,6 +11,21 @@ import java.time.LocalDate
  * with the formula-injection guard.
  */
 class CsvEngineTest {
+    @Test fun streamMatchesLegacyBytesAndConsumesOneRowAtATime() {
+        val row = listOf("₹", "a,\"b\"\nc", "=SUM(A1)", "-1", "0.01", "")
+        for (bom in listOf(false, true)) {
+            val out = StringBuilder()
+            val rows = sequence {
+                yield(row)
+                check(out.isNotEmpty())
+                yield(listOf(""))
+                yield(row)
+            }
+            CsvEngine.write(out, rows, bom)
+            val golden = (if (bom) "\uFEFF" else "") + CsvEngine.format(listOf(row, listOf(""), row))
+            assertEquals(golden.toByteArray().toList(), out.toString().toByteArray().toList())
+        }
+    }
 
     @Test
     fun parseTrimsCells() {

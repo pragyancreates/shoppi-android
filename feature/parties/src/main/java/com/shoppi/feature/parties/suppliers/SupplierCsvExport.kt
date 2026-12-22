@@ -52,10 +52,12 @@ internal const val SUPPLIER_CSV_BOM = "\uFEFF"
  * escapeCsvCell, which renders them empty); lead null -> blank;
  * Active -> Yes/No (web isActive ? "Yes" : "No").
  */
-fun supplierCsvRows(suppliers: List<SupplierListItem>): List<List<String>> {
-    val rows = mutableListOf(SUPPLIER_CSV_HEADERS)
+fun supplierCsvRows(suppliers: List<SupplierListItem>): List<List<String>> = supplierCsvRowsSequence(suppliers).toList()
+
+fun supplierCsvRowsSequence(suppliers: List<SupplierListItem>): Sequence<List<String>> = sequence {
+    yield(SUPPLIER_CSV_HEADERS)
     for (supplier in suppliers) {
-        rows += listOf(
+        yield(listOf(
             supplier.name,
             supplier.contactPerson ?: "",
             supplier.email ?: "",
@@ -69,9 +71,8 @@ fun supplierCsvRows(suppliers: List<SupplierListItem>): List<List<String>> {
             supplier.minOrderQtyMilli?.let { formatSupplierMinOrderQty(it) } ?: "",
             if (supplier.isActive) "Yes" else "No",
             supplier.notes ?: "",
-        )
+        ))
     }
-    return rows
 }
 
 /**

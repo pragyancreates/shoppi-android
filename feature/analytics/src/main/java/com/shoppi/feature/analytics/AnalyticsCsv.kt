@@ -64,12 +64,17 @@ internal fun csvMovementItem(itemName: String, itemSku: String): String =
 fun buildStockCsv(
     items: List<AnalyticsItemLite>,
     movements: List<AnalyticsCsvMovement>,
-): String {
-    val rows = mutableListOf<List<String>>(
+): String = buildString { CsvEngine.write(this, stockRows(items, movements.asSequence())) }
+
+fun stockRows(
+    items: List<AnalyticsItemLite>,
+    movements: Sequence<AnalyticsCsvMovement>,
+): Sequence<List<String>> = sequence {
+    yield(
         listOf("Section", "Name", "SKU", "Qty", "Cost", "Value", "Status"),
     )
     for (item in items) {
-        rows += listOf(
+        yield(listOf(
             "Stock",
             item.name,
             item.sku,
@@ -77,21 +82,20 @@ fun buildStockCsv(
             formatCsvMoney2dp(item.costPricePaise),
             formatCsvMoney2dp(itemValuePaise(item)),
             item.status,
-        )
+        ))
     }
-    rows += listOf("")
-    rows += listOf("Section", "Date", "Item", "Type", "Qty", "Reference")
+    yield(listOf(""))
+    yield(listOf("Section", "Date", "Item", "Type", "Qty", "Reference"))
     for (movement in movements) {
-        rows += listOf(
+        yield(listOf(
             "Movement",
             Instant.ofEpochMilli(movement.dateMillis).toString(),
             csvMovementItem(movement.itemName, movement.itemSku),
             movement.kindLabel,
             formatQuantityMilli(movement.quantityMilli),
             movement.referenceNo ?: "",
-        )
+        ))
     }
-    return CsvEngine.format(rows)
 }
 
 /**
@@ -103,8 +107,13 @@ fun buildStockCsv(
 fun buildSupplierCsv(
     metrics: List<SupplierMetric>,
     categoryCosts: List<CategoryCost>,
-): String {
-    val rows = mutableListOf<List<String>>(
+): String = buildString { CsvEngine.write(this, supplierRows(metrics, categoryCosts)) }
+
+fun supplierRows(
+    metrics: List<SupplierMetric>,
+    categoryCosts: List<CategoryCost>,
+): Sequence<List<String>> = sequence {
+    yield(
         listOf(
             "Section",
             "Name",
@@ -115,19 +124,18 @@ fun buildSupplierCsv(
         ),
     )
     for (metric in metrics) {
-        rows += listOf(
+        yield(listOf(
             "Supplier",
             metric.supplierName,
             metric.totalPOs.toString(),
             metric.avgLeadTimeDays?.toString() ?: "",
             metric.onTimeRatePercent?.toString() ?: "",
             metric.fulfillmentAccuracyPercent?.toString() ?: "",
-        )
+        ))
     }
-    rows += listOf("")
-    rows += listOf("Section", "Category", "Cost")
+    yield(listOf(""))
+    yield(listOf("Section", "Category", "Cost"))
     for (cost in categoryCosts.sortedByDescending { it.valuePaise }) {
-        rows += listOf("Category Cost", cost.name, formatCsvMoney2dp(cost.valuePaise))
+        yield(listOf("Category Cost", cost.name, formatCsvMoney2dp(cost.valuePaise)))
     }
-    return CsvEngine.format(rows)
 }

@@ -2,8 +2,8 @@ package com.shoppi.feature.analytics
 
 import androidx.compose.ui.draw.drawWithContent
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.shoppi.designsystem.rememberCsvExport
+import com.shoppi.model.catalog.CsvEngine
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,8 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -82,10 +79,6 @@ import com.shoppi.model.analytics.TurnoverRankings
 import com.shoppi.model.catalog.StockStatus
 import com.shoppi.model.purchase.SupplierMetric
 import com.shoppi.model.stock.formatQuantityMilli
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.util.Locale
 
 // Shell adaptive precedent (DashboardScreen): expanded width >= 840dp
@@ -137,43 +130,18 @@ fun AnalyticsScreen(
     onExportMessageShown: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // CSV export (Task 8): SAF CreateDocument("text/csv") write
-    // (DaybookListScreen precedent). The VM builds content+filename
-    // into Ready; this effect launches the picker, the write runs
-    // on IO, and the outcome drives the VM state machine whose
-    // one-shot messages surface through the snackbar host below.
     val snackbarHostState = remember { SnackbarHostState() }
-    val exportScope = rememberCoroutineScope()
-    val exportContext = LocalContext.current
-    val currentExport by rememberUpdatedState(state.export)
-    val createCsvDocument = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv"),
-    ) { uri ->
-        val ready = currentExport as? AnalyticsExportState.Ready
-        if (uri == null || ready == null) {
-            onExportCancelled()
-        } else {
-            exportScope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        val stream = exportContext.contentResolver.openOutputStream(uri)
-                            ?: throw IOException("No output stream for export URI")
-                        stream.use { out ->
-                            out.write(ready.content.toByteArray(Charsets.UTF_8))
-                        }
-                    }
-                    onExportWriteSuccess()
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    onExportWriteFailure()
-                }
-            }
-        }
-    }
+    val exportCsv = rememberCsvExport(
+        key = "analytics",
+        onSuccess = onExportWriteSuccess,
+        onCancel = onExportCancelled,
+        onFailure = { onExportWriteFailure() },
+    )
     LaunchedEffect(state.export) {
         when (val export = state.export) {
-            is AnalyticsExportState.Ready -> createCsvDocument.launch(export.fileName)
+            is AnalyticsExportState.Ready -> exportCsv(export.fileName) { out ->
+                CsvEngine.write(out, export.rows())
+            }
             is AnalyticsExportState.Error -> {
                 snackbarHostState.showSnackbar(export.message)
                 onExportMessageShown()

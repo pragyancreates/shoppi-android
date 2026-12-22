@@ -310,8 +310,8 @@ class DaybookListViewModel internal constructor(
     }
 
     /** Every row matching the current query (CSV/PDF export seam). */
-    suspend fun allFilteredEntries(): List<DaybookEntry> =
-        allFiltered(companyId, _query.value)
+    suspend fun allFilteredEntries(query: DaybookQuery = _query.value): List<DaybookEntry> =
+        allFiltered(companyId, query)
 
     private fun publishQuery() {
         _queryGeneration.value += 1

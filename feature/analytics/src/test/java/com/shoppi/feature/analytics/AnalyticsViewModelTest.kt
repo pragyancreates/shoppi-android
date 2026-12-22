@@ -795,9 +795,9 @@ class AnalyticsViewModelTest {
         vm.onExportCsv()
         val export = vm.uiState.value.export as AnalyticsExportState.Ready
         assertThat(export.fileName).isEqualTo("shoppi-analytics-2026-06-15.csv")
-        assertThat(export.content).contains("Section,Name,SKU,Qty,Cost,Value,Status")
-        assertThat(export.content).contains("Stock,Alpha Mouse,SKU-item-1,10,100.00,1000.00,active")
-        assertThat(export.content).contains("Alpha Mouse (SKU-item-1),Received,1,REF-1")
+        assertThat(buildString { com.shoppi.model.catalog.CsvEngine.write(this, export.rows()) }).contains("Section,Name,SKU,Qty,Cost,Value,Status")
+        assertThat(buildString { com.shoppi.model.catalog.CsvEngine.write(this, export.rows()) }).contains("Stock,Alpha Mouse,SKU-item-1,10,100.00,1000.00,active")
+        assertThat(buildString { com.shoppi.model.catalog.CsvEngine.write(this, export.rows()) }).contains("Alpha Mouse (SKU-item-1),Received,1,REF-1")
     }
 
     @Test fun exportSuppliersReadyAndEmptyMetricsError() {
@@ -819,8 +819,8 @@ class AnalyticsViewModelTest {
         vm2.onExportCsv()
         val export = vm2.uiState.value.export as AnalyticsExportState.Ready
         assertThat(export.fileName).isEqualTo("shoppi-supplier-report-2026-06-15.csv")
-        assertThat(export.content).contains("Supplier,Alpha Suppliers,1,4,")
-        assertThat(export.content).contains("Category Cost,Audio,1500.00")
+        assertThat(buildString { com.shoppi.model.catalog.CsvEngine.write(this, export.rows()) }).contains("Supplier,Alpha Suppliers,1,4,")
+        assertThat(buildString { com.shoppi.model.catalog.CsvEngine.write(this, export.rows()) }).contains("Category Cost,Audio,1500.00")
     }
 
     @Test fun exportWriteOutcomesDriveSuccessFailureAndCancelStates() {
@@ -900,10 +900,10 @@ class AnalyticsViewModelTest {
         vm.onExportCsv()
 
         val export = vm.uiState.value.export as AnalyticsExportState.Ready
-        assertThat(export.content).contains("Section,Category,Cost")
+        assertThat(buildString { com.shoppi.model.catalog.CsvEngine.write(this, export.rows()) }).contains("Section,Category,Cost")
         // Web falls back to "Uncategorized" when the category name is
         // unavailable, so the section still carries the item cost total.
-        assertThat(export.content).contains("Category Cost,Uncategorized,1680.00")
+        assertThat(buildString { com.shoppi.model.catalog.CsvEngine.write(this, export.rows()) }).contains("Category Cost,Uncategorized,1680.00")
     }
 
     @Test fun exportWhileStockItemsFailedReportsLoadFailureNotNoData() {
@@ -973,7 +973,7 @@ class AnalyticsViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         vm.onExportCsv()
         val export = vm.uiState.value.export as AnalyticsExportState.Ready
-        assertThat(export.content).contains("Category Cost,Audio,1500.00")
+        assertThat(buildString { com.shoppi.model.catalog.CsvEngine.write(this, export.rows()) }).contains("Category Cost,Audio,1500.00")
     }
 
     @Test fun supplierExportReportsLoadFailureWhenItemsFailedButMetricsReady() {

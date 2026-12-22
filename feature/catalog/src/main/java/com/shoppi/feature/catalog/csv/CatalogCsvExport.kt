@@ -42,10 +42,16 @@ fun catalogExportRows(
     items: List<StockItemEntity>,
     categoryNameById: Map<String, String>,
     supplierNameById: Map<String, String>,
-): List<List<String>> {
-    val rows = mutableListOf(CATALOG_CSV_EXPORT_HEADERS)
+): List<List<String>> = catalogExportRowsSequence(items, categoryNameById, supplierNameById).toList()
+
+fun catalogExportRowsSequence(
+    items: List<StockItemEntity>,
+    categoryNameById: Map<String, String>,
+    supplierNameById: Map<String, String>,
+): Sequence<List<String>> = sequence {
+    yield(CATALOG_CSV_EXPORT_HEADERS)
     for (item in items) {
-        rows += listOf(
+        yield(listOf(
             item.name,
             item.sku,
             item.modelNo ?: "",
@@ -57,9 +63,8 @@ fun catalogExportRows(
             formatCsvMoney(item.costPricePaise),
             formatCsvMoney(item.sellingPricePaise),
             item.status,
-        )
+        ))
     }
-    return rows
 }
 
 /** Full CSV text for [items] (CsvEngine.format; BOM added by writer). */

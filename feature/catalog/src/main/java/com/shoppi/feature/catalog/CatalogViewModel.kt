@@ -1061,13 +1061,12 @@ class CatalogViewModel internal constructor(
      * visibleItems): current applied search/filters/sort via
      * CatalogRepository.visibleItems. Empty when not READY.
      */
-    suspend fun exportSnapshotRows(): List<StockItemEntity> {
+    suspend fun exportSnapshotRows(state: CatalogUiState = _uiState.value): List<StockItemEntity> {
         // Fix round 1: failures PROPAGATE (only CancellationException
         // is special, by virtue of passing through). The route shows
         // "Export failed. Please try again." - a silent empty would
         // look like a successful no-op export.
         val companyId = loadedCompanyId ?: return emptyList()
-        val state = _uiState.value
         return visibleItemsSnapshot(
             companyId, state.debouncedSearch, state.filters, state.sort,
         )

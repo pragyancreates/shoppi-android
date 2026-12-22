@@ -35,6 +35,14 @@ object CsvEngine {
     fun format(rows: List<List<String>>): String =
         rows.joinToString("\n") { row -> row.joinToString(",") { escapeCsvCell(it) } }
 
+    fun write(out: Appendable, rows: Sequence<List<String>>, bom: Boolean = false) {
+        if (bom) out.append('\uFEFF')
+        rows.forEachIndexed { index, row ->
+            if (index != 0) out.append('\n')
+            row.joinTo(out, ",") { escapeCsvCell(it) }
+        }
+    }
+
     /**
      * Parse CSV text into header + data rows: quote-aware single
      * pass (doubled quotes are literal), CRLF/LF row breaks outside

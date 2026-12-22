@@ -136,7 +136,7 @@ data class SupplierSpendRow(
  */
 sealed interface AnalyticsExportState {
     data object Idle : AnalyticsExportState
-    data class Ready(val content: String, val fileName: String) : AnalyticsExportState
+    data class Ready(val rows: () -> Sequence<List<String>>, val fileName: String) : AnalyticsExportState
     data object Exported : AnalyticsExportState
     data class Error(val message: String) : AnalyticsExportState
 }
@@ -540,6 +540,7 @@ class AnalyticsViewModel(
      * [AnalyticsExportState.Ready] for the screen's SAF write.
      */
     fun onExportCsv() {
+        if (_uiState.value.export is AnalyticsExportState.Ready) return
         val current = _uiState.value
         val today = Instant.ofEpochMilli(clock.nowMillis())
             .atZone(ZoneId.systemDefault()).toLocalDate().toString()
@@ -559,21 +560,23 @@ class AnalyticsViewModel(
                     )
                     return
                 }
-                val itemsById = readyItems.associateBy { it.id }
-                val csvMovements = readyMovements.map { movement ->
-                    val item = itemsById[movement.itemId]
-                    AnalyticsCsvMovement(
-                        dateMillis = movement.createdAtMillis,
-                        itemName = item?.name ?: "",
-                        itemSku = item?.sku ?: "",
-                        kindLabel = exportKindLabel(movement.kind),
-                        quantityMilli = movement.quantityMilli,
-                        referenceNo = movement.referenceNo,
-                    )
-                }
                 _uiState.value = current.copy(
                     export = AnalyticsExportState.Ready(
-                        content = buildStockCsv(readyItems, csvMovements),
+                        rows = {
+                        val itemsById = readyItems.associateBy { it.id }
+                        val csvMovements = readyMovements.asSequence().map { movement ->
+                            val item = itemsById[movement.itemId]
+                            AnalyticsCsvMovement(
+                                dateMillis = movement.createdAtMillis,
+                                itemName = item?.name ?: "",
+                                itemSku = item?.sku ?: "",
+                                kindLabel = exportKindLabel(movement.kind),
+                                quantityMilli = movement.quantityMilli,
+                                referenceNo = movement.referenceNo,
+                            )
+                        }
+                        stockRows(readyItems, csvMovements)
+                    },
                         fileName = "shoppi-analytics-$today.csv",
                     ),
                 )
@@ -605,7 +608,7 @@ class AnalyticsViewModel(
                 }
                 _uiState.value = current.copy(
                     export = AnalyticsExportState.Ready(
-                        content = buildSupplierCsv(metrics, costs),
+                        rows = { supplierRows(metrics, costs) },
                         fileName = "shoppi-supplier-report-$today.csv",
                     ),
                 )
