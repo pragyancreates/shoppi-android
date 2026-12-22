@@ -1265,9 +1265,11 @@ class InvoiceEditorViewModel internal constructor(
         autosavePending = false
         val state = _uiState.value
         try {
-            val draftId = upsertDraft(
-                companyId, state.idempotencyKey, InvoiceDraftSerializer.serialize(state),
-            )
+            // Back now sees no pending token. Finish this already-started
+            // write under draftMutex even if navigation clears the VM.
+            val draftId = withContext(NonCancellable) {
+                upsertDraft(companyId, state.idempotencyKey, InvoiceDraftSerializer.serialize(state))
+            }
             _uiState.update { it.copy(draftId = draftId) }
         } catch (e: CancellationException) {
             throw e

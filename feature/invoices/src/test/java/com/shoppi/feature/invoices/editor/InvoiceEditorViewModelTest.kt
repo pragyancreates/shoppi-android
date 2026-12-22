@@ -508,6 +508,21 @@ class InvoiceEditorViewModelTest {
         assertThat(t.cgstPaise).isEqualTo(0)
     }
 
+    @Test fun backDuringStartedAutosaveFinishesExactlyOneWrite() {
+        val fake = FakeEditor()
+        val vm = fake.newViewModel()
+        val gate = CompletableDeferred<Unit>()
+        fake.upsertBlocker = gate
+        vm.onBuyerNameChange("Leaving buyer")
+        dispatcher.scheduler.advanceTimeBy(500)
+        dispatcher.scheduler.runCurrent()
+        vm.commitAndLeave()
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(fake.upserts.single().second).contains("Leaving buyer")
+    }
+
     @Test fun autosaveDebouncesWithStableKey() {
         val fake = FakeEditor()
         val vm = fake.newViewModel()

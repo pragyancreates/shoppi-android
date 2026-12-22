@@ -120,6 +120,8 @@ class InvoicesNavHostRecreationTest {
 
     @After
     fun tearDown() {
+        // Dispose navigation and its collectors before closing their database.
+        composeRule.activityRule.scenario.close()
         runCatching { runBlocking { txProvider.closeForRestore() } }
         dataStoreScope.cancel()
         dataStoreFile.delete()
