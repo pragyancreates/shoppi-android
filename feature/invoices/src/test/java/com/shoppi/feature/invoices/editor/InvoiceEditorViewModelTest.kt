@@ -224,6 +224,22 @@ class InvoiceEditorViewModelTest {
         assertThat(vm.uiState.value.lines.first().rateText).isEqualTo("0")
     }
 
+    @Test fun rapidTypingKeepsTotalsAndModelFillClearsOldSuggestions() {
+        val fake = FakeEditor()
+        repeat(20) { fake.catalog += fake.item(id = "$it", name = "Fan $it", model = "M$it") }
+        val vm = fake.validViewModel()
+        val initial = vm.uiState.value
+        val key = initial.lines.first().key
+        for (text in listOf("F", "Fa", "fAn")) vm.onLineDescriptionChange(key, text)
+        val edited = vm.uiState.value
+        assertThat(edited.lines.first().description).isEqualTo("fAn")
+        assertThat(edited.dropdownSuggestions[key]).isEqualTo(fake.catalog.take(15))
+        assertThat(edited.totals).isSameInstanceAs(initial.totals)
+        vm.onLineModelChange(key, "m19")
+        assertThat(vm.uiState.value.lines.first().itemId).isEqualTo("19")
+        assertThat(vm.uiState.value.dropdownSuggestions[key].orEmpty()).isEmpty()
+    }
+
     @Test fun autolinkByNamePreservesTypedRate() {
         val fake = FakeEditor()
         fake.catalog += fake.item()
