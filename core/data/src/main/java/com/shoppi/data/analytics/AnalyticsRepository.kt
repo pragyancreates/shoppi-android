@@ -6,10 +6,9 @@ import com.shoppi.data.catalog.ItemResult
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.party.PartyRepository
 import com.shoppi.data.party.SupplierListItem
-import com.shoppi.data.purchase.assemblePurchaseOrderWithReceipts
-import com.shoppi.data.purchase.listAllLivePurchaseOrderHeaders
+import com.shoppi.data.purchase.loadAnalyticsOrders
 import com.shoppi.database.ShoppiDatabase
-import com.shoppi.database.entity.StockItemEntity
+import com.shoppi.database.dao.MovementWindowRow
 import com.shoppi.database.entity.StockMovementEntity
 import com.shoppi.model.Quantity
 import com.shoppi.model.analytics.AnalyticsItemLite
@@ -19,6 +18,13 @@ import com.shoppi.model.purchase.PurchaseOrder
 import com.shoppi.model.stock.analyticsKindOfWire
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
+
+data class InsightWindow(
+    val movements: List<ReorderMovementInput> = emptyList(),
+    val earlierByItem: Map<String, Long> = emptyMap(),
+)
 
 /** One live category row for analytics filters (id + display name). */
 data class AnalyticsCategoryRow(
@@ -55,6 +61,9 @@ interface AnalyticsRepository {
 
     /** Movements with created_at >= [sinceMillis], oldest first. */
     fun observeMovementsSince(companyId: String, sinceMillis: Long): Flow<List<ReorderMovementInput>>
+
+    fun observeInsightWindow(companyId: String, sinceMillis: Long): Flow<InsightWindow> =
+        observeMovementsSince(companyId, sinceMillis).map { InsightWindow(it) }
 
     /** Full company movement history, oldest first. */
     suspend fun allMovements(companyId: String): List<ReorderMovementInput>
@@ -98,17 +107,27 @@ class DefaultAnalyticsRepository(
     private val purchaseOrderReceiptItemDao = database.purchaseOrderReceiptItemDao()
 
     override fun observeAllItems(companyId: String): Flow<List<AnalyticsItemLite>> =
-        stockItemDao.observeAllByCompany(companyId).map { items ->
-            items.map { it.toAnalyticsItemLite() }
-        }
+        stockItemDao.analyticsItems(companyId)
 
     override fun observeMovementsSince(
         companyId: String,
         sinceMillis: Long,
     ): Flow<List<ReorderMovementInput>> =
-        stockMovementDao.observeSinceByCompany(companyId, sinceMillis).map { rows ->
-            rows.map { it.toReorderMovementInput() }
-        }
+        stockMovementDao.analyticsWindow(companyId, sinceMillis, false).map { rows ->
+            rows.map { it.toInput() }
+        }.flowOn(Dispatchers.Default)
+
+    override fun observeInsightWindow(companyId: String, sinceMillis: Long): Flow<InsightWindow> =
+        stockMovementDao.analyticsWindow(companyId, sinceMillis, true).map { rows ->
+            val earlier = mutableMapOf<String, Long>()
+            val recent = rows.mapNotNull { row ->
+                if (row.id != null) row.toInput() else {
+                    earlier[requireNotNull(row.itemId)] = row.createdAt
+                    null
+                }
+            }
+            InsightWindow(recent, earlier)
+        }.flowOn(Dispatchers.Default)
 
     override suspend fun allMovements(companyId: String): List<ReorderMovementInput> =
         stockMovementDao.listByCompany(companyId).map { it.toReorderMovementInput() }
@@ -122,15 +141,7 @@ class DefaultAnalyticsRepository(
         partyRepository.observeSuppliers(companyId)
 
     override suspend fun purchaseOrdersWithReceipts(companyId: String): List<PurchaseOrder> =
-        listAllLivePurchaseOrderHeaders(companyId, purchaseOrderDao).map { header ->
-            assemblePurchaseOrderWithReceipts(
-                companyId = companyId,
-                header = header,
-                purchaseOrderItemDao = purchaseOrderItemDao,
-                purchaseOrderDao = purchaseOrderDao,
-                purchaseOrderReceiptItemDao = purchaseOrderReceiptItemDao,
-            )
-        }
+        loadAnalyticsOrders(companyId, purchaseOrderDao, purchaseOrderItemDao, purchaseOrderReceiptItemDao)
 
     override suspend fun applyReorderPoint(
         companyId: String,
@@ -156,16 +167,10 @@ class DefaultAnalyticsRepository(
         }
     }
 
-    private fun StockItemEntity.toAnalyticsItemLite(): AnalyticsItemLite = AnalyticsItemLite(
-        id = id,
-        name = name,
-        sku = sku,
-        status = status,
-        categoryId = categoryId,
-        supplierId = supplierId,
-        currentStockMilli = currentStockMilli,
-        reorderPointMilli = reorderPointMilli,
-        costPricePaise = costPricePaise,
+    private fun MovementWindowRow.toInput() = ReorderMovementInput(
+        id = requireNotNull(id), itemId = itemId.orEmpty(),
+        kind = analyticsKindOfWire(requireNotNull(movementType)),
+        quantityMilli = requireNotNull(quantity), createdAtMillis = createdAt, referenceNo = referenceNo,
     )
 
     private fun StockMovementEntity.toReorderMovementInput(): ReorderMovementInput =

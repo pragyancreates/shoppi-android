@@ -842,7 +842,7 @@ class DashboardViewModelTest {
         val before = (viewModel.uiState.value.reorderSuggestions as DashboardSectionState.Ready)
             .value.top.first { it.itemId == "item-v1" }
         assertThat(before.daysUntilStockout).isEqualTo(2)
-        assertThat(repo.movementsSinceCalls).contains(Long.MIN_VALUE)
+        assertThat(repo.movementsSinceCalls).contains(INSIGHT_NOW - 90L * 86_400_000L)
 
         // A sale recorded elsewhere: V1 ships another 90u -> avg
         // 1/day becomes 2/day, stockout 2d becomes 1d, no VM recreation.

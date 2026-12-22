@@ -23,6 +23,15 @@ import kotlinx.coroutines.flow.Flow
  */
 @Dao
 interface StockItemDao {
+    @Query("""
+        SELECT id, name, sku, status, category_id AS categoryId, supplier_id AS supplierId,
+               current_stock_milli AS currentStockMilli, reorder_point_milli AS reorderPointMilli,
+               cost_price_paise AS costPricePaise
+        FROM stock_items WHERE company_id = :companyId AND deleted_at IS NULL
+        ORDER BY name COLLATE NOCASE ASC
+    """)
+    fun analyticsItems(companyId: String): Flow<List<com.shoppi.model.analytics.AnalyticsItemLite>>
+
 
     @Query(
         """

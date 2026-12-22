@@ -1,6 +1,16 @@
 package com.shoppi.data.analytics
 
 import android.content.Context
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
+import com.shoppi.database.entity.PurchaseOrderItemEntity
+import com.shoppi.model.analytics.ReorderItemInput
+import com.shoppi.model.analytics.analyzeAllItems
+import com.shoppi.model.purchase.computeSupplierMetrics
+import com.shoppi.model.purchase.purchaseSpendEvents
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -200,9 +210,97 @@ class AnalyticsRepositoryTest {
 
         // Full history ascending includes the pre-window row, still excludes tombstone/other.
         val all = repository.allMovements(COMPANY)
+        val window = repository.observeInsightWindow(COMPANY, since).first()
+        assertThat(window.movements).isEqualTo(windowed)
+        assertThat(window.earlierByItem).isEqualTo(mapOf("item-1" to since - 1))
+        val item = ReorderItemInput("item-1", "Widget", "SKU-1", "active", 1000, 500, null)
+        val now = since + 90L * 86_400_000
+        val bounded = item.copy(oldestBeforeWindowMillis = window.earlierByItem[item.id])
+        assertThat(analyzeAllItems(listOf(bounded), window.movements, emptyMap(), now))
+            .isEqualTo(analyzeAllItems(listOf(item), all, emptyMap(), now))
+        val expired = repository.observeInsightWindow(COMPANY, since + 100).first()
+        assertThat(expired.movements).isEmpty()
+        assertThat(expired.earlierByItem).isEqualTo(window.earlierByItem)
+        assertThat(analyzeAllItems(listOf(bounded), expired.movements, emptyMap(), now + 100))
+            .isEqualTo(analyzeAllItems(listOf(item), all, emptyMap(), now + 100))
         assertThat(all.map { it.id })
             .containsExactly("m-before", "m-boundary", "m-null-item", "m-unknown", "m-sale")
             .inOrder()
+    }
+
+    @Test
+    fun batchStatementCountsAndReceiptSpend() = runBlocking {
+        val count = AtomicInteger()
+        val callback = object : RoomDatabase.QueryCallback {
+            override fun onQuery(sqlQuery: String, bindArgs: List<Any?>) {
+                if (!sqlQuery.trimStart().startsWith("SELECT", ignoreCase = true)) return
+                val table = sqlQuery.substringAfter("FROM ").trimStart().takeWhile { !it.isWhitespace() }
+                android.util.Log.i("PF06", "select from $table")
+                // Room asynchronously checks invalidations after the fixture transaction.
+                if (!sqlQuery.contains("room_table_modification_log", ignoreCase = true)) count.incrementAndGet()
+            }
+        }
+        val store = Room.inMemoryDatabaseBuilder(context, ShoppiDatabase::class.java)
+            .setQueryCallback(callback, Executor { it.run() }).build()
+        try {
+            val repo = DefaultAnalyticsRepository(store, partyRepository(), itemRepository(), clock)
+            store.companyDao().insert(company(id = COMPANY))
+            var seeded = 0
+            for (size in listOf(1, 50, 500, 901)) {
+                store.withTransaction {
+                    for (i in seeded + 1..size) {
+                        val po = purchaseOrder(
+                            "p$i", "PO/$i", if (i == 1) "submitted" else "received", createdAt = i.toLong(),
+                        )
+                        store.purchaseOrderDao().insert(po)
+                        val line = PurchaseOrderItemEntity(
+                            id = "l$i", companyId = COMPANY, purchaseOrderId = po.id, itemId = null,
+                            itemName = "Widget", sku = null, modelNo = null, quantityOrderedMilli = 2000,
+                            quantityReceivedMilli = if (i == 1) 1000 else 2000, unitCostPaise = 500,
+                            lineTotalPaise = 1000, removedAt = null, createdAt = 1, updatedAt = 1,
+                            rowVersion = 1, deletedAt = null,
+                        )
+                        store.purchaseOrderItemDao().insertAll(listOf(line, line.copy(id = "x$i", removedAt = 2)))
+                        val receipt = poReceipt("r$i", po.id, totalAmountPaise = if (i == 1) 500 else 1000)
+                        store.purchaseOrderReceiptDao().insert(receipt)
+                        store.purchaseOrderReceiptItemDao().insertAll(listOf(poReceiptItem("rl$i", receipt.id, line.id)))
+                        if (i == 1) {
+                            store.purchaseOrderReceiptDao().insert(poReceipt("reversed", po.id, 2).copy(deletedAt = 3))
+                        } else if (i == 2) {
+                            store.purchaseOrderReceiptDao().insert(poReceipt("second", po.id, 2, 250))
+                        }
+                    }
+                }
+                seeded = size
+                count.set(0)
+                val orders = repo.purchaseOrdersWithReceipts(COMPANY)
+                val statements = count.get()
+                android.util.Log.i("PF06", "orders=$size selects=$statements")
+                // At 901 orders, the first 900 include p2 and its extra receipt:
+                // one header read, two item + receipt batches, three line batches.
+                assertThat(statements).isEqualTo(if (size <= 900) 4 else 8)
+                assertThat(orders).hasSize(size)
+                for (order in orders) {
+                    val suffix = order.id.drop(1)
+                    assertThat(order.items.single().id).isEqualTo("l$suffix")
+                    if (suffix == "2") {
+                        assertThat(order.receipts.map { it.id }).containsExactly("second", "r2").inOrder()
+                        assertThat(order.receipts.first().lines).isEmpty()
+                    } else assertThat(order.receipts).hasSize(1)
+                    assertThat(order.receipts.last().lines.single().id).isEqualTo("rl$suffix")
+                }
+                val sql = store.openHelper.readableDatabase.query(
+                    "SELECT SUM(total_amount_paise) FROM purchase_order_receipts WHERE deleted_at IS NULL",
+                ).use { it.moveToFirst(); it.getLong(0) }
+                assertThat(sql).isEqualTo(size * 1000L - 500 + (if (size > 1) 250 else 0))
+                assertThat(purchaseSpendEvents(orders).sumOf { it.amountPaise }).isEqualTo(sql)
+                val suppliers = listOf("supplier-1" to "Acme Supplies")
+                if (size > 1) assertThat(computeSupplierMetrics(suppliers, orders).single().fulfillmentAccuracyPercent)
+                    .isEqualTo(100)
+            }
+        } finally {
+            store.close()
+        }
     }
 
     @Test

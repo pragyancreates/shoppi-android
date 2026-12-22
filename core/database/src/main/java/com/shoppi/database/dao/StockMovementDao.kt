@@ -8,6 +8,16 @@ import androidx.room.Query
 import com.shoppi.database.entity.StockMovementEntity
 import kotlinx.coroutines.flow.Flow
 
+data class MovementWindowRow(
+    val id: String?,
+    val itemId: String?,
+    val movementType: String?,
+    val quantity: Long?,
+    val referenceNo: String?,
+    val createdAt: Long,
+    val ordinal: Long,
+)
+
 /**
  * Append-only ledger access: insert and reads only, no update/delete
  * (web mig 00016 grants SELECT+INSERT with no update/delete policies).
@@ -17,6 +27,24 @@ import kotlinx.coroutines.flow.Flow
  */
 @Dao
 interface StockMovementDao {
+    // A null id marks a confidence aggregate. Keep it in the same snapshot as
+    // the live window; ordinary Analytics charts need only the first arm.
+    @Query("""
+        SELECT id, item_id AS itemId, movement_type AS movementType,
+               quantity_delta_milli AS quantity, reference_no AS referenceNo,
+               created_at AS createdAt, rowid AS ordinal
+        FROM stock_movements
+        WHERE company_id = :companyId AND deleted_at IS NULL AND created_at >= :since
+        UNION ALL
+        SELECT NULL, item_id, NULL, NULL, NULL, MIN(created_at), 0
+        FROM stock_movements
+        WHERE :confidence AND company_id = :companyId AND deleted_at IS NULL
+          AND item_id IS NOT NULL AND created_at < :since
+        GROUP BY item_id
+        ORDER BY createdAt, ordinal
+    """)
+    fun analyticsWindow(companyId: String, since: Long, confidence: Boolean): Flow<List<MovementWindowRow>>
+
 
     @Query(
         """
