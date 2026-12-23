@@ -226,6 +226,16 @@ fun ShoppiDocumentPreview(
         val viewportPx = with(LocalDensity.current) { maxWidth.toPx() }
         val displayHeight = contentHeight * effective
         val gap = 16.dp * effective
+        // The original Column rounded the whole document once and constrained
+        // its last child to the remaining height. Preserve a fractional-pixel
+        // shortfall without accumulating clipping on arbitrarily long lists.
+        val lastHeight = with(LocalDensity.current) {
+            val pagePx = contentHeight.roundToPx()
+            val gapPx = 16.dp.roundToPx()
+            val total = (contentHeight * pageCount + 16.dp * (pageCount - 1)).roundToPx()
+            val allocated = pagePx.toLong() * pageCount + gapPx.toLong() * (pageCount - 1)
+            if (allocated > total && pagePx > 1) (pagePx - 1).toDp() else contentHeight
+        }
         val stride = with(LocalDensity.current) { displayHeight.roundToPx() + gap.roundToPx() }
         val pages = rememberLazyListState()
         var previousStride by rememberSaveable { mutableIntStateOf(stride) }
@@ -269,7 +279,7 @@ fun ShoppiDocumentPreview(
                         .size(maxWidth, displayHeight)
                         .clipToBounds()
                         .wrapContentSize(Alignment.TopStart, unbounded = true)
-                        .requiredSize(contentWidth, contentHeight)
+                        .requiredSize(contentWidth, if (index == pageCount - 1) lastHeight else contentHeight)
                         .graphicsLayer {
                             transformOrigin = TransformOrigin(0f, 0f)
                             scaleX = effective
