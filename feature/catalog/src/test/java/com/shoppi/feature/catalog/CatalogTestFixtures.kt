@@ -397,7 +397,11 @@ internal class FakeCatalogSeams(
         observeItemFlow = { _, itemId ->
             flowOf(items.firstOrNull { it.id == itemId && it.status != "archived" })
         },
-        observeMovementsFlow = { _, itemId -> flowOf(fakeMovements[itemId] ?: emptyList()) },
+        observeMovementsFlow = { _, itemId ->
+            val rows = fakeMovements[itemId].orEmpty()
+            val closing = rows.sumOf { it.quantityDeltaMilli }
+            flowOf(rows.take(25).map { com.shoppi.database.dao.MovementPreviewRow(it, closing, rows.size) })
+        },
         visibleItemsSnapshot = { companyId, search, filters, sort ->
             visibleSnapshotOverride?.invoke(companyId, search, filters, sort)
                 ?: fakePipeline(items, search, filters, sort)

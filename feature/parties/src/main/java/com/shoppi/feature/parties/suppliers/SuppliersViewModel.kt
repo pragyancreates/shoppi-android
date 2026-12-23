@@ -13,9 +13,8 @@ import com.shoppi.data.user.RolePermissions
 import com.shoppi.database.entity.StockItemEntity
 import com.shoppi.model.auth.Permission
 import com.shoppi.model.auth.Role
-import com.shoppi.model.purchase.PurchaseOrder
+import com.shoppi.data.purchase.PurchaseOrderRepository.SupplierPreview
 import com.shoppi.model.purchase.SupplierPerformanceMetrics
-import com.shoppi.model.purchase.computeSupplierPerformance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -259,7 +258,8 @@ class SuppliersViewModel internal constructor(
     private val observeSuppliers: (String) -> Flow<List<SupplierListItem>>,
     private val supplierById: suspend (String, String) -> SupplierListItem?,
     private val linkedItems: suspend (String, String) -> List<StockItemEntity>,
-    private val supplierPurchaseOrders: suspend (String, String) -> List<PurchaseOrder>,
+    private val linkedItemCount: suspend (String, String) -> Int,
+    private val supplierPurchaseOrders: suspend (String, String) -> SupplierPreview,
     private val createSupplier: suspend (
         companyId: String,
         role: Role,
@@ -305,8 +305,11 @@ class SuppliersViewModel internal constructor(
         role = role,
         observeSuppliers = partyRepository::observeSuppliers,
         supplierById = partyRepository::supplierById,
-        linkedItems = partyRepository::linkedItems,
-        supplierPurchaseOrders = purchaseOrderRepository::supplierPurchaseOrders,
+        linkedItems = { company, id -> partyRepository.linkedItems(company, id, SUPPLIER_LINKED_ITEMS_SHOWN) },
+        linkedItemCount = partyRepository::linkedItemCount,
+        supplierPurchaseOrders = { company, id ->
+            purchaseOrderRepository.supplierPreview(company, id, SUPPLIER_ORDER_HISTORY_SHOWN)
+        },
         createSupplier = partyRepository::createSupplier,
         updateSupplier = partyRepository::updateSupplier,
         setSupplierActive = partyRepository::setSupplierActive,
@@ -533,36 +536,13 @@ class SuppliersViewModel internal constructor(
                 // publishing history/performance for this supplier.
                 val orders = supplierPurchaseOrders(companyId, partyId)
                 if (_uiState.value.detailSupplierId != partyId) return@launch
-                val history = orders
-                    .sortedWith(
-                        compareByDescending<PurchaseOrder> { it.createdAtMillis }
-                            .thenByDescending { it.id },
-                    )
-                    .take(SUPPLIER_ORDER_HISTORY_SHOWN)
-                    .map { order ->
-                        PurchaseOrderListItem(
-                            id = order.id,
-                            poNumber = order.poNumber,
-                            supplierId = order.supplierId,
-                            supplierName = order.supplierName,
-                            status = order.status,
-                            expectedDeliveryDateIso = order.expectedDeliveryDateIso,
-                            totalCostPaise = order.totalCostPaise,
-                            itemCount = order.items.size,
-                            createdAtMillis = order.createdAtMillis,
-                        )
-                    }
                 _uiState.update {
                     it.copy(
                         detailSupplier = supplier,
                         detailLinkedItems = items,
-                        detailOrderHistory = history,
-                        detailOrderHistoryTotalCount = orders.size,
-                        detailPerformance = if (orders.isEmpty()) {
-                            null
-                        } else {
-                            computeSupplierPerformance(orders)
-                        },
+                        detailOrderHistory = orders.history,
+                        detailOrderHistoryTotalCount = orders.total,
+                        detailPerformance = orders.performance,
                         detailLoading = false,
                         detailError = null,
                     )
@@ -827,7 +807,7 @@ class SuppliersViewModel internal constructor(
             // Fresh recount for the confirm copy - never the
             // directory row's itemCount, which can be stale.
             val count = try {
-                linkedItems(companyId, partyId).size
+                linkedItemCount(companyId, partyId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

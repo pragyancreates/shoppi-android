@@ -652,11 +652,13 @@ class PartyRepository(
     /**
      * Live items linked to a supplier, any status (archived
      * included; spec section 3 / B3 universe), name order. The
-     * supplier detail screen and delete-confirm recount read
-     * through here so counts are always a fresh read.
+     * detail preview passes a limit; full callers retain all rows.
      */
-    suspend fun linkedItems(companyId: String, supplierId: String): List<StockItemEntity> =
-        stockItemDao.getLiveBySupplier(companyId, supplierId)
+    suspend fun linkedItems(companyId: String, supplierId: String, limit: Int = -1): List<StockItemEntity> =
+        stockItemDao.getLiveBySupplier(companyId, supplierId, limit)
+
+    suspend fun linkedItemCount(companyId: String, supplierId: String): Int =
+        stockItemDao.countLiveBySupplier(companyId, supplierId)
 
     /** One live supplier of this company; any other id reads as absent. */
     suspend fun supplierById(companyId: String, partyId: String): SupplierListItem? {

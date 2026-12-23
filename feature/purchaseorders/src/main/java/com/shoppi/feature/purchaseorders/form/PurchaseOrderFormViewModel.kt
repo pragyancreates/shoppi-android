@@ -17,8 +17,8 @@ import com.shoppi.data.purchase.PurchaseOrderUpdateInput
 import com.shoppi.database.entity.StockItemEntity
 import com.shoppi.model.Quantity
 import com.shoppi.model.auth.Role
-import com.shoppi.model.catalog.CatalogFilters
-import com.shoppi.model.catalog.CatalogSort
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.shoppi.model.parseMoneyTextPaise
 import com.shoppi.model.purchase.PurchaseOrder
 import com.shoppi.model.purchase.PurchaseOrderFormLine
@@ -217,8 +217,7 @@ class PurchaseOrderFormViewModel internal constructor(
         input: SupplierInput,
     ) -> PartyResult,
     private val supplierById: suspend (companyId: String, partyId: String) -> SupplierListItem?,
-    private val searchCatalog: suspend (companyId: String, query: String) -> List<StockItemEntity>,
-    private val allCatalog: suspend (companyId: String) -> List<StockItemEntity>,
+    private val loadPicker: suspend (String) -> suspend (String) -> List<StockItemEntity>,
     private val idempotencyKeyProvider: () -> String = { UUID.randomUUID().toString() },
     private val newLineIdProvider: () -> String = { UUID.randomUUID().toString() },
 ) : ViewModel() {
@@ -237,12 +236,7 @@ class PurchaseOrderFormViewModel internal constructor(
         observeSuppliersFlow = partyRepository::observeSuppliers,
         createSupplier = partyRepository::createSupplier,
         supplierById = partyRepository::supplierById,
-        searchCatalog = { cid, query ->
-            catalogRepository.visibleItems(cid, query, CatalogFilters(), CatalogSort())
-        },
-        allCatalog = { cid ->
-            catalogRepository.visibleItems(cid, "", CatalogFilters(), CatalogSort())
-        },
+        loadPicker = catalogRepository::pickerSnapshot,
     )
 
     private var createKey: String = idempotencyKeyProvider()
@@ -430,9 +424,19 @@ class PurchaseOrderFormViewModel internal constructor(
 
     // ---------- item picker ----------
 
+    private val pickerLock = Mutex()
+    private var picker: (suspend (String) -> List<StockItemEntity>)? = null
+
+    private suspend fun lookup(query: String = ""): List<StockItemEntity> {
+        val search = pickerLock.withLock {
+            picker ?: loadPicker(companyId).also { picker = it }
+        }
+        return search(query)
+    }
+
     /** Picker search: visible items for [query], capped at the web's top 8. */
     suspend fun searchItems(query: String): List<StockItemEntity> {
-        val results = searchCatalog(companyId, query).take(8)
+        val results = lookup(query).take(8)
         mergeCatalog(results)
         return results
     }
@@ -450,7 +454,7 @@ class PurchaseOrderFormViewModel internal constructor(
      * top-8 search slice).
      */
     suspend fun resolveTypedCode(code: String): ExactResolution {
-        val all = allCatalog(companyId)
+        val all = lookup()
         mergeCatalog(all)
         return resolveExactCodeAmong(code, all)
     }
@@ -502,7 +506,7 @@ class PurchaseOrderFormViewModel internal constructor(
         }
         viewModelScope.launch {
             val fresh = try {
-                allCatalog(companyId)
+                lookup()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -554,7 +558,7 @@ class PurchaseOrderFormViewModel internal constructor(
         lineItemIds: Set<String>,
     ): List<LowStockSuggestion> {
         if (supplierId.isBlank()) return emptyList()
-        val all = allCatalog(companyId)
+        val all = lookup()
         mergeCatalog(all)
         return all
             .filter { it.supplierId == supplierId && it.currentStockMilli <= it.reorderPointMilli }

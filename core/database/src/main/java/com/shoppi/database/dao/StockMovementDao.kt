@@ -8,6 +8,12 @@ import androidx.room.Query
 import com.shoppi.database.entity.StockMovementEntity
 import kotlinx.coroutines.flow.Flow
 
+data class MovementPreviewRow(
+    @androidx.room.Embedded val movement: StockMovementEntity,
+    val closingMilli: Long,
+    val totalCount: Int,
+)
+
 data class MovementWindowRow(
     val id: String?,
     val itemId: String?,
@@ -54,6 +60,19 @@ interface StockMovementDao {
         """,
     )
     fun observeByItem(companyId: String, itemId: String): Flow<List<StockMovementEntity>>
+
+    // One SQLite snapshot keeps the closing balance consistent with the newest delta.
+    @Query("""
+        SELECT m.*, totals.closingMilli, totals.totalCount
+        FROM stock_movements m CROSS JOIN (
+            SELECT COALESCE(SUM(quantity_delta_milli), 0) AS closingMilli, COUNT(*) AS totalCount
+            FROM stock_movements
+            WHERE company_id = :companyId AND item_id = :itemId AND deleted_at IS NULL
+        ) totals
+        WHERE m.company_id = :companyId AND m.item_id = :itemId AND m.deleted_at IS NULL
+        ORDER BY m.created_at DESC, m.rowid DESC LIMIT 25
+    """)
+    fun observePreview(companyId: String, itemId: String): Flow<List<MovementPreviewRow>>
 
     /**
      * Company movements at or after [sinceMillis], oldest first

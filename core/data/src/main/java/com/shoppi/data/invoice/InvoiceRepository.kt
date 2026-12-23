@@ -1072,10 +1072,10 @@ class InvoiceRepository(
      * party-linked OR unlinked buyer_name_key match - newest
      * first. A missing/other-company/tombstoned party reads empty.
      */
-    suspend fun customerInvoices(companyId: String, partyId: String): List<InvoiceListRow> {
+    suspend fun customerInvoices(companyId: String, partyId: String, limit: Int = -1): List<InvoiceListRow> {
         val party = partyDao.getById(partyId) ?: return emptyList()
         if (party.companyId != companyId) return emptyList()
-        return invoiceDao.listForCustomer(companyId, partyId, party.nameKey)
+        return invoiceDao.listForCustomer(companyId, partyId, party.nameKey, limit)
             .map { it.toListRow() }
     }
 

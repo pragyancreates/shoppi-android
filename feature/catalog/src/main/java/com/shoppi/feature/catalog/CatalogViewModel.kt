@@ -20,7 +20,7 @@ import com.shoppi.database.dao.CompanyCustomPresetDao
 import com.shoppi.database.entity.CategoryEntity
 import com.shoppi.database.entity.CompanyCustomPresetEntity
 import com.shoppi.database.entity.StockItemEntity
-import com.shoppi.database.entity.StockMovementEntity
+import com.shoppi.database.dao.MovementPreviewRow
 import com.shoppi.data.catalog.ItemFailure
 import com.shoppi.data.catalog.ItemPatch
 import com.shoppi.data.catalog.ItemResult
@@ -136,7 +136,7 @@ class CatalogViewModel internal constructor(
     private val adjustStockItem: suspend (String, Role, String, Quantity, String?) -> ItemResult =
         { _, _, _, _, _ -> ItemResult.Failure(ItemFailure.STORAGE, "Store not ready.") },
     private val observeItemFlow: (String, String) -> Flow<StockItemEntity?>,
-    private val observeMovementsFlow: (String, String) -> Flow<List<StockMovementEntity>>,
+    private val observeMovementsFlow: (String, String) -> Flow<List<MovementPreviewRow>>,
     private val allowsCreateItem: (Role) -> Boolean = { role ->
         RolePermissions.allows(role, Permission.CREATE_ITEM)
     },
@@ -179,7 +179,7 @@ class CatalogViewModel internal constructor(
         archiveItem = itemRepository::archiveItem,
         adjustStockItem = itemRepository::adjustStock,
         observeItemFlow = itemRepository::observeItem,
-        observeMovementsFlow = itemRepository::observeMovements,
+        observeMovementsFlow = itemRepository::observeMovementPreview,
         visibleItemsSnapshot = catalogRepository::visibleItems,
         createItemForImport = itemRepository::createItem,
     )
@@ -355,6 +355,7 @@ class CatalogViewModel internal constructor(
                         detailItemId = event.itemId,
                         detailItem = null,
                         detailMovements = emptyList(),
+                        detailClosingMilli = null,
                         detailError = null,
                         detailBusy = false,
                         detailNeedsDetails = false,
@@ -812,7 +813,10 @@ class CatalogViewModel internal constructor(
                     if (!isStillSessionUser(userId)) return@collect
                     _uiState.update { current ->
                         if (current.detailItemId != itemId) current
-                        else current.copy(detailMovements = movements)
+                        else current.copy(
+                            detailMovements = movements.map { it.movement },
+                            detailClosingMilli = movements.firstOrNull()?.closingMilli,
+                        )
                     }
                 }
             } catch (e: CancellationException) {
@@ -831,6 +835,7 @@ class CatalogViewModel internal constructor(
                 detailItemId = null,
                 detailItem = null,
                 detailMovements = emptyList(),
+                detailClosingMilli = null,
                 detailBusy = false,
                 detailError = null,
                 detailNeedsDetails = false,

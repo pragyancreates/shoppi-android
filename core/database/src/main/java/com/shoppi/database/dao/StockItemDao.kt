@@ -158,9 +158,10 @@ interface StockItemDao {
         SELECT * FROM stock_items
         WHERE company_id = :companyId AND supplier_id = :supplierId AND deleted_at IS NULL
         ORDER BY name COLLATE NOCASE ASC, id ASC
+        LIMIT :limit
         """,
     )
-    suspend fun getLiveBySupplier(companyId: String, supplierId: String): List<StockItemEntity>
+    suspend fun getLiveBySupplier(companyId: String, supplierId: String, limit: Int = -1): List<StockItemEntity>
 
     /**
      * Count of [getLiveBySupplier]'s universe for directory rows:

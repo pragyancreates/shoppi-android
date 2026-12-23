@@ -60,9 +60,22 @@ class SuppliersScreenTest {
                 val item = flow.value.firstOrNull { it.partyId == partyId }
                 item?.copy(itemCount = linkedBySupplier[partyId]?.size ?: item.itemCount)
             },
-            linkedItems = { _, supplierId -> linkedBySupplier[supplierId].orEmpty() },
+            linkedItems = { _, supplierId -> linkedBySupplier[supplierId].orEmpty().take(10) },
+            linkedItemCount = { _, supplierId -> linkedBySupplier[supplierId].orEmpty().size },
             supplierPurchaseOrders = { _, supplierId ->
-                purchaseOrdersBySupplier[supplierId].orEmpty()
+                val orders = purchaseOrdersBySupplier[supplierId].orEmpty()
+                val recent = orders.sortedWith(compareByDescending<PurchaseOrder> { it.createdAtMillis }
+                    .thenByDescending { it.id }).take(10)
+                com.shoppi.data.purchase.PurchaseOrderRepository.SupplierPreview(
+                    recent.map { po ->
+                        com.shoppi.data.purchase.PurchaseOrderListItem(
+                            po.id, po.poNumber, po.supplierId, po.supplierName, po.status,
+                            po.expectedDeliveryDateIso, po.totalCostPaise, po.items.size, po.createdAtMillis,
+                        )
+                    },
+                    orders.size,
+                    orders.takeIf { it.isNotEmpty() }?.let { com.shoppi.model.purchase.computeSupplierPerformance(it) },
+                )
             },
             createSupplier = { _, _, input ->
                 val list = flow.value

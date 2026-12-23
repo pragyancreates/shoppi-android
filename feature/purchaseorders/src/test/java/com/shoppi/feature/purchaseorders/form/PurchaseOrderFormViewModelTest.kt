@@ -94,6 +94,7 @@ class PurchaseOrderFormViewModelTest {
         val createSupplierInputs = mutableListOf<SupplierInput>()
         var supplierByIdResults = mapOf<String, SupplierListItem?>()
         var searchResults = listOf<StockItemEntity>()
+        var snapshotLoads = 0
         var allItems = listOf<StockItemEntity>()
         var keySeq = 0
         var lineSeq = 0
@@ -115,8 +116,10 @@ class PurchaseOrderFormViewModelTest {
                 createSupplierResult
             },
             supplierById = { _, partyId -> supplierByIdResults[partyId] },
-            searchCatalog = { _, _ -> searchResults },
-            allCatalog = { _ -> allItems },
+            loadPicker = {
+                snapshotLoads++
+                { query: String -> if (query.isEmpty()) allItems else searchResults }
+            },
             idempotencyKeyProvider = { "key-${++keySeq}" },
             newLineIdProvider = { "line-new-${++lineSeq}" },
         )
@@ -649,6 +652,9 @@ class PurchaseOrderFormViewModelTest {
         advanceUntilIdle()
 
         assertThat(viewModel.searchItems("Widget")).hasSize(8)
+        assertThat(viewModel.searchItems("Wid")).isEqualTo(fake.searchResults.take(8))
+        viewModel.resolveTypedCode("missing")
+        assertThat(fake.snapshotLoads).isEqualTo(1)
     }
 
     @Test

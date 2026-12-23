@@ -8,6 +8,8 @@ import com.shoppi.data.catalog.stockItemOutboxPayload
 import com.shoppi.data.catalog.stockMovementOutboxPayload
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.db.TransactionRunner
+import com.shoppi.model.purchase.SupplierPerformanceAccumulator
+import com.shoppi.model.purchase.SupplierPerformanceMetrics
 import com.shoppi.data.sync.OutboxWriter
 import com.shoppi.data.user.RolePermissions
 import com.shoppi.data.voucher.ENTITY_TYPE_VOUCHER
@@ -887,6 +889,32 @@ class PurchaseOrderRepository(
      */
     suspend fun allOrdersWithReceipts(companyId: String): List<PurchaseOrder> =
         loadAnalyticsOrders(companyId, purchaseOrderDao, purchaseOrderItemDao, purchaseOrderReceiptItemDao)
+
+    data class SupplierPreview(
+        val history: List<PurchaseOrderListItem>,
+        val total: Int,
+        val performance: SupplierPerformanceMetrics?,
+    )
+
+    suspend fun supplierPreview(companyId: String, supplierId: String, limit: Int): SupplierPreview =
+        transactionRunner.inTransaction { db ->
+            val dao = db.purchaseOrderDao()
+            val history = dao.listBySupplier(companyId, supplierId, limit).map { it.toListItem() }
+            val stats = dao.stats(companyId, PurchaseOrderStatus.entries.map { it.wireValue }, supplierId, null, null)
+            val performance = SupplierPerformanceAccumulator()
+            var afterId = ""
+            var remaining = stats.receivedCount
+            while (remaining > 0) {
+                val page = dao.receivedSummaries(companyId, supplierId, afterId, 128)
+                check(page.isNotEmpty()) { "Missing received order summaries" }
+                for (row in page) {
+                    performance.add(row.created, row.received, row.expected, row.lines, row.fulfilled)
+                }
+                remaining -= page.size
+                afterId = page.last().id
+            }
+            SupplierPreview(history, stats.totalCount, if (stats.totalCount == 0) null else performance.metrics())
+        }
 
     /**
      * Every live PO of one supplier (created desc) with active lines

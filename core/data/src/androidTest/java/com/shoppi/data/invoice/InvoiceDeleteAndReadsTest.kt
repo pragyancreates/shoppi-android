@@ -688,6 +688,7 @@ class InvoiceDeleteAndReadsTest {
         val repository = repository()
 
         val rows = repository.customerInvoices(SEED_ID, "cust-1")
+        assertThat(repository.customerInvoices(SEED_ID, "cust-1", limit = 1)).isEqualTo(rows.take(1))
 
         assertThat(rows.map { it.id })
             .containsExactly("inv-name-match", "inv-linked").inOrder()

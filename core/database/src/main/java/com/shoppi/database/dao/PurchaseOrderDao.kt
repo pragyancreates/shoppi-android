@@ -7,6 +7,15 @@ import androidx.room.Query
 import androidx.room.Update
 import com.shoppi.database.entity.PurchaseOrderEntity
 
+data class ReceivedOrderSummary(
+    val id: String,
+    val created: Long,
+    val received: Long,
+    val expected: String?,
+    val lines: Int,
+    val fulfilled: Int,
+)
+
 /**
  * Purchase-order header persistence (spec Dv1, schema v8). Rows are
  * never deleted in practice (`deleted_at` stays null), but reads
@@ -174,6 +183,22 @@ interface PurchaseOrderDao {
         supplierId: String,
         limit: Int,
     ): List<PurchaseOrderListRow>
+
+    /** Keyset pages keep performance independent of the ten displayed headers. */
+    @Query("""
+        SELECT p.id, p.created_at AS created, COALESCE(p.received_at, p.updated_at) AS received,
+               p.expected_delivery_date AS expected, COUNT(i.id) AS lines,
+               SUM(CASE WHEN i.quantity_received_milli >= i.quantity_ordered_milli THEN 1 ELSE 0 END) AS fulfilled
+        FROM purchase_orders p LEFT JOIN purchase_order_items i
+          ON i.purchase_order_id = p.id AND i.company_id = p.company_id
+          AND i.removed_at IS NULL AND i.deleted_at IS NULL
+        WHERE p.company_id = :companyId AND p.supplier_id = :supplierId AND p.deleted_at IS NULL
+          AND p.status = 'received' AND p.id > :afterId
+        GROUP BY p.id ORDER BY p.id LIMIT :limit
+    """)
+    suspend fun receivedSummaries(
+        companyId: String, supplierId: String, afterId: String, limit: Int,
+    ): List<ReceivedOrderSummary>
 
     /** Every live PO id of one supplier, newest first (rider full-set input). */
     @Query(

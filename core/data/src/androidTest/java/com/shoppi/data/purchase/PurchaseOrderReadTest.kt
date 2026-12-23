@@ -155,6 +155,21 @@ class PurchaseOrderReadTest {
     }
 
     @Test
+    fun boundedSupplierHistoryKeepsOlderReceipts(): Unit = runBlocking {
+        seedCompanies()
+        for (i in 1..140) {
+            db.purchaseOrderDao().insert(purchaseOrder(
+                id = "po-$i", poNumber = "PO/$i", createdAt = i.toLong(),
+                status = if (i <= 130) "received" else "submitted",
+            ))
+        }
+        val preview = repository().supplierPreview(SEED_ID, "supplier-1", 10)
+        assertThat(preview.total).isEqualTo(140)
+        assertThat(preview.history.map { it.id }).isEqualTo((140 downTo 131).map { "po-$it" })
+        assertThat(preview.performance?.receivedOrderCount).isEqualTo(130)
+    }
+
+    @Test
     fun pagingSourcePagesTwentyWithExtraRowNextKey(): Unit = runBlocking {
         seedCompanies()
         val base = LocalDate.of(2026, 1, 10).atStartOfDay(ZoneId.systemDefault())

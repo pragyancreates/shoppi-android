@@ -767,6 +767,9 @@ class ItemRepository(
     fun observeMovements(companyId: String, itemId: String): Flow<List<StockMovementEntity>> =
         movementDao.observeByItem(companyId, itemId)
 
+    fun observeMovementPreview(companyId: String, itemId: String) =
+        movementDao.observePreview(companyId, itemId)
+
     /** Direct lookup incl. archived rows; other-company ids read as absent. */
     suspend fun getItem(companyId: String, itemId: String): StockItemEntity? =
         itemDao.getById(itemId)?.takeIf { it.companyId == companyId }

@@ -1326,6 +1326,9 @@ class PartyRepositoryTest {
         assertThat(observed.map { it.itemCount }).containsExactly(2, 1).inOrder()
 
         val alpha = repository.supplierById(SEED_ID, "sup-alpha")
+        assertThat(repository.linkedItems(SEED_ID, "sup-alpha", 1))
+            .isEqualTo(repository.linkedItems(SEED_ID, "sup-alpha").take(1))
+        assertThat(repository.linkedItemCount(SEED_ID, "sup-alpha")).isEqualTo(2)
         assertThat(alpha).isNotNull()
         assertThat(alpha!!.partyId).isEqualTo("sup-alpha")
         assertThat(alpha.name).isEqualTo("alpha Traders")

@@ -251,6 +251,7 @@ fun CustomerDetailScreen(
 
         PurchaseHistorySection(
             history = purchaseHistory,
+            total = summary.orderCount,
             loading = purchaseHistoryLoading,
             error = purchaseHistoryError,
             onOpenInvoice = onOpenInvoice,
@@ -440,12 +441,15 @@ internal fun purchaseHistoryStatusIcon(status: PaymentStatus) = when (status) {
 @Composable
 private fun PurchaseHistorySection(
     history: List<InvoiceListRow>,
+    total: Int,
     loading: Boolean,
     error: String?,
     onOpenInvoice: ((invoiceId: String) -> Unit)?,
 ) {
     ShoppiSectionHeader(
-        title = "Purchase history",
+        title = if (total > history.size && history.isNotEmpty()) {
+            "Purchase history (latest ${history.size} of $total)"
+        } else "Purchase history",
         modifier = Modifier.padding(top = ShoppiSpacing.large),
     )
     when {

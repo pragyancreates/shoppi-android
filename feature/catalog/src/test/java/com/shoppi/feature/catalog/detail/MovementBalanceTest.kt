@@ -78,6 +78,8 @@ class MovementBalanceTest {
         }
         val daoDesc = ascending.reversed()
         val result = withRunningBalances(daoDesc)
+        assertThat(withRunningBalances(daoDesc.take(25), daoDesc.sumOf { it.quantityDeltaMilli }))
+            .isEqualTo(result.take(25))
         assertThat(result).hasSize(30)
         assertThat(result.map { it.movement.id })
             .containsExactlyElementsIn(daoDesc.map { it.id }).inOrder()
