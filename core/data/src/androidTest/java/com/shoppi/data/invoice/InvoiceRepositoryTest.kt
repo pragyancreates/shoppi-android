@@ -10,6 +10,13 @@ import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.db.AppDatabaseProvider
 import com.shoppi.data.db.TransactionRunner
+import com.shoppi.data.db.SoftDelete
+import com.shoppi.data.ledger.LedgerRepository
+import com.shoppi.data.party.PartyRepository
+import com.shoppi.data.receipt.ReceiptCreateInput
+import com.shoppi.data.receipt.ReceiptCreateResult
+import com.shoppi.data.receipt.ReceiptRepository
+import com.shoppi.data.receipt.ReverseReceiptResult
 import com.shoppi.data.sync.OutboxWriter
 import com.shoppi.data.user.RolePermissions
 import com.shoppi.database.ShoppiDatabase
@@ -975,6 +982,56 @@ class InvoiceRepositoryTest {
         )
         assertThat(result).isInstanceOf(InvoiceResult.Success::class.java)
         return result as InvoiceResult.Success
+    }
+
+    @Test
+    fun renumberAfterPartialReceiptKeepsSaleAndPaymentLinked(): Unit = runBlocking {
+        seedCompanyAndCatalog(stockMilli = 5_000L)
+        val invoices = repository()
+        val tx = TransactionRunner(dbProvider)
+        val writer = OutboxWriter({ db.syncOutboxDao() }, clock)
+        val receipts = ReceiptRepository(
+            tx, db.receiptDao(), db.receiptAllocationDao(), db.invoiceDao(), db.invoiceLineDao(),
+            db.invoiceSerialDao(), db.partyDao(), writer, clock, RolePermissions::allows,
+        )
+        val sale = invoices.saveInvoice(
+            SEED_ID, Role.ADMIN,
+            saveInput(amountPaidPaise = 0L, buyer = buyer("Jiban Das"), lines = listOf(line())),
+        ) as InvoiceResult.Success
+        val party = db.invoiceDao().getById(SEED_ID, sale.invoiceId)!!.partyId!!
+        val payment = receipts.createReceipt(
+            SEED_ID, Role.ADMIN, ReceiptCreateInput(party, "2026-01-15", 4_000L, "Cash", null, "r1"),
+        ) as ReceiptCreateResult.Success
+        val number = "INV/20260115/099"
+        assertThat(invoices.renumberInvoice(SEED_ID, Role.ADMIN, sale.invoiceId, number))
+            .isEqualTo(RenumberInvoiceResult.Success(number))
+        suspend fun search(no: String) =
+            db.voucherDao().listPage(SEED_ID, null, null, null, "%$no%", 10, 0)
+        assertThat(search(number).single().invoiceId).isEqualTo(sale.invoiceId)
+        assertThat(search(sale.invoiceNo)).isEmpty()
+        val movement = db.stockMovementDao().observeByItem(SEED_ID, "item-1").first().single()
+        assertThat(movement.referenceId).isEqualTo(sale.invoiceId)
+        assertThat(movement.referenceNo).isEqualTo(number)
+        val receiptId = payment.result.receiptId
+        val detail = receipts.receiptById(SEED_ID, receiptId)!!
+        assertThat(detail.allocations.single().invoiceNo).isEqualTo(number)
+        val parties = PartyRepository(
+            transactionRunner = tx, partyDao = db.partyDao(), stockItemDao = db.stockItemDao(),
+            invoiceDao = db.invoiceDao(), receiptAllocationDao = db.receiptAllocationDao(),
+            outboxWriter = writer, clock = clock, softDelete = SoftDelete(clock),
+            permissionAllows = RolePermissions::allows,
+        )
+        val ledger = LedgerRepository(
+            tx, db.partyDao(), db.invoiceDao(), db.receiptDao(), db.receiptAllocationDao(), parties,
+        )
+        val statement = ledger.statementData(SEED_ID, party)!!
+        assertThat(statement.invoices.single().invoiceNo).isEqualTo(number)
+        assertThat(statement.receipts.single().allocations.single().invoiceNo).isEqualTo(number)
+        assertThat(statement.totalDebtPaise).isEqualTo(6_000L)
+        val reversed = receipts.reverseReceipt(SEED_ID, Role.ADMIN, receiptId) as ReverseReceiptResult.Success
+        assertThat(reversed.restored.single().invoiceNo).isEqualTo(number)
+        assertThat(ledger.statementData(SEED_ID, party)!!.totalDebtPaise).isEqualTo(10_000L)
+        assertThat(stockOf("item-1")).isEqualTo(4_000L)
     }
 
     @Test
