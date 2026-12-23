@@ -174,8 +174,7 @@ object ChangeLogPull {
                 }
         }
 
-        for (g in groups) {
-            val localId = resolved(g)
+        suspend fun applyGroup(g: Group, localId: String) {
             val row = rows["${g.table}\u0000${g.entityId}"]
             // Deferral: any non-terminal local op on this entity (or, for
             // nested-child tables, its parent entity) blocks application.
@@ -184,92 +183,76 @@ object ChangeLogPull {
             }
             val deleting = g.op.equals("DELETE", ignoreCase = true)
             suspend fun blocked() = writer.pullBlocked(outboxDao, g.table, localId, parent, deleting)
-            if (blocked()) {
+            if (resolved(g) != localId || blocked()) {
                 deferredSeqs += g.seq
                 deferred++
-                continue
+                return
             }
 
             var rowSkipped = false
-            try {
-                val accepted = writer.inTransaction {
-                    if (resolved(g) != localId || blocked()) return@inTransaction false
-                    if (deleting) {
-                        // Tombstone: no row fetch; cascades are owned by the writer.
-                        writer.delete(g.table, localId)
-                        if (g.table == "vouchers") {
-                            // App receipts are synthesized from vouchers with the
-                            // same id; a voucher tombstone removes the receipt too.
-                            writer.delete("receipts", localId)
-                        }
-                    } else if (row != null) {
-                        // Mirror the import skip rule for dangling presets.
-                        rowSkipped = g.table == "company_custom_presets" && run {
-                            val cid = MergeMappings.customPresetCategoryId(row)
-                            cid == null || writer.current("categories", cid) == null
-                        }
-                        if (!rowSkipped) {
-                            val company = if (g.table == "invoices") {
-                                writer.current("companies", linkCompanyId) as? com.shoppi.database.entity.CompanyEntity
-                            } else {
-                                null
-                            }
-                            // F3: an unmappable row throws into the contained
-                            // failure path; the cursor never advances over it.
-                            val entity = MergeMappings.map(
-                                g.table, row, linkCompanyId, writer.current(g.table, localId), now,
-                                company = company,
-                            ) ?: throw MergeMappingException(g.table, g.entityId, "unmappable row")
-                            writer.upsert(g.table, entity)
-                            if (g.table == "vouchers") {
-                                // Wave #5 receipt synthesis (mirror M22 import):
-                                // app-receipt vouchers create/update the derived
-                                // local receipt in the same transaction.
-                                val partyId = (row["party_id"] as? JsonPrimitive)?.content
-                                    ?.takeIf { it.isNotBlank() }
-                                val partyRow = partyId?.let { rows["parties\u0000$it"] }
-                                val localParty = partyId?.let { writer.current("parties", it) }
-                                val receipt = MergeMappings.receiptForVoucher(
-                                    row, linkCompanyId, partyRow, localParty, now,
-                                )
-                                if (receipt != null) writer.upsert("receipts", receipt)
-                            }
-                            if (g.table == "companies") {
-                                val status = (row["status"] as? JsonPrimitive)?.content
-                                    ?.takeIf { it.isNotBlank() } ?: "active"
-                                stateDao.put(
-                                    SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS, status, now),
-                                )
-                            }
-                        }
-                    }
-                    val next = advanceCursor(cursorStart, g.seq, deferredSeqs)
-                    seen.add(g.seq)
-                    seen.headSet(next - LAG + 1).clear()
-                    stateDao.put(SyncStateEntity(SyncStateKeys.SYNC_APPLIED_SEQS, seen.joinToString(","), now))
-                    writeCursor(stateDao, next, now)
-                    true
+            if (deleting) {
+                writer.delete(g.table, localId)
+                if (g.table == "vouchers") writer.delete("receipts", localId)
+            } else if (row != null) {
+                // Mirror the import skip rule for dangling presets.
+                rowSkipped = g.table == "company_custom_presets" && run {
+                    val cid = MergeMappings.customPresetCategoryId(row)
+                    cid == null || writer.current("categories", cid) == null
                 }
-                if (!accepted) {
-                    deferredSeqs += g.seq
-                    deferred++
-                    continue
+                if (!rowSkipped) {
+                    val company = if (g.table == "invoices") {
+                        writer.current("companies", linkCompanyId) as? com.shoppi.database.entity.CompanyEntity
+                    } else null
+                    val entity = MergeMappings.map(
+                        g.table, row, linkCompanyId, writer.current(g.table, localId), now, company = company,
+                    ) ?: throw MergeMappingException(g.table, g.entityId, "unmappable row")
+                    writer.upsert(g.table, entity)
+                    if (g.table == "vouchers") {
+                        // Apply the derived receipt in the voucher's transaction.
+                        val partyId = (row["party_id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                        val partyRow = partyId?.let { rows["parties\u0000$it"] }
+                        val localParty = partyId?.let { writer.current("parties", it) }
+                        val receipt = MergeMappings.receiptForVoucher(row, linkCompanyId, partyRow, localParty, now)
+                        if (receipt != null) writer.upsert("receipts", receipt)
+                    }
+                    if (g.table == "companies") {
+                        val status = (row["status"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: "active"
+                        stateDao.put(SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS, status, now))
+                    }
+                }
+            }
+            seen.add(g.seq)
+            if (rowSkipped) skipped++ else applied++
+            lastApplied = maxOf(lastApplied, g.seq)
+        }
+
+        for (batch in groups.chunked(50)) {
+            val committed = lastApplied
+            val beforeApplied = applied
+            val beforeSkipped = skipped
+            try {
+                val identities = batch.map { resolved(it) }
+                writer.inTransaction {
+                    batch.forEachIndexed { index, group -> applyGroup(group, identities[index]) }
+                    if (applied != beforeApplied || skipped != beforeSkipped) {
+                        val next = advanceCursor(cursorStart, lastApplied, deferredSeqs)
+                        seen.headSet(next - LAG + 1).clear()
+                        stateDao.put(SyncStateEntity(SyncStateKeys.SYNC_APPLIED_SEQS, seen.joinToString(","), now))
+                        writeCursor(stateDao, next, now)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Per-entity containment: earlier batches are committed; the
-                // cursor already reflects that applied prefix. Stop here.
+                // Room rolled back the entire current batch, including its cursor.
                 stateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_ERROR, "pull-apply", now))
                 return PullResult(
-                    applied, deferred + 1,
-                    advanceCursor(cursorStart, lastApplied, deferredSeqs),
-                    deferredSeqs, failed = true, skipped = skipped,
+                    beforeApplied, deferred + 1,
+                    advanceCursor(cursorStart, committed, deferredSeqs),
+                    deferredSeqs, failed = true, skipped = beforeSkipped,
                 )
             }
 
-            if (rowSkipped) skipped++ else applied++
-            lastApplied = maxOf(lastApplied, g.seq)
         }
 
         // Previously applied rows beyond a deferral can now advance the prefix.

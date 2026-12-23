@@ -19,6 +19,7 @@ data class SyncStatusSnapshot(
     val pendingCount: Int,
     val conflictCount: Int,
     val suspended: Boolean,
+    val lastAttemptAtMillis: Long? = null,
 )
 
 data class SyncReportRow(
@@ -60,8 +61,6 @@ class SyncStatusProvider(
 ) {
     suspend fun snapshot(): SyncStatusSnapshot {
         suspend fun get(key: String): String? = syncStateDao.getByKey(key)?.value
-        val lastPull = get(SyncStateKeys.SYNC_LAST_PULL_AT)?.toLongOrNull()?.takeIf { it > 0L }
-        val lastPush = get(SyncStateKeys.SYNC_LAST_PUSH_AT)?.toLongOrNull()?.takeIf { it > 0L }
         val status = get(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS)?.trim()?.lowercase()
         val companyId = get(CloudSessionStore.KEY_CLOUD_COMPANY_ID)
         val companyName = companyId?.takeIf { it.isNotBlank() }?.let {
@@ -69,10 +68,11 @@ class SyncStatusProvider(
         }
         return SyncStatusSnapshot(
             linkedCompanyName = companyName?.takeIf { it.isNotBlank() },
-            lastSyncAtMillis = listOfNotNull(lastPull, lastPush).maxOrNull(),
+            lastSyncAtMillis = get(SyncStateKeys.SYNC_LAST_SUCCESS)?.toLongOrNull(),
+            lastAttemptAtMillis = get(SyncStateKeys.SYNC_LAST_ATTEMPT)?.toLongOrNull(),
             lastResult = get(SyncStateKeys.SYNC_LAST_RESULT)?.takeIf { it.isNotBlank() },
             pendingCount = outboxDao.countPending(),
-            conflictCount = outboxDao.conflicts().size,
+            conflictCount = outboxDao.countConflicts(),
             suspended = status == "suspended" || status == "archived",
         )
     }

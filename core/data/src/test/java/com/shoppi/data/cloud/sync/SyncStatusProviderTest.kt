@@ -21,6 +21,9 @@ class SyncStatusProviderTest {
     }
     private val ops = mutableListOf<SyncOutboxEntity>()
     private val outboxDao = object : SyncOutboxDao {
+        override suspend fun countConflicts() = conflicts().size
+        override suspend fun hasConflict(type: String, id: String, company: String?) =
+            conflicts().any { it.entityType == type && it.entityId == id && (company == null || it.companyId == company) }
         override suspend fun scanPage(after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?) =
             fakePage(after, through, now, limit, type, company)
         override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
@@ -43,6 +46,8 @@ class SyncStatusProviderTest {
     fun `snapshot reads stamps counts company status and latest sync time`() = runBlocking {
         state[SyncStateKeys.SYNC_LAST_PULL_AT] = "2000"
         state[SyncStateKeys.SYNC_LAST_PUSH_AT] = "3000"
+        state[SyncStateKeys.SYNC_LAST_SUCCESS] = "1000"
+        state[SyncStateKeys.SYNC_LAST_ATTEMPT] = "4000"
         state[SyncStateKeys.SYNC_LAST_RESULT] = "PULL_FAILED"
         state["cloud_company_id"] = "cloud-company-1"
         state["cloud_company_status"] = "suspended"
@@ -54,7 +59,8 @@ class SyncStatusProviderTest {
         ).snapshot()
 
         assertThat(snapshot.linkedCompanyName).isEqualTo("Synthetic Store")
-        assertThat(snapshot.lastSyncAtMillis).isEqualTo(3000L)
+        assertThat(snapshot.lastSyncAtMillis).isEqualTo(1000L)
+        assertThat(snapshot.lastAttemptAtMillis).isEqualTo(4000L)
         assertThat(snapshot.lastResult).isEqualTo("PULL_FAILED")
         assertThat(snapshot.pendingCount).isEqualTo(1)
         assertThat(snapshot.conflictCount).isEqualTo(1)

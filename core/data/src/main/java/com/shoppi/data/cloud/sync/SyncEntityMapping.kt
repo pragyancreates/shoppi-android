@@ -14,7 +14,7 @@ internal suspend fun MergeWriter.pullBlocked(
     val key = SyncEntityMapping.keyForTable(table) ?: return false
     suspend fun dirty(type: String, entityId: String) =
         outbox.pendingForEntity(type, entityId).isNotEmpty() ||
-            outbox.conflicts().any { it.entityType == type && it.entityId == entityId }
+            outbox.hasConflict(type, entityId, null)
 
     if (table == "vouchers" || table == "receipts") {
         return dirty("receipt", id) || dirty("voucher", id)

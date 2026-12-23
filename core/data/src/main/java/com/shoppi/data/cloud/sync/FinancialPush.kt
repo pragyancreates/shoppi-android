@@ -210,17 +210,20 @@ internal class FinancialPush(
         }
         suspend fun fail(ids: List<String>, error: String, now: Long) {
             val fresh = ids.filter { it in dueIds && it !in handled }
-            fresh.forEach { opId ->
-                val op = due.first { it.opId == opId }
-                val attempt = op.attemptCount + 1
-                outboxDao.markFailed(opId, attempt, MasterPush.nextAttemptAt(attempt, now), error)
-                handled.add(opId)
+            writer.inTransaction {
+                fresh.forEach { opId ->
+                    val op = due[dueIndex.getValue(opId)]
+                    val attempt = op.attemptCount + 1
+                    outboxDao.markFailed(opId, attempt, MasterPush.nextAttemptAt(attempt, now), error)
+                }
             }
+            handled.addAll(fresh)
             failed += fresh.size
         }
         suspend fun conflict(ids: List<String>, error: String) {
             val fresh = ids.filter { it in dueIds && it !in handled }
-            fresh.forEach { outboxDao.markConflict(it, error); handled.add(it) }
+            writer.inTransaction { fresh.forEach { outboxDao.markConflict(it, error) } }
+            handled.addAll(fresh)
             conflicts += fresh.size
         }
         /** I5: per-unit containment mirrors MasterPush — a throw fails only its group. */
@@ -244,7 +247,7 @@ internal class FinancialPush(
         // snapshot is a consequence, never a prerequisite for that RPC.
         suspend fun invoiceOutstanding(id: String): Boolean =
             outboxDao.pendingForEntity(TYPE_INVOICE, id).any { stamped(it) && it.source("receiptSource") == null } ||
-                outboxDao.conflicts().any { stamped(it) && it.entityType == TYPE_INVOICE && it.entityId == id }
+                outboxDao.hasConflict(TYPE_INVOICE, id, linkCompanyId)
 
         /** I1: PO create still outstanding (not acked this pass). */
         suspend fun poCreateOutstanding(poId: String): Boolean {

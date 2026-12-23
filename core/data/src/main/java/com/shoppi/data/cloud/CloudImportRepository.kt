@@ -365,6 +365,8 @@ class CloudImportRepository(
             SyncStateKeys.SYNC_LAST_SNAPSHOT_COUNTS,
             SyncStateKeys.SYNC_LAST_PULL_AT,
             SyncStateKeys.SYNC_LAST_PUSH_AT,
+            SyncStateKeys.SYNC_LAST_ATTEMPT,
+            SyncStateKeys.SYNC_LAST_SUCCESS,
             SyncStateKeys.SYNC_LAST_RESULT,
             SyncStateKeys.SYNC_LAST_ERROR,
             SyncStateKeys.SYNC_BOOTSTRAPPED,

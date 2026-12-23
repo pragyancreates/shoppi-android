@@ -152,3 +152,38 @@ RPC quantities; no live Supabase company was used. Page size bounds SQL
 reads; full due groups and dependency lists remain in memory, and applied
 sequence history can grow behind a pinned cursor. No speed, heap or UI
 claims. No presentation or motion changes.
+
+## 49 · SY07 · 2026-12-23
+
+Base `cb58333`, Android `ba3e8be29899961ca24838d602281e5e0c11fb48`,
+read-only web `2533a26c11167bf1182f448e7d65c46a3e982e55`. Android uses
+WorkManager and Room for offline retries and persisted completion. Regular
+connected work on API 26–30 avoids the foreground-service requirement.
+Only manual work can expedite on 31+. Periodic work requires battery not low.
+The five-minute foreground throttle already used Room; now only successful
+enqueue operations stamp it. Settings waits up to 150 s for manual work or
+retry, separately displays last attempt and completed success, and reuses
+the existing rows and motion. Legacy push/pull times cannot prove success.
+
+Hosted Linux JVM, debug, synthetic, one observation per revision, `System.nanoTime`
+around 500 distinct category uploads, no network latency or disk:
+[dc11501](https://github.com/pragyancreates/shoppi-android/actions/runs/51358184182)
+21,527,836 ns and [ba3e8be](https://github.com/pragyancreates/shoppi-android/actions/runs/51360112671)
+33,769,545 ns, both passed, 500 acknowledgements, 500 sequential RPCs, one
+movement coverage scan each. Both are post-change runs. The latter asserts
+ten cursor writes for 500 tombstones, delayed Settings failure on first tap,
+failed push plus successful pull, validation edges and API 26/30/31/35 policy.
+No pre-change speed comparison, SQL trace, frame, heap, battery or live-server
+measurement. API 31+ checked by policy test only. Dashboard restore parity
+was not remeasured. New edits wait for the next pass; 120 s cooperative
+timeout, 50-group Room batches and jitter of 80–100% of the retry cap.
+
+Payload audit: `MasterPush` reads deleted-user identity; `FinancialPush`
+reads movement facts, paid amounts and source markers for stock, delivery
+and receipt ownership. Retained all payloads. The full report and explicit
+conflict resolution still load conflict rows; count and pull gates use SQL
+COUNT/EXISTS. Memory behind a deferred cursor remains a SY08 concern.
+
+[Hosted debug APKs](https://github.com/pragyancreates/shoppi-android/actions/runs/51360112745)
+passed. SHA-256 app `d87a996aa3d6a83f46ce36edb80d4be74c3deb707d096978c13401dfd13e83f9`,
+test `2a39dd42160a7443257469c253bd6f3555241389ff3f9e62f4deb704269f2509`.

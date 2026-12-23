@@ -127,6 +127,12 @@ interface SyncOutboxDao {
     @Query("SELECT COUNT(*) FROM sync_outbox WHERE status IN ('PENDING', 'FAILED')")
     suspend fun countPending(): Int
 
+    @Query("SELECT COUNT(*) FROM sync_outbox WHERE status = 'CONFLICT'")
+    suspend fun countConflicts(): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM sync_outbox WHERE status = 'CONFLICT' AND entity_type = :type AND entity_id = :id AND (:company IS NULL OR company_id = :company))")
+    suspend fun hasConflict(type: String, id: String, company: String?): Boolean
+
     @Query("SELECT * FROM sync_outbox WHERE status = 'CONFLICT' ORDER BY rowid ASC")
     suspend fun conflicts(): List<SyncOutboxEntity>
 

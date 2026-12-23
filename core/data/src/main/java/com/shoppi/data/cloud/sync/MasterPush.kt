@@ -80,11 +80,13 @@ internal class MasterPush(
                     acked += group.ops.size
                 }
                 is UnitResult.Fail -> {
-                    failGroup(group.ops, result.error, now)
+                    versionWriter.inTransaction { failGroup(group.ops, result.error, now) }
                     failed += group.ops.size
                 }
                 is UnitResult.Conflict -> {
-                    group.ops.forEach { outboxDao.markConflict(it.opId, result.error) }
+                    versionWriter.inTransaction {
+                        group.ops.forEach { outboxDao.markConflict(it.opId, result.error) }
+                    }
                     conflicts += group.ops.size
                 }
                 is UnitResult.SkipLocal -> skippedLocalOnly += group.ops.size
@@ -320,7 +322,9 @@ internal class MasterPush(
         internal const val MAPPING_ERROR = "mapping"
         internal const val TRANSPORT_ERROR = "Transport"
 
-        internal fun nextAttemptAt(attempt: Int, now: Long): Long =
-            now + BACKOFF_MS[(attempt - 1).coerceIn(0, BACKOFF_MS.lastIndex)]
+        internal fun nextAttemptAt(attempt: Int, now: Long): Long {
+            val cap = BACKOFF_MS[(attempt - 1).coerceIn(0, BACKOFF_MS.lastIndex)]
+            return now + kotlin.random.Random.nextLong(cap * 4 / 5, cap + 1)
+        }
     }
 }

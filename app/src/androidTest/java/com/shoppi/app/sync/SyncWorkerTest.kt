@@ -101,12 +101,12 @@ class SyncWorkerTest {
         assertThat(gw.calls.count { it == "fetchChangeLog" }).isEqualTo(1)
     }
 
-    @Test fun containedEngineFailureIsSuccessNotCrash() {
+    @Test fun containedEngineFailureRetries() {
         link(hasSession = true)
         val gw = FakeGateway().also { it.failWith = IllegalStateException("transport") }
         val result = runBlocking { worker(hasSession = true, gw).doWork() }
 
-        assertThat(result).isEqualTo(Result.success())
+        assertThat(result).isEqualTo(Result.retry())
         assertThat(runBlocking { db.syncStateDao().getByKey(SyncStateKeys.SYNC_LAST_RESULT)?.value })
             .isEqualTo("PULL_ERROR")
     }
@@ -140,7 +140,11 @@ class SyncWorkerTest {
         }
     }
 
-    @Test fun uniqueNowEnqueueCoalescesWithReplace() {
+    @Test fun constrainedRequestsAndCoalescing() {
+        val request = SyncScheduling.request(SyncTrigger.MANUAL).workSpec
+        assertThat(request.expedited).isEqualTo(android.os.Build.VERSION.SDK_INT >= 31)
+        assertThat(request.constraints.requiredNetworkType).isEqualTo(androidx.work.NetworkType.CONNECTED)
+        assertThat(SyncScheduling.periodicRequest().workSpec.constraints.requiresBatteryNotLow()).isTrue()
         try {
             WorkManagerTestInitHelper.initializeTestWorkManager(context)
         } catch (_: Exception) {
@@ -167,12 +171,12 @@ class SyncWorkerTest {
                 checkNotNull(SyncScheduling.enqueueNow(context, trigger)).result
                     .get(10, java.util.concurrent.TimeUnit.SECONDS)
             }
-            enqueue(SyncTrigger.MANUAL)
+            enqueue(SyncTrigger.FOREGROUND)
             val firstId = infos().single().id
             enqueue(SyncTrigger.CONNECTIVITY)
             val second = infos()
             assertThat(second).hasSize(1) // unique name coalesced
-            assertThat(second[0].id).isNotEqualTo(firstId) // REPLACE, not KEEP
+            assertThat(second[0].id).isEqualTo(firstId)
         }
     }
 

@@ -5,6 +5,20 @@ import org.junit.Test
 
 /** M23 T8 pure scheduling decisions (no WorkManager/Robolectric needed). */
 class SyncSchedulingTest {
+    @Test fun delayedValidationAndManualExpedition() {
+        val edge = ValidationEdge()
+        assertThat(edge.update(false)).isFalse()
+        assertThat(edge.update(true)).isTrue()
+        assertThat(edge.update(true)).isFalse()
+        assertThat(edge.update(false)).isFalse()
+        assertThat(edge.update(true)).isTrue()
+        for (sdk in listOf(26, 30, 31, 35)) {
+            for (trigger in com.shoppi.data.cloud.sync.SyncTrigger.values()) {
+                assertThat(SyncScheduling.expedite(trigger, sdk))
+                    .isEqualTo(sdk >= 31 && trigger.name == "MANUAL")
+            }
+        }
+    }
 
     @Test fun `eligibility gate requires configured AND linked`() {
         assertThat(SyncScheduling.shouldEnqueue(configured = false, eligible = true)).isFalse()

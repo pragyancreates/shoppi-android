@@ -52,6 +52,9 @@ class FinancialPushTest {
     }
 
     private class Outbox : SyncOutboxDao {
+        override suspend fun countConflicts() = conflicts().size
+        override suspend fun hasConflict(type: String, id: String, company: String?) =
+            conflicts().any { it.entityType == type && it.entityId == id && (company == null || it.companyId == company) }
         override suspend fun scanPage(after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?) =
             fakePage(after, through, now, limit, type, company)
         val rows = mutableListOf<SyncOutboxEntity>()
@@ -619,7 +622,7 @@ class FinancialPushTest {
         val row = outbox.rows.single()
         assertThat(row.status).isEqualTo("FAILED")
         assertThat(row.attemptCount).isEqualTo(1)
-        assertThat(row.nextAttemptAt).isEqualTo(now + 60_000L)
+        assertThat(row.nextAttemptAt - now in 48_000L..60_000L).isTrue()
         assertThat(row.error).isEqualTo("column receipt_allocations.receipt_id does not exist")
         assertThat(row.error).doesNotContain("mapping")
         assertThat(writer.restamps).isEmpty()

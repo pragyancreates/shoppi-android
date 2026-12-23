@@ -168,7 +168,7 @@ class SettingsViewModel internal constructor(
         SyncStatusSnapshot(null, null, null, 0, 0, false)
     },
     private val syncConflicts: suspend () -> List<SyncReportRow> = { emptyList() },
-    private val syncNow: () -> Unit = {},
+    private val syncNow: suspend () -> Unit = {},
     private val retryOp: suspend (String) -> Unit = {},
     private val discardUpload: suspend (String) -> Unit = {},
     private val resolveVersionConflict: suspend (String) -> Boolean = { false },
@@ -217,7 +217,7 @@ class SettingsViewModel internal constructor(
             SyncStatusSnapshot(null, null, null, 0, 0, false)
         },
         syncConflicts: suspend () -> List<SyncReportRow> = { emptyList() },
-        syncNow: () -> Unit = {},
+        syncNow: suspend () -> Unit = {},
         retryOp: suspend (String) -> Unit = {},
         discardUpload: suspend (String) -> Unit = {},
         resolveVersionConflict: suspend (String) -> Boolean = { false },
@@ -2316,6 +2316,7 @@ class SettingsViewModel internal constructor(
                         linkedCompanyName = snapshot.linkedCompanyName
                             ?: current.cloud.companyName.takeIf { it.isNotBlank() },
                         lastSyncedLabel = snapshot.lastSyncAtMillis?.let(::syncTimeLabel) ?: "Not synced yet",
+                        lastAttemptLabel = snapshot.lastAttemptAtMillis?.let(::syncTimeLabel),
                         lastResultLabel = syncResultCopy(snapshot.lastResult),
                         pendingCount = snapshot.pendingCount,
                         conflictCount = snapshot.conflictCount,
