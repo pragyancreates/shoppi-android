@@ -291,3 +291,39 @@ motion, no warmups (`metrics.log`). Timing includes Compose test synchronization
 from setContent and excludes database and planning work. Heap samples are
 instantaneous, without forced GC. Paper counts are visible semantics nodes.
 No retained-object, frame, SQL timing, speedup or cross-device conclusion.
+
+## QA08 · ticket 56 · Android packaging
+
+Base `cb58333785ad52045c624f1c17024dee671bb1ed`; read-only web reference
+`2533a26c11167bf1182f448e7d65c46a3e982e55`. Signing and manifest policy have
+no web equivalent. No UI, motion or business logic changed.
+
+The former check matched command-line spelling. The new guard rejects missing
+credentials while resolving APK and bundle producer dependencies. Recheck
+producer names on AGP upgrades. Release safety uses a disposable CI keystore,
+compares the APK signer to its certificate and verifies the AAB against the
+same trusted alias. No artifact upload. Production identity remains unverified.
+
+CameraX and bundled ML Kit decode locally. Network permissions serve M22
+authentication/import and M23 two-way sync. Debug and benchmark have their
+own profiling overlays. Physical scanner and authenticated cloud smoke tests
+are deferred at owner request. No device or performance measurements.
+
+- `a4523f7`: initial workflow cancelled; no baseline verdict.
+- `828a5230fc0d056af1106ead1eb7ab883e339559`:
+  [JVM tests](https://github.com/pragyancreates/shoppi-android/actions/runs/51357884097) passed.
+  [Release safety](https://github.com/pragyancreates/shoppi-android/actions/runs/51357858227)
+  passed signing checks then failed on a missing local-only PowerShell script.
+  Moved backup checks into the packaged manifest inspection.
+- `a7733ab`: [inspection](https://github.com/pragyancreates/shoppi-android/actions/runs/51361113471)
+  rejected apkanalyzer's `@ref/0x…` notation. Compare its ID to the compiled
+  resource table. Observed permissions: ACCESS_NETWORK_STATE, CAMERA,
+  FOREGROUND_SERVICE, INTERNET, RECEIVE_BOOT_COMPLETED, USE_BIOMETRIC,
+  USE_FINGERPRINT, WAKE_LOCK and the app's dynamic receiver permission.
+- `710b9a8`: [Release safety](https://github.com/pragyancreates/shoppi-android/actions/runs/51364142060)
+  passed on retry after Kotlin plugin resolution failed. Six unsigned requests
+  rejected, debug and benchmark built, direct and aggregate APK/AAB signatures
+  verified, R8 mapping and barcode registrar present. Packaged APK checks
+  passed for permissions, backup flags, five cache paths and absence of
+  profiling/debugging. Both APK SHA-256 values:
+  `698c67caedf04113f1c82c30210d06084281d3de028342f80fdef3cc4635e63e`.

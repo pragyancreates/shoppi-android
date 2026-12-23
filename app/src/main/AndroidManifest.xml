@@ -4,10 +4,8 @@
 
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
-    <!-- M22 cloud sign-in/cutover: authenticated reads only (spec §5, §8).
-         Audit S11 stripped these for a local-first build; M22 cloud sync
-         requires authenticated network access, so both stay declared
-         (no tools:node="remove"). ML Kit decoding itself is on-device. -->
+    <!-- M22 sign-in and import plus M23 authenticated two-way sync require
+         network access. Bundled ML Kit barcode decoding runs on-device. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -21,8 +19,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Shoppi">
 
-        <!-- profileable is a Macrobenchmark-only affordance: it now lives in
-             app/src/debug/AndroidManifest.xml so release never ships it. -->
+        <!-- Only debug and benchmark overlays enable shell profiling. -->
 
         <activity
             android:name=".MainActivity"
