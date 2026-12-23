@@ -1,6 +1,9 @@
 package com.shoppi.app.documents
 
 import android.os.Debug
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import androidx.activity.compose.setContent
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
@@ -18,6 +21,42 @@ class DocumentWindowTest {
     @Test fun single() = measure(1)
     @Test fun twenty() = measure(20)
     @Test fun hundred() = measure(100)
+
+    @Test fun rotateOnMiddlePage() {
+        val document = buildInvoiceDocument(InvoiceFixtures().intraDetail())
+        val base = planInvoicePages(document)
+        val plan = base.copy(pages = List(20) {
+            base.pages.single().copy(pageNumber = it + 1, pageCount = 20)
+        })
+        val scenario = compose.activityRule.scenario
+        lateinit var zoom: ShoppiDocumentZoomState
+        fun render() {
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    ShoppiTheme(darkTheme = false) {
+                        zoom = rememberShoppiDocumentZoomState()
+                        InvoiceDocumentSheet(document, plan, zoomState = zoom)
+                    }
+                }
+            }
+            compose.waitForIdle()
+        }
+        render()
+        compose.runOnIdle { zoom.applyZoom(2f) }
+        compose.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(9)
+        compose.onNodeWithTag("documentPage-10").assertIsDisplayed()
+        val original = compose.activity
+        val portrait = original.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        scenario.onActivity {
+            it.requestedOrientation = if (portrait) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        compose.waitUntil(15_000) { original.isDestroyed }
+        render()
+        check((compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) != portrait)
+        compose.onNodeWithTag("documentPage-10").assertIsDisplayed()
+        compose.runOnIdle { check(zoom.zoom == 2f) }
+    }
 
     // Repeat a real planned sheet to isolate composition from pagination and I/O.
     private fun measure(count: Int) {
@@ -41,6 +80,9 @@ class DocumentWindowTest {
         val native = Debug.getNativeHeapAllocatedSize()
         val papers = compose.onAllNodesWithTag(DocumentPreviewPaperTestTag).fetchSemanticsNodes().size
         android.util.Log.i("PF08", "pages=$count firstMs=$elapsed heap=$heap native=$native papers=$papers")
+        val viewport = compose.onNodeWithTag(DocumentPreviewTestTag).fetchSemanticsNode().size
+        val visible = kotlin.math.ceil(viewport.height / (viewport.width * 1.414)).toInt()
+        check(papers in 1..(visible + 1)) { "Expected viewport plus lookahead, found $papers sheets" }
         if (count == 1) return
         compose.onNodeWithTag("documentPage-$count").assertDoesNotExist()
         compose.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(count - 1)
