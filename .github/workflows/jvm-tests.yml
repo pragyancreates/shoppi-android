@@ -55,7 +55,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: scanner-tests
-          path: core/scanner/build/outputs/apk/androidTest/debug/*.apk
+          path: core/scanner/build/outputs/apk/androidTest/debug/
           if-no-files-found: error
           retention-days: 1
 

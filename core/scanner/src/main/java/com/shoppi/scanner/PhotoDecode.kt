@@ -133,10 +133,10 @@ private suspend fun detectAndRecycle(bitmap: Bitmap, detector: BarcodeDetector):
  * the orientation path directly; [decodePhoto] uses it unchanged.
  */
 internal fun preparePhotoBitmap(openStream: () -> InputStream?): Bitmap? {
-    val decoded = runCatching {
+    val decoded = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         var sampleSize = 1
         val longEdge = maxOf(bounds.outWidth, bounds.outHeight)
@@ -144,16 +144,23 @@ internal fun preparePhotoBitmap(openStream: () -> InputStream?): Bitmap? {
 
         val options = BitmapFactory.Options().also { it.inSampleSize = sampleSize }
         openStream()?.use { BitmapFactory.decodeStream(it, null, options) }
-    }.getOrNull() ?: return null
+    } catch (_: java.io.IOException) {
+        null
+    } ?: return null
 
-    val orientation = runCatching {
+    val orientation = try {
         openStream()?.use { stream ->
             ExifInterface(stream).getAttributeInt(
                 ExifInterface.TAG_ORIENTATION,
                 ExifInterface.ORIENTATION_NORMAL,
             )
         } ?: ExifInterface.ORIENTATION_NORMAL
-    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    } catch (_: java.io.IOException) {
+        ExifInterface.ORIENTATION_NORMAL
+    } catch (e: Exception) {
+        decoded.recycle()
+        throw e
+    }
 
     return applyOrientation(decoded, orientation)
 }

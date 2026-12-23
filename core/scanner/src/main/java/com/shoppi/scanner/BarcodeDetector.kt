@@ -37,6 +37,17 @@ import kotlin.coroutines.suspendCoroutine
 
 private const val TAG = "MlKitBarcodeDetector"
 
+internal fun <T : Any> bindAvailableCamera(bind: (back: Boolean) -> T): T? =
+    try {
+        bind(true)
+    } catch (_: Exception) {
+        try {
+            bind(false)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
 /**
  * Barcode detection seam: live frames as a flow, plus a still-image path
  * for photo decode. Sheets dedupe/pause on detections; implementations
@@ -188,23 +199,14 @@ class MlKitBarcodeDetector private constructor(
                 }
             // CameraX 1.7 has no DEFAULT_CAMERA selector; back-preferred
             // bind with front fallback emulates it (front-only devices).
-            camera = runCatching {
+            camera = bindAvailableCamera { back ->
                 provider.bindToLifecycle(
                     lifecycleOwner,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    if (back) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA,
                     preview,
                     analysis,
                 )
-            }.recoverCatching {
-                Log.w(TAG, "Back camera bind failed; falling back to front camera", it)
-                provider.bindToLifecycle(
-                    lifecycleOwner,
-                    CameraSelector.DEFAULT_FRONT_CAMERA,
-                    preview,
-                    analysis,
-                )
-            }.onFailure { error -> Log.w(TAG, "Failed to bind camera to lifecycle", error) }
-                .getOrNull()
+            }
             val bound = camera ?: return@addListener onBindFailure()
             val info = bound.cameraInfo
             val state = Observer<CameraState> {
