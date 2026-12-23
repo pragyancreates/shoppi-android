@@ -60,3 +60,44 @@ conflict actions, appearance, motion or the server contract.
 **Limits.** One hosted suite run on the rebased implementation. Real Room
 contention, live Supabase, lint, APK builds, screenshots and performance metrics
 were not exercised. Physical checks: deferred — pending device availability.
+
+## Ticket 48 · SY05/SY06 · 2026-12-23
+
+Base `d808b29`; branch `ticket-48-conflict-relink`; merge `f887ce6`.
+Web `2533a26c11167bf1182f448e7d65c46a3e982e55`: `src/hooks/useRoleSession.ts`
+validates the profile and company; `src/components/invoices/ReceiptForm.tsx`
+applies allocations to paid totals. Android records ownership in local outbox
+payloads so a receipt can push before comparing its own paid update. These
+fields stay local. Existing untagged shared stock and payment effects remain
+queued when ownership cannot be proved. Earlier post-push conflicts still
+require review; there is no automatic purge.
+
+The owner approved same-company relink for active admins and inventors.
+Initial import requires an admin. Android checks the matching live local user
+and role, then heals null company stamps and publishes status and company ID
+in one Room transaction. A missing user or role mismatch prevents relink.
+
+**Hosted evidence** (synthetic fixtures, debug JVM/Robolectric):
+
+- [ad33dac](https://github.com/pragyancreates/shoppi-android/actions/runs/51342307228)
+  failed the later-price regression on the original implementation.
+- [9fb7d01](https://github.com/pragyancreates/shoppi-android/actions/runs/51343296566)
+  passed the first implementation. [849d2f7](https://github.com/pragyancreates/shoppi-android/actions/runs/51344252639)
+  built instrumentation APKs only.
+- [88ddf2f](https://github.com/pragyancreates/shoppi-android/actions/runs/51345270728)
+  passed the full suite. SyncEngine checks scoped discard, two deliveries on
+  one order, receipt transport failure and retry, fresh snapshot bypass,
+  offline/missing rows, concurrent edits, coalesced refusal, confirmed deletion
+  and repeat attempts. CloudAuthRepository checks inactive and invalid roles,
+  matching and mismatched companies, interrupted healing and reopened state.
+- [f887ce6 post-merge gate](https://github.com/pragyancreates/shoppi-android/actions/runs/51346498328)
+  passed `:core:model:test testDebugUnitTest :app:check` and built the data and
+  database debug instrumentation APKs. This run predates ticket 53.
+
+**Limits.** An empty read alone keeps the conflict. Deletion requires a matching
+latest tombstone in a complete change-log page after the cursor. A missing or
+full page, newer pending edit or unsupported entity keeps the upload retryable.
+Settings uses the existing dialog with updated wording; layout and motion are
+unchanged. No screenshots, performance measurements or live Supabase runs.
+Samsung J810G `5db0e007`: **deferred — pending device availability** at owner
+request. Run `CloudRelinkRoomTest` and `Wave5ConvergenceRoomTest` after release.
