@@ -201,8 +201,9 @@ fun InvoiceDocumentScreen(
             try {
                 val file = withContext(Dispatchers.IO) {
                     val cacheFile = invoiceCacheFile(context, doc)
-                    cacheFile.outputStream().use { output ->
+                    com.shoppi.data.documents.writeShareFile(cacheFile) { output, signal ->
                         InvoicePdfRenderer.writePdfTo(
+                            cancellationSignal = signal,
                             context = context,
                             document = doc,
                             plan = pl,
@@ -210,7 +211,6 @@ fun InvoiceDocumentScreen(
                             pageIndices = pl.pages.indices.toList(),
                         )
                     }
-                    cacheFile
                 }
                 val contentUri = FileProvider.getUriForFile(
                     context,

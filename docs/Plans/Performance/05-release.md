@@ -18,9 +18,9 @@ See the [ticket tracker](../../../.scratch/master-plan/map.md) for document, sca
 
 ## QA03 · Isolate shared files and print jobs
 
-- [ ] Inspect all five document action helpers and adapters plus LabelPrintAdapter.
-- [ ] Give each share a unique private snapshot with a stable display name and bounded cleanup. Render and write on cancellable workers. Respect selected ranges, descriptor ownership and one terminal callback.
-- [ ] Verify two same-name customers with delayed receiver, simultaneous exports, noncontiguous print selection, mid-write cancellation, failure and actual spooler output.
+- [x] Inspect all five document action helpers and adapters plus LabelPrintAdapter.
+- [x] Give each share a unique private snapshot with a stable display name and bounded cleanup. Render and write on cancellable workers. Respect selected ranges, descriptor ownership and one terminal callback.
+- [x] Verify two same-name customers with delayed receiver, simultaneous exports, noncontiguous print selection, mid-write cancellation, failure and actual spooler output. [Samsung evidence and limits](../../verification/audit-release.md#qa03--ticket-38--printing-and-shared-documents).
 
 ## QA04 · Validate document geometry
 

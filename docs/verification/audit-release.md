@@ -1,5 +1,58 @@
 # Release verification
 
+## QA03 · ticket 38 · printing and shared documents
+
+2026-12-23. Android `c1080cf` → `f6b7bd8aab766ff50b1139406094f21992da3e00`;
+web `2533a26c11167bf1182f448e7d65c46a3e982e55` (read-only
+`CustomerStatementDialog.tsx` and `PrintBarcodeLabel.tsx`). Preserve the
+customer-facing filename, label dimensions, page renderers, UI and motion.
+Android's Print Framework supplies page ranges at write time, so each write
+stages its selection on IO before opening the PDF for streaming. This avoids
+re-parsing or rasterizing an all-pages PDF. The descriptor closes before
+completion. Cancellation checks run between pages and 4 KiB chunks; native
+PDF serialization can still finish before cancellation takes effect.
+
+Each FileProvider grant has a unique directory. On the next export of the
+same document type, remove up to 16 snapshot directories older than one day.
+Cache eviction can shorten availability; no background timer guarantees
+deletion at 24 hours. Print staging files are removed in `finally` during
+normal execution; process death can leave cache entries.
+
+Hosted [debug APK build](https://github.com/pragyancreates/shoppi-android/actions/runs/51285935297)
+passed. Correctness checks only; no latency, heap, frame or hardware printer
+claims. Device logs and artifacts are local under `.scratch/38/`.
+
+Samsung SM-J810G (`5db0e007`), API 29, 720×1480, 280 dpi, font scale
+1.1, fresh debug install with default compilation. SHA-256:
+
+- App `49B11CDAF9439F1291AE509B6F187FCB20939B7B0723FC41E055F90F538E62DE`
+- Instrumentation `2E0FD6B2FDE0DD734D4C623CB006237FED1E88E5957B69EF3135A3A7944C7666`
+
+Serial `DocumentIsolationTest` checks passed: concurrent same-name statement
+payloads read after both writes through distinct FileProvider URIs, 1/3/100
+output pages from single/sparse/all selections, cancellation after pipe
+output began, and a read-only destination failure. Each worker completion
+checked a closed descriptor and one result. These use synthetic customer
+markers and barcode labels. Samsung Save as PDF exported 1 and 100 pages
+verified with `PdfRenderer`. First one-page verification failed on an empty
+test copy; repeated after matching source and copy SHA-256. My Files also
+left empty placeholders reusing the Downloads name; saving to internal
+storage succeeded. Saved hashes:
+
+- 1: `d8454b472ee8c874186783c02fd6b10a07b05bd4d6de06544daae8c87ea5b4b5`
+- 100: `331033b5271763395866a8eb2aa473aea5e6446041f9e4516db2a7bd96c80446`
+- Pages 1 and 3 selected in the system UI (`selection.xml`), 2 pages
+  reopened: `fc9ee3ab9a597e1824c59e3e64f629f2b2d6e816f2364c268fc794fa0c3d2aa8`
+
+The new duplicate-name assertion failed on the original statement helper
+at [`48c3b54`](https://github.com/pragyancreates/shoppi-android/actions/runs/51285120985)
+on the Samsung. The [branch JVM suite](https://github.com/pragyancreates/shoppi-android/actions/runs/51287004987)
+passed on `f6b7bd8`. Both statement action and print adapter suites passed
+on the Samsung (12 tests including the regression). Ledger test APK SHA-256:
+`19C96FE8874AFD54640A4847779F5B25875DAB616687D035D7E8D7C8AEE321DB`
+before and `AB9FAB8CEE4989AAE34198CCDDF0181527883DD7DCF7F4C5B64EECE3E8E01429`
+after.
+
 ## QA04 · ticket 37 · renderer parity
 
 2026-12-23. Android `26a2e20` → `5d9d47f0182169def2a0367b4f867adcfa23aadc`;

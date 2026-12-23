@@ -21,10 +21,8 @@ import java.io.File
 internal fun invoicePdfFileName(invoiceNo: String): String =
     "Invoice_" + safeFilePart(invoiceNo, "Invoice") + ".pdf"
 
-/** Share cache file: `cacheDir/invoices/{invoicePdfFileName}` (created, overwritten by the caller). */
 internal fun invoiceCacheFile(context: Context, document: InvoiceDocument): File {
-    val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
-    return File(dir, invoicePdfFileName(document.invoiceNo))
+    return com.shoppi.data.documents.newShareFile(context, "invoices", invoicePdfFileName(document.invoiceNo))
 }
 
 /**

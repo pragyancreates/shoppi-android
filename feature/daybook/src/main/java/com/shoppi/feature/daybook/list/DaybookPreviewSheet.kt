@@ -222,8 +222,9 @@ fun DaybookPreviewSheet(
             try {
                 val file = withContext(Dispatchers.IO) {
                     val cacheFile = daybookCacheFile(context, currentFileName)
-                    cacheFile.outputStream().use { output ->
+                    com.shoppi.data.documents.writeShareFile(cacheFile) { output, signal ->
                         DaybookPdfRenderer.writePdfTo(
+                            cancellationSignal = signal,
                             context = context,
                             document = doc,
                             plan = pl,
@@ -231,7 +232,6 @@ fun DaybookPreviewSheet(
                             pageIndices = pl.pages.indices.toList(),
                         )
                     }
-                    cacheFile
                 }
                 val contentUri = FileProvider.getUriForFile(
                     context,

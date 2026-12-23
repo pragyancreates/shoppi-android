@@ -1,16 +1,11 @@
 package com.shoppi.feature.daybook.document
 
 import android.content.Context
-import android.os.Bundle
 import android.os.CancellationSignal
-import android.os.OperationCanceledException
-import android.os.ParcelFileDescriptor
-import android.print.PageRange
 import android.print.PrintAttributes
-import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
-import java.io.FileOutputStream
+import com.shoppi.data.documents.CachedPrintAdapter
 import java.io.OutputStream
 
 /**
@@ -29,56 +24,14 @@ class DaybookPrintAdapter(
     context: Context,
     private val document: DaybookDocument,
     private val plan: DaybookPlan,
-) : PrintDocumentAdapter() {
-
-    // Renderer needs a Context for Geist fonts; keep the
-    // application context so a transient Activity context passed
-    // by a caller is never retained by the print job.
-    private val appContext: Context = context.applicationContext
+) : CachedPrintAdapter(context) {
 
     init {
         require(plan.pages.isNotEmpty()) { "At least one daybook page is required." }
     }
 
-    override fun onLayout(
-        oldAttributes: PrintAttributes?,
-        newAttributes: PrintAttributes?,
-        cancellationSignal: CancellationSignal?,
-        callback: LayoutResultCallback,
-        extras: Bundle?,
-    ) {
-        if (cancellationSignal?.isCanceled == true) {
-            callback.onLayoutCancelled()
-            return
-        }
-        callback.onLayoutFinished(buildDocumentInfo(), newAttributes != oldAttributes)
-    }
-
-    override fun onWrite(
-        pages: Array<PageRange>,
-        destination: ParcelFileDescriptor,
-        cancellationSignal: CancellationSignal?,
-        callback: WriteResultCallback,
-    ) {
-        try {
-            cancellationSignal?.throwIfCanceled()
-            val indices = resolvePageIndices(pages)
-            // The framework owns destination's fd: wrap it only to
-            // write and flush; never close the stream (that would
-            // close the fd the print spooler still expects to read
-            // and close itself).
-            val output = FileOutputStream(destination.fileDescriptor)
-            writePdfTo(output, indices, cancellationSignal)
-            callback.onWriteFinished(pages)
-        } catch (e: OperationCanceledException) {
-            callback.onWriteCancelled()
-        } catch (e: Exception) {
-            callback.onWriteFailed(e.message)
-        }
-    }
-
     /** Document info reported at layout: page count == planned pages. */
-    fun buildDocumentInfo(): PrintDocumentInfo =
+    override fun buildDocumentInfo(): PrintDocumentInfo =
         PrintDocumentInfo.Builder(printJobName(document))
             .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
             .setPageCount(plan.pages.size)
@@ -89,10 +42,10 @@ class DaybookPrintAdapter(
      * [DaybookPdfRenderer.writePdfTo]. Does not close [output];
      * the caller owns the stream.
      */
-    fun writePdfTo(
+    override fun writePdfTo(
         output: OutputStream,
         pageIndices: List<Int>,
-        cancellationSignal: CancellationSignal? = null,
+        cancellationSignal: CancellationSignal?,
     ) {
         DaybookPdfRenderer.writePdfTo(
             context = appContext,
@@ -102,28 +55,6 @@ class DaybookPrintAdapter(
             pageIndices = pageIndices,
             cancellationSignal = cancellationSignal,
         )
-    }
-
-    /**
-     * Resolves spooler [pages] to renderer indexes: ALL_PAGES or
-     * empty means the whole plan; ranges clamp to the plan and
-     * `distinct` drops duplicates from overlapping ranges so no
-     * PDF page is emitted twice (M12/M13 precedent). A range set
-     * clamping to nothing falls back to the whole plan.
-     */
-    internal fun resolvePageIndices(pages: Array<PageRange>): List<Int> {
-        val allPages = plan.pages.indices.toList()
-        if (pages.isEmpty() || pages.any { it == PageRange.ALL_PAGES }) {
-            return allPages
-        }
-        val resolved = pages.flatMap { range ->
-            (maxOf(range.start, 0)..minOf(range.end, plan.pages.lastIndex)).toList()
-        }.distinct()
-        return resolved.ifEmpty { allPages }
-    }
-
-    override fun onFinish() {
-        // Nothing to release: each write builds and closes its document.
     }
 
     companion object {

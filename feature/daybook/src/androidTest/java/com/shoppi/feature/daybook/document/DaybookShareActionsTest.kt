@@ -65,7 +65,7 @@ class DaybookShareActionsTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val fileName = daybookPdfFileName("2026-12-01", "2026-12-14")
         val file = daybookCacheFile(context, fileName)
-        assertThat(file.parentFile?.canonicalPath)
+        assertThat(file.parentFile?.parentFile?.canonicalPath)
             .isEqualTo(File(context.cacheDir, "daybook").canonicalPath)
         assertThat(file.parentFile?.isDirectory).isTrue()
         assertThat(file.name).isEqualTo("Daybook_2026-12-01_2026-12-14.pdf")
@@ -123,6 +123,6 @@ class DaybookShareActionsTest {
         val uri = FileProvider.getUriForFile(app, authority, appCacheFile)
         assertThat(uri.scheme).isEqualTo("content")
         assertThat(uri.authority).isEqualTo("com.shoppi.app.fileprovider")
-        assertThat(uri.path).endsWith("/daybook/Daybook_2026-12-01_2026-12-14.pdf")
+        assertThat(uri.path).endsWith("/Daybook_2026-12-01_2026-12-14.pdf")
     }
 }

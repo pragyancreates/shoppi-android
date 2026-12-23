@@ -30,10 +30,8 @@ import java.io.File
 internal fun daybookPdfFileName(fromIso: String?, toIso: String?): String =
     "Daybook_${fromIso ?: "All"}_${toIso ?: "All"}.pdf"
 
-/** Share cache file: `cacheDir/daybook/{fileName}` (created, overwritten by the caller). */
 internal fun daybookCacheFile(context: Context, fileName: String): File {
-    val dir = File(context.cacheDir, "daybook").apply { mkdirs() }
-    return File(dir, fileName)
+    return com.shoppi.data.documents.newShareFile(context, "daybook", fileName)
 }
 
 /**

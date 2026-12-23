@@ -199,8 +199,9 @@ fun ReceiptDocumentScreen(
             try {
                 val file = withContext(Dispatchers.IO) {
                     val cacheFile = receiptCacheFile(context, doc)
-                    cacheFile.outputStream().use { output ->
+                    com.shoppi.data.documents.writeShareFile(cacheFile) { output, signal ->
                         ReceiptPdfRenderer.writePdfTo(
+                            cancellationSignal = signal,
                             context = context,
                             document = doc,
                             plan = pl,
@@ -208,7 +209,6 @@ fun ReceiptDocumentScreen(
                             pageIndices = pl.pages.indices.toList(),
                         )
                     }
-                    cacheFile
                 }
                 val contentUri = FileProvider.getUriForFile(
                     context,

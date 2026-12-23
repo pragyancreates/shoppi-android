@@ -49,7 +49,7 @@ class LabelPrintTest {
 
     @Test
     fun layoutReportsOnePagePerLabel() {
-        val adapter = LabelPrintAdapter(threeItems())
+        val adapter = LabelPrintAdapter(ApplicationProvider.getApplicationContext(), threeItems())
         assertThat(adapter.buildDocumentInfo().pageCount).isEqualTo(3)
     }
 
@@ -58,7 +58,7 @@ class LabelPrintTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val file = File.createTempFile("shoppi-labels", ".pdf", context.cacheDir)
         try {
-            val adapter = LabelPrintAdapter(threeItems())
+            val adapter = LabelPrintAdapter(ApplicationProvider.getApplicationContext(), threeItems())
             FileOutputStream(file).use { output ->
                 adapter.writePdfTo(output, listOf(0, 1, 2))
             }
@@ -98,10 +98,10 @@ class LabelPrintTest {
     @Test
     fun adapterRejectsEmptyAndUnprintableValues() {
         assertThrows(IllegalArgumentException::class.java) {
-            LabelPrintAdapter(emptyList())
+            LabelPrintAdapter(ApplicationProvider.getApplicationContext(), emptyList())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            LabelPrintAdapter(
+            LabelPrintAdapter(ApplicationProvider.getApplicationContext(),
                 listOf(LabelItem(name = "Bad", sku = "STK-BAD", barcodeValue = "ABC\u00e9")),
             )
         }
@@ -147,7 +147,7 @@ class LabelPrintTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val file = File.createTempFile("shoppi-labels-long", ".pdf", context.cacheDir)
         try {
-            val adapter = LabelPrintAdapter(
+            val adapter = LabelPrintAdapter(ApplicationProvider.getApplicationContext(),
                 listOf(
                     LabelItem(
                         name = "A Very Long Item Name That Exceeds The Label Width",
