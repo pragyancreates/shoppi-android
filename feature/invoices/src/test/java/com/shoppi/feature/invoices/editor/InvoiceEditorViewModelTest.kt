@@ -435,6 +435,17 @@ class InvoiceEditorViewModelTest {
             .contains("allowed slab")
     }
 
+    @Test fun oversizedProductBlocksPreviewAndSave() {
+        val fake = FakeEditor()
+        val vm = fake.validViewModel()
+        vm.onLineFieldChange(vm.uiState.value.lines.first().key, quantityText = "10000000", rateText = "10000000000")
+        assertThat(vm.uiState.value.totals.computable).isFalse()
+        vm.save()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat((vm.uiState.value.outcome as InvoiceSaveOutcome.Failed).fieldErrors).isNotEmpty()
+        assertThat(fake.savedInputs).isEmpty()
+    }
+
     @Test fun invalidQuantityDiscountAndBuyerBlockSave() {
         val fake = FakeEditor()
         val vm = fake.newViewModel()

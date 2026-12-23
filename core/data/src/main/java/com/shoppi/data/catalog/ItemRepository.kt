@@ -15,6 +15,7 @@ import com.shoppi.database.entity.CategoryEntity
 import com.shoppi.database.entity.CompanyCustomPresetEntity
 import com.shoppi.database.entity.StockItemEntity
 import com.shoppi.database.entity.StockMovementEntity
+import com.shoppi.model.Money
 import com.shoppi.model.Quantity
 import com.shoppi.model.auth.Permission
 import com.shoppi.model.auth.Role
@@ -179,6 +180,10 @@ class ItemRepository(
         if (input.gstRatePercent < 0) {
             errors["gstRatePercent"] = GST_NEGATIVE_MESSAGE
         }
+        if (input.currentStock.milli > Quantity.MAX_CATALOG_MILLI) errors["currentStock"] = "Current stock is too large"
+        if ((input.reorderPoint?.milli ?: 0L) > Quantity.MAX_CATALOG_MILLI) errors["reorderPoint"] = "Reorder point is too large"
+        if (input.costPrice.paise > Money.MAX_DOCUMENT_PAISE) errors["costPrice"] = "Cost price is too large"
+        if (input.sellingPrice.paise > Money.MAX_DOCUMENT_PAISE) errors["sellingPrice"] = "Selling price is too large"
         if (input.currentStock.milli < 0) {
             errors["currentStock"] = "Current stock cannot be negative"
         }
@@ -390,15 +395,19 @@ class ItemRepository(
                     if (gst < 0) errors["gstRatePercent"] = GST_NEGATIVE_MESSAGE
                 }
                 patch.currentStock?.let { stock ->
+                    if (stock.milli > Quantity.MAX_CATALOG_MILLI) errors["currentStock"] = "Current stock is too large"
                     if (stock.milli < 0) errors["currentStock"] = "Current stock cannot be negative"
                 }
                 patch.reorderPoint?.let { reorder ->
+                    if (reorder.milli > Quantity.MAX_CATALOG_MILLI) errors["reorderPoint"] = "Reorder point is too large"
                     if (reorder.milli < 0) errors["reorderPoint"] = "Reorder point cannot be negative"
                 }
                 patch.costPrice?.let { cost ->
+                    if (cost.paise > Money.MAX_DOCUMENT_PAISE) errors["costPrice"] = "Cost price is too large"
                     if (cost.paise < 0) errors["costPrice"] = "Cost price cannot be negative"
                 }
                 patch.sellingPrice?.let { selling ->
+                    if (selling.paise > Money.MAX_DOCUMENT_PAISE) errors["sellingPrice"] = "Selling price is too large"
                     if (selling.paise < 0) errors["sellingPrice"] = "Selling price cannot be negative"
                 }
                 var patchedSku: String? = null
@@ -701,8 +710,8 @@ class ItemRepository(
                         ItemFailure.VALIDATION, STOCK_NOT_TRACKED_MESSAGE,
                     )
                 }
-                if (newStock.milli < 0) {
-                    val message = "Current stock cannot be negative"
+                if (newStock.milli !in 0..Quantity.MAX_CATALOG_MILLI) {
+                    val message = if (newStock.milli < 0) "Current stock cannot be negative" else "Current stock is too large"
                     return@inTransaction ItemResult.Failure(
                         ItemFailure.VALIDATION, message, mapOf("currentStock" to message),
                     )

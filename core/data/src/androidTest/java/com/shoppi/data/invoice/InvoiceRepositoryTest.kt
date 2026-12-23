@@ -750,6 +750,13 @@ class InvoiceRepositoryTest {
         assertThat(serialsOver).isInstanceOf(InvoiceResult.Error::class.java)
         assertThat((serialsOver as InvoiceResult.Error).code).isEqualTo(InvoiceErrorCode.VALIDATION)
 
+        val half = line(rateInclusivePaise = 500_000_000_000_000L)
+        val oversized = repository.saveInvoice(
+            SEED_ID, Role.ADMIN,
+            saveInput(key = "sum", amountPaidPaise = 0L, buyer = buyer(name = "New Buyer"), lines = listOf(half, half)),
+        )
+        assertThat((oversized as InvoiceResult.Error).code).isEqualTo(InvoiceErrorCode.VALIDATION)
+
         assertThat(countRows("invoices")).isEqualTo(0)
         assertThat(countRows("parties")).isEqualTo(0)
         assertThat(countRows("stock_movements")).isEqualTo(0)

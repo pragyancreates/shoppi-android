@@ -79,11 +79,13 @@ private fun roundToPaise(value: BigDecimal): Long = value
  * differ from the rounded total GST by a paise; that quirk is preserved.
  */
 fun computeLineTax(input: TaxLineInput, interState: Boolean): TaxLineResult {
+    require(input.rateInclusive.paise <= Money.MAX_DOCUMENT_PAISE)
     val percent = input.gstRate.percent
     val grossPaise = BigDecimal(input.rateInclusive.paise)
         .multiply(BigDecimal(input.quantity))
         .multiply(BigDecimal((10_000 - input.discountBps).toLong()))
         .divide(BigDecimal(10_000L))
+    require(grossPaise.setScale(0, RoundingMode.HALF_UP) <= BigDecimal.valueOf(Money.MAX_DOCUMENT_PAISE))
     val taxablePaiseExact = grossPaise
         .multiply(BigDecimal(100))
         .divide(BigDecimal(100 + percent), DIVISION_CONTEXT)
@@ -107,18 +109,24 @@ fun computeLineTax(input: TaxLineInput, interState: Boolean): TaxLineResult {
         cgst = cgst,
         sgst = sgst,
         igst = igst,
-        lineTotal = taxable + cgst + sgst + igst,
+        lineTotal = (taxable + cgst + sgst + igst).also { require(it.paise <= Money.MAX_DOCUMENT_PAISE) },
         gstRate = input.gstRate,
     )
 }
 
 fun sumProcessedTax(lines: List<TaxLineResult>): ProcessedTaxTotals {
-    val taxable = lines.fold(Money.ZERO) { acc, line -> acc + line.taxable }
-    val cgst = lines.fold(Money.ZERO) { acc, line -> acc + line.cgst }
-    val sgst = lines.fold(Money.ZERO) { acc, line -> acc + line.sgst }
-    val igst = lines.fold(Money.ZERO) { acc, line -> acc + line.igst }
+    fun sum(field: (TaxLineResult) -> Money) = lines.fold(Money.ZERO) { acc, line ->
+        val amount = field(line)
+        require(amount.paise in 0..(Money.MAX_DOCUMENT_PAISE - acc.paise))
+        acc + amount
+    }
+    val taxable = sum { it.taxable }
+    val cgst = sum { it.cgst }
+    val sgst = sum { it.sgst }
+    val igst = sum { it.igst }
     val rawGrandTotal = taxable + cgst + sgst + igst
     val grandTotal = rawGrandTotal.roundToRupee()
+    require(grandTotal.paise <= Money.MAX_DOCUMENT_PAISE)
     return ProcessedTaxTotals(
         taxable = taxable,
         cgst = cgst,

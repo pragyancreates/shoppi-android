@@ -99,6 +99,7 @@ sealed interface InvoiceSaveOutcome {
  * errors carry the reasons.
  */
 data class InvoiceTotalsPreview(
+    val exceedsLimit: Boolean = false,
     val computable: Boolean = false,
     val taxablePaise: Long = 0,
     val cgstPaise: Long = 0,

@@ -41,7 +41,9 @@ import com.shoppi.model.purchase.PurchaseOrderReceiptLine
 import com.shoppi.model.purchase.PurchaseOrderStatus
 import com.shoppi.model.purchase.formatReceiptVoucherNumber
 import com.shoppi.model.purchase.nextPurchaseOrderNumber
-import com.shoppi.model.purchase.purchaseOrderLineTotalPaise
+import com.shoppi.model.purchase.MAX_PO_MILLI
+import com.shoppi.model.purchase.PO_LIMIT_ERROR
+import com.shoppi.model.purchase.checkedPurchaseLine
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
@@ -525,7 +527,16 @@ class PurchaseOrderRepository(
             val aggregatedQty = LinkedHashMap<String, Long>()
             for (line in input.lines) {
                 val lineId = line.purchaseOrderItemId.trim()
-                aggregatedQty[lineId] = (aggregatedQty[lineId] ?: 0L) + line.quantityMilli
+                val previous = aggregatedQty[lineId] ?: 0L
+                if (line.quantityMilli <= 0L) {
+                    return@inTransaction PurchaseOrderResult.Failure(
+                        PurchaseFailure.VALIDATION, "Quantity must be greater than 0.",
+                    )
+                }
+                if (line.quantityMilli > MAX_PO_MILLI - previous) {
+                    return@inTransaction PurchaseOrderResult.Failure(PurchaseFailure.VALIDATION, PO_LIMIT_ERROR)
+                }
+                aggregatedQty[lineId] = previous + line.quantityMilli
             }
             val prepared = mutableListOf<PreparedReceiveLine>()
             var totalAmountPaise = 0L
@@ -533,11 +544,6 @@ class PurchaseOrderRepository(
                 if (lineId.isEmpty()) {
                     return@inTransaction PurchaseOrderResult.Failure(
                         PurchaseFailure.VALIDATION, "Purchase order line is required.",
-                    )
-                }
-                if (quantityMilli <= 0L) {
-                    return@inTransaction PurchaseOrderResult.Failure(
-                        PurchaseFailure.VALIDATION, "Quantity must be greater than 0.",
                     )
                 }
                 val poLine = purchaseOrderItemDaoTx.getById(companyId, lineId)
@@ -554,7 +560,8 @@ class PurchaseOrderRepository(
                     )
                 }
                 // Unit costs always come from the PO line (mig 00047:200-206).
-                val lineTotalPaise = purchaseOrderLineTotalPaise(quantityMilli, poLine.unitCostPaise)
+                val lineTotalPaise = checkedPurchaseLine(quantityMilli, poLine.unitCostPaise, totalAmountPaise)
+                    ?: return@inTransaction PurchaseOrderResult.Failure(PurchaseFailure.VALIDATION, PO_LIMIT_ERROR)
                 totalAmountPaise += lineTotalPaise
                 prepared.add(
                     PreparedReceiveLine(
@@ -1055,6 +1062,7 @@ class PurchaseOrderRepository(
             )
         }
         val prepared = mutableListOf<PreparedPoLine>()
+        var subtotal = 0L
         for (line in lines) {
             if (line.itemId.isBlank()) {
                 return LinesOutcome.Err(
@@ -1088,13 +1096,14 @@ class PurchaseOrderRepository(
                     ),
                 )
             }
+            val amount = checkedPurchaseLine(line.quantityOrderedMilli, line.unitCostPaise, subtotal)
+                ?: return LinesOutcome.Err(PurchaseOrderResult.Failure(PurchaseFailure.VALIDATION, PO_LIMIT_ERROR))
+            subtotal += amount
             prepared.add(
                 PreparedPoLine(
                     input = line,
                     item = item,
-                    lineTotalPaise = purchaseOrderLineTotalPaise(
-                        line.quantityOrderedMilli, line.unitCostPaise,
-                    ),
+                    lineTotalPaise = amount,
                 ),
             )
         }

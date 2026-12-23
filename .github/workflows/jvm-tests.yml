@@ -7,6 +7,10 @@ on:
     paths-ignore: ['docs/**']
   workflow_dispatch:
     inputs:
+      integrated_gate:
+        description: Build both T4 instrumentation APKs and run app checks alongside JVM tests
+        type: boolean
+        default: false
       list_search_apks:
         description: Build Daybook, Ledgers and Parties instrumentation APKs
         type: boolean
@@ -49,11 +53,23 @@ jobs:
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
 
+      - if: inputs.integrated_gate
+        run: ./gradlew :core:data:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest --max-workers=2 --console=plain
+      - if: inputs.integrated_gate
+        uses: actions/upload-artifact@v4
+        with:
+          name: integrated-tests
+          path: |
+            core/data/build/outputs/apk/androidTest/debug/*.apk
+            core/database/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Run model and Android debug JVM suites
         if: ${{ !inputs.data_apk && !inputs.buyer_apks && !inputs.invoice_apk }}
         id: tests
         run: >-
-          ./gradlew :core:model:test testDebugUnitTest
+          ./gradlew :core:model:test testDebugUnitTest ${{ inputs.integrated_gate && ':app:check' || '' }}
           --no-daemon --no-build-cache --no-configuration-cache
           --max-workers=2 --continue --console=plain
 

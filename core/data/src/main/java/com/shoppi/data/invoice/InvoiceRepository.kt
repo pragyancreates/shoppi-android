@@ -249,17 +249,25 @@ class InvoiceRepository(
 
             // ---- recompute + range + selected-party validity (step 3) ----
             val taxResults = prepared.map { prep ->
-                computeLineTax(
-                    TaxLineInput(
-                        quantity = prep.input.quantity,
-                        rateInclusive = Money(prep.input.rateInclusivePaise),
-                        discountBps = prep.input.discountBps,
-                        gstRate = GstRate(prep.input.gstRatePercent),
-                    ),
-                    interState,
-                )
+                try {
+                    computeLineTax(
+                        TaxLineInput(
+                            quantity = prep.input.quantity,
+                            rateInclusive = Money(prep.input.rateInclusivePaise),
+                            discountBps = prep.input.discountBps,
+                            gstRate = GstRate(prep.input.gstRatePercent),
+                        ),
+                        interState,
+                    )
+                } catch (_: IllegalArgumentException) {
+                    return@inTransaction validationError("Invoice line exceeds the permitted amount.")
+                }
             }
-            val totals = sumProcessedTax(taxResults)
+            val totals = try {
+                sumProcessedTax(taxResults)
+            } catch (_: IllegalArgumentException) {
+                return@inTransaction validationError("Invoice total exceeds the permitted amount.")
+            }
             val identity = validateInvoiceTotals(
                 InvoiceTotalsInput(
                     header = InvoiceTotalsHeader(

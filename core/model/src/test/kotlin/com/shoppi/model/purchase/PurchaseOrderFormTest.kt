@@ -16,6 +16,23 @@ import java.math.RoundingMode
  * client formula.
  */
 class PurchaseOrderFormTest {
+    @Test fun `server limits apply to fields rounded products and summed lines`() {
+        val max = PurchaseOrderFormLine("a", "a", 1000, 999_999_999_999_999L)
+        assertThat(validatePurchaseOrderForm(formState(lines = listOf(max)))).isNull()
+        assertThat(purchaseOrderFormTotalPaise(formState(lines = listOf(max)))).isEqualTo(999_999_999_999_999L)
+        val extra = PurchaseOrderFormLine("b", "b", 500, 1)
+        for (lines in listOf(
+            listOf(max, extra),
+            listOf(max.copy(quantityOrderedMilli = 1001)),
+            listOf(max.copy(quantityOrderedMilli = Long.MAX_VALUE, unitCostPaise = 0)),
+            listOf(extra.copy(unitCostPaise = 1_000_000_000_000_000L)),
+        )) {
+            val state = formState(lines = lines)
+            assertThat(validatePurchaseOrderForm(state)).isNotNull()
+            assertThat(purchaseOrderFormTotalPaise(state)).isNull()
+        }
+    }
+
 
     private val webPo = PurchaseOrder(
         id = "po-1",

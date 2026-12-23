@@ -1,5 +1,6 @@
 package com.shoppi.model.purchase
 
+import com.shoppi.model.Money
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -68,7 +69,10 @@ fun addOrIncrementPurchaseOrderLine(
     if (existingIndex >= 0) {
         return lines.mapIndexed { index, line ->
             if (index == existingIndex) {
-                line.copy(quantityOrderedMilli = line.quantityOrderedMilli + quantityMilli)
+                val current = line.quantityOrderedMilli
+                line.copy(quantityOrderedMilli = if (quantityMilli in 0..(MAX_PO_MILLI - current)) {
+                    current + quantityMilli
+                } else MAX_PO_MILLI + 1)
             } else {
                 line
             }
@@ -94,15 +98,28 @@ fun validatePurchaseOrderForm(state: PurchaseOrderFormState): String? {
     if (state.lines.any { it.unitCostPaise < 0 }) {
         return "Unit cost cannot be negative."
     }
+    if (purchaseOrderFormTotalPaise(state) == null) return PO_LIMIT_ERROR
     return null
+}
+
+const val PO_LIMIT_ERROR = "Purchase order exceeds the permitted amount."
+const val MAX_PO_MILLI = 999_999_999_999_999L // numeric(15,3)
+
+fun checkedPurchaseLine(quantityMilli: Long, unitCostPaise: Long, subtotal: Long = 0): Long? {
+    if (quantityMilli !in 1..MAX_PO_MILLI || unitCostPaise !in 0..Money.MAX_DOCUMENT_PAISE) return null
+    val rounded = roundedPurchaseLine(quantityMilli, unitCostPaise)
+    if (rounded > BigDecimal.valueOf(Money.MAX_DOCUMENT_PAISE - subtotal)) return null
+    return rounded.longValueExact()
 }
 
 /** `quantityMilli x unitCostPaise / 1000`, HALF_UP to whole paise, overflow-safe. */
 fun purchaseOrderLineTotalPaise(quantityMilli: Long, unitCostPaise: Long): Long =
+    roundedPurchaseLine(quantityMilli, unitCostPaise).longValueExact()
+
+private fun roundedPurchaseLine(quantityMilli: Long, unitCostPaise: Long) =
     BigDecimal.valueOf(quantityMilli)
         .multiply(BigDecimal.valueOf(unitCostPaise))
         .divide(BigDecimal.valueOf(1_000L), 0, RoundingMode.HALF_UP)
-        .longValueExact()
 
 /**
  * Round [milli] UP to a whole-unit boundary (`ceil(milli / 1000) * 1000`).
@@ -116,10 +133,13 @@ fun wholeUnitsCeilMilli(milli: Long): Long =
  *  A negative unit cost is the unparseable-text sentinel (`-1`): it is
  *  still surfaced by validation, but must not render as a negative line
  *  or subtract from the displayed grand total. */
-fun purchaseOrderFormTotalPaise(state: PurchaseOrderFormState): Long =
-    state.lines
-        .filter { it.unitCostPaise >= 0L }
-        .sumOf { purchaseOrderLineTotalPaise(it.quantityOrderedMilli, it.unitCostPaise) }
+fun purchaseOrderFormTotalPaise(state: PurchaseOrderFormState): Long? {
+    var total = 0L
+    for (line in state.lines) {
+        total += checkedPurchaseLine(line.quantityOrderedMilli, line.unitCostPaise, total) ?: return null
+    }
+    return total
+}
 
 /**
  * Web `LowStockSuggestions.tsx:26-30`: `max(1 unit, ceil(deficit x 1.2))`.

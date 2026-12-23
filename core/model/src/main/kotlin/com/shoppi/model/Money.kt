@@ -34,10 +34,13 @@ data class Money(val paise: Long) {
     }
 
     companion object {
+        // PostgreSQL numeric(15,2), in paise.
+        const val MAX_DOCUMENT_PAISE = 999_999_999_999_999L
         val ZERO: Money = Money(0)
 
         fun fromRupees(value: String): Money = Money(
             BigDecimal(value)
+                .also { require(it.scale() in -16..(value.length + 3)) }
                 .setScale(2, RoundingMode.HALF_UP)
                 .movePointRight(2)
                 .longValueExact(),

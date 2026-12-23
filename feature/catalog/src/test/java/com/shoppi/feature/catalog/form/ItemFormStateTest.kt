@@ -12,6 +12,18 @@ import com.shoppi.model.preset.PresetFieldType
 import org.junit.Test
 
 class ItemFormStateTest {
+    @Test fun pricesRoundBeforeRangeCheckAndOnlyBlanksDefaultToZero() {
+        val valid = ItemFormDraftState(costPriceRaw = "9999999999999.994", sellingPriceRaw = " ")
+        val input = toItemInput(null, valid)
+        assertThat(input.costPrice.paise).isEqualTo(999_999_999_999_999L)
+        assertThat(input.sellingPrice.paise).isEqualTo(0L)
+        for (price in listOf("9999999999999.995", "100000000000000000", "1e2147483647", "9".repeat(500))) {
+            val invalid = valid.copy(costPriceRaw = price)
+            assertThat(validateItemFormDraft(null, invalid, true)).containsKey("costPrice")
+            assertThat(runCatching { toItemInput(null, invalid) }.isFailure).isTrue()
+        }
+    }
+
 
     private val television = PresetDefinition(
         key = "television", label = "Television", displayNoun = "TV",

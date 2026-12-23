@@ -54,7 +54,8 @@ fun buildReceiveRequest(
             purchaseOrderItemId = line.purchaseOrderItemId,
             quantityMilli = line.quantityMilli,
         )
-        totalPaise += purchaseOrderLineTotalPaise(line.quantityMilli, line.unitCostPaise)
+        totalPaise += checkedPurchaseLine(line.quantityMilli, line.unitCostPaise, totalPaise)
+            ?: return ReceiveRequest.Error(PO_LIMIT_ERROR)
     }
 
     if (items.isEmpty()) {

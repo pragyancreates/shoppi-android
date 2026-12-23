@@ -1330,22 +1330,33 @@ class InvoiceEditorViewModel internal constructor(
         }
         val results = state.lines.indices.map { i ->
             val (qty, rate, discount) = parsed[i]
-            computeLineTax(
-                TaxLineInput(
-                    quantity = qty!!,
-                    rateInclusive = Money(rate!!),
-                    discountBps = discount!!,
-                    gstRate = GstRate(state.lines[i].gstRatePercent),
-                ),
-                interState,
-            )
+            try {
+                computeLineTax(
+                    TaxLineInput(
+                        quantity = qty!!,
+                        rateInclusive = Money(rate!!),
+                        discountBps = discount!!,
+                        gstRate = GstRate(state.lines[i].gstRatePercent),
+                    ),
+                    interState,
+                )
+            } catch (_: IllegalArgumentException) {
+                return InvoiceTotalsPreview(exceedsLimit = true, interState = interState)
+            }
         }
-        val totals = sumProcessedTax(results)
+        val totals = try {
+            sumProcessedTax(results)
+        } catch (_: IllegalArgumentException) {
+            return InvoiceTotalsPreview(exceedsLimit = true, interState = interState)
+        }
         val grand = totals.grandTotal.paise
         val paidInput = if (!state.payLater) {
             grand
+        } else if (state.amountPaidNowText.isBlank()) {
+            0L
         } else {
-            (parseMoneyTextPaise(state.amountPaidNowText) ?: 0L).coerceIn(0L, grand)
+            parseMoneyTextPaise(state.amountPaidNowText)?.takeIf { it in 0..Money.MAX_DOCUMENT_PAISE }
+                ?.coerceAtMost(grand) ?: return InvoiceTotalsPreview(interState = interState)
         }
         val balance = grand - paidInput
         val status = when {
@@ -1473,8 +1484,9 @@ class InvoiceEditorViewModel internal constructor(
                 errors[prefix + "serviceNote"] = "Note is too long."
             }
         }
+        if (totals.exceedsLimit) errors["lines"] = "Reduce the invoice quantity or rate."
         if (state.payLater && state.amountPaidNowText.isNotBlank() &&
-            parseMoneyTextPaise(state.amountPaidNowText) == null
+            parseMoneyTextPaise(state.amountPaidNowText)?.let { it in 0..Money.MAX_DOCUMENT_PAISE } != true
         ) {
             errors["amountPaid"] = "Enter a valid amount."
         }
@@ -1492,6 +1504,7 @@ class InvoiceEditorViewModel internal constructor(
         val parsedDate = InvoiceDate.parse(state.invoiceDateText) as? InvoiceDateResult.Ok
             ?: return null
         val totals = computeTotals(state)
+        if (!totals.computable) return null
         return InvoiceSaveInput(
             draftId = state.draftId,
             idempotencyKey = state.idempotencyKey,
@@ -1516,11 +1529,11 @@ class InvoiceEditorViewModel internal constructor(
                     description = line.description,
                     modelNo = line.modelNo.trim().takeIf { it.isNotEmpty() },
                     hsnSac = line.hsnSac.trim().takeIf { it.isNotEmpty() },
-                    quantity = line.quantityText.toIntOrNull() ?: 0,
+                    quantity = line.quantityText.toIntOrNull() ?: return null,
                     unit = line.unit,
-                    rateInclusivePaise = parseMoneyTextPaise(line.rateText) ?: 0L,
+                    rateInclusivePaise = parseMoneyTextPaise(line.rateText) ?: return null,
                     gstRatePercent = line.gstRatePercent,
-                    discountBps = parseDiscountBps(line.discountPercentText) ?: 0,
+                    discountBps = parseDiscountBps(line.discountPercentText) ?: return null,
                     serials = normalizeSerials(line.serials),
                     isStockTracked = line.isStockTracked,
                     isService = line.isService,

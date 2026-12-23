@@ -381,6 +381,10 @@ class ItemRepositoryTest {
             baseInput(sku = "SKU-NEG1", costPrice = Money(-1))
         )
         assertFailure(negCost, ItemFailure.VALIDATION, "Cost price cannot be negative")
+        assertFailure(
+            repo.createItem(COMPANY, Role.ADMIN, baseInput(costPrice = Money(1_000_000_000_000_000L))),
+            ItemFailure.VALIDATION, "Cost price is too large"
+        )
         val negStock = repo.createItem(
             COMPANY, Role.ADMIN,
             baseInput(sku = "SKU-NEG2", currentStock = Quantity(-5))

@@ -405,13 +405,12 @@ class PurchaseOrderFormViewModelTest {
         assertThat(state.lines.single().unitCostPaise).isEqualTo(-1L)
         assertThat(unitCostTextFieldValue(-1L)).isEmpty()
         assertThat(unitCostTextFieldValue(state.lines.single().unitCostPaise)).isEmpty()
-        assertThat(purchaseOrderFormTotalPaise(state)).isEqualTo(0L)
+        assertThat(purchaseOrderFormTotalPaise(state)).isNull()
 
-        // A valid second line still contributes to the total; the
-        // sentinel line is excluded rather than subtracting value.
+        // A partial sum would misrepresent the document.
         viewModel.onAddItem(item(id = "item-2", costPaise = 10_000L))
         val mixed = viewModel.uiState.value.formState
-        assertThat(purchaseOrderFormTotalPaise(mixed)).isEqualTo(10_000L)
+        assertThat(purchaseOrderFormTotalPaise(mixed)).isNull()
         assertThat(validatePurchaseOrderForm(mixed)).isEqualTo("Unit cost cannot be negative.")
     }
 

@@ -190,7 +190,10 @@ private fun numericError(label: String, raw: String, quantity: Boolean): String?
         return "$label must be a number"
     }
     if (parsed.signum() < 0) return "$label cannot be negative"
-    if (quantity && Quantity.parse(text) == null) return "$label must be a number"
+    if (quantity) {
+        val value = Quantity.parse(text) ?: return "$label must be a number"
+        if (value.milli > Quantity.MAX_CATALOG_MILLI) return "$label is too large"
+    } else if (catalogPrice(text) == null) return "$label is too large"
     return null
 }
 
@@ -268,17 +271,16 @@ private fun normalizedFor(
 private fun parseQuantityOrZero(raw: String): Quantity {
     val text = raw.trim()
     if (text.isEmpty()) return Quantity(0)
-    return Quantity.parse(text) ?: Quantity(0)
+    return requireNotNull(Quantity.parse(text)?.takeIf { it.milli <= Quantity.MAX_CATALOG_MILLI })
 }
+
+private fun catalogPrice(text: String): Money? =
+    runCatching { Money.fromRupees(text) }.getOrNull()?.takeIf { it.paise in 0..Money.MAX_DOCUMENT_PAISE }
 
 private fun parseMoneyOrZero(raw: String): Money {
     val text = raw.trim()
     if (text.isEmpty()) return Money.ZERO
-    return try {
-        Money.fromRupees(text)
-    } catch (e: Exception) {
-        Money.ZERO
-    }
+    return requireNotNull(catalogPrice(text))
 }
 
 /** Web toSaveData tracking formula (preset-item-form.ts:216-218). */
@@ -310,7 +312,7 @@ fun toItemInput(preset: PresetDefinition?, draft: ItemFormDraftState): ItemInput
         unit = draft.unit.trim().takeIf { it.isNotEmpty() }
             ?: preset?.defaultUnit?.takeIf { it.isNotBlank() } ?: "Nos",
         currentStock = if (tracked) parseQuantityOrZero(draft.currentStockRaw) else Quantity(0),
-        reorderPoint = parseQuantityOrZero(draft.reorderPointRaw),
+        reorderPoint = if (tracked) parseQuantityOrZero(draft.reorderPointRaw) else null,
         costPrice = parseMoneyOrZero(draft.costPriceRaw),
         sellingPrice = parseMoneyOrZero(draft.sellingPriceRaw),
         isStockTracked = tracked,
@@ -354,8 +356,10 @@ fun toItemPatch(
         gstRatePercent = draft.gstRatePercent.takeIf { it != before.gstRatePercent },
         unit = (draft.unit.trim().takeIf { it.isNotEmpty() }
             ?: preset?.defaultUnit?.takeIf { it.isNotBlank() } ?: "Nos").takeIf { draft.unit != before.unit },
-        currentStock = parseQuantityOrZero(draft.currentStockRaw).takeIf { it.milli != opened.currentStockMilli },
-        reorderPoint = parseQuantityOrZero(draft.reorderPointRaw).takeIf { it.milli != opened.reorderPointMilli },
+        currentStock = draft.currentStockRaw.takeIf { stockFieldsVisible(preset, draft) }
+            ?.let(::parseQuantityOrZero)?.takeIf { it.milli != opened.currentStockMilli },
+        reorderPoint = draft.reorderPointRaw.takeIf { stockFieldsVisible(preset, draft) }
+            ?.let(::parseQuantityOrZero)?.takeIf { it.milli != opened.reorderPointMilli },
         costPrice = parseMoneyOrZero(draft.costPriceRaw).takeIf { it.paise != opened.costPricePaise },
         sellingPrice = parseMoneyOrZero(draft.sellingPriceRaw).takeIf { it.paise != opened.sellingPricePaise },
         isStockTracked = effectiveStockTracked(preset, draft).takeIf { it != before.isStockTracked },

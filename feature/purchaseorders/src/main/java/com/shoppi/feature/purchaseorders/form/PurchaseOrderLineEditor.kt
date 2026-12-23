@@ -28,7 +28,7 @@ import com.shoppi.designsystem.theme.withShoppiMono
 import com.shoppi.model.Quantity
 import com.shoppi.model.purchase.PurchaseOrderFormLine
 import com.shoppi.model.purchase.formatPurchaseOrderAmount
-import com.shoppi.model.purchase.purchaseOrderLineTotalPaise
+import com.shoppi.model.purchase.checkedPurchaseLine
 import com.shoppi.scanner.BarcodeDetector
 import com.shoppi.scanner.CameraAccessProvider
 import java.math.BigDecimal
@@ -52,7 +52,7 @@ import java.math.BigDecimal
 fun PurchaseOrderLineEditor(
     lines: List<PurchaseOrderFormLine>,
     itemDisplays: Map<String, ItemDisplay>,
-    totalPaise: Long,
+    totalPaise: Long?,
     viewModel: PurchaseOrderFormViewModel,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
@@ -110,7 +110,7 @@ fun PurchaseOrderLineEditor(
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Text(
-                    text = formatPurchaseOrderAmount(totalPaise),
+                    text = totalPaise?.let { formatPurchaseOrderAmount(it) }.orEmpty(),
                     style = MaterialTheme.typography.titleMedium.withShoppiMono(),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("purchaseOrderFormTotal"),
@@ -195,16 +195,8 @@ private fun PurchaseOrderLineCard(
                     Text(
                         // The -1 unparseable-cost sentinel renders blank,
                         // never a negative line total.
-                        text = if (line.unitCostPaise < 0L) {
-                            ""
-                        } else {
-                            formatPurchaseOrderAmount(
-                                purchaseOrderLineTotalPaise(
-                                    line.quantityOrderedMilli,
-                                    line.unitCostPaise,
-                                ),
-                            )
-                        },
+                        text = checkedPurchaseLine(line.quantityOrderedMilli, line.unitCostPaise)
+                            ?.let { formatPurchaseOrderAmount(it) }.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium.withShoppiMono(),
                         modifier = Modifier.testTag("purchaseOrderLineTotal-" + index),
                     )

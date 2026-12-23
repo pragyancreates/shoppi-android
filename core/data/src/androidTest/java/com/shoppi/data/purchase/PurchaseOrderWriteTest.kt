@@ -309,6 +309,10 @@ class PurchaseOrderWriteTest {
             PurchaseFailure.VALIDATION, "Unit cost must not be negative.",
         )
         assertFailure(
+            attempt(lines = List(2) { lineInput(qtyMilli = 1000L, costPaise = 500_000_000_000_000L) }),
+            PurchaseFailure.VALIDATION, "Purchase order exceeds the permitted amount.",
+        )
+        assertFailure(
             attempt(lines = listOf(lineInput(itemId = "missing-item"))),
             PurchaseFailure.ITEM_NOT_FOUND, "Purchase order item not found.",
         )
