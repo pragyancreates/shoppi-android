@@ -1,5 +1,56 @@
 # Release verification
 
+## QA04 · ticket 37 · renderer parity
+
+2026-12-23. Android `26a2e20` → `5d9d47f0182169def2a0367b4f867adcfa23aadc`;
+web `2533a26c11167bf1182f448e7d65c46a3e982e55` (reference only).
+Samsung J810G `5db0e007`, API 29, 280 dpi, font scale 1.1, fresh debug
+installs, default compilation. One serial AndroidJUnitRunner invocation per
+suite; logs in `.scratch/37/`. Same fixtures and renderer tests as `ad58734`.
+
+| [Renderer APKs, ec0c14c](https://github.com/pragyancreates/shoppi-android/actions/runs/51275126571) | Passed | APK SHA-256 |
+|---|---:|---|
+| Invoice | 7/7 | `27D4CF6D29C25490089C830774ED008461E5060341357B203046A1A6E47F7ACC` |
+| Receipt | 4/4 | `F180840C7E8159ECB269B8CF2B6F89125E3FD3F29B3EEDFD9FAFA538B4288875` |
+| Statement | 2/2 | `5DF008881D859115AE5393A70CD46C6B4DBCA06739AC08EB240C53E617E14A3D` |
+| Daybook | 3/3 | `9572D041C6DAD7E9EA5DB87A39DC135B3E4EDB06B70DCAA9719CE4C261801D1C` |
+| Purchase order | 3/3 | `0D00A176E270292C6D33D5489E72855326F8883D22321CB86F82E34EBD583C85` |
+
+`DocumentRasterTest`, app / test APK SHA-256:
+
+- [a44d958](https://github.com/pragyancreates/shoppi-android/actions/runs/51275434267)
+  current 1/1, `ED398BED59EEC19B79AAE3DA75FE8B4300DA3FCA67811F9FD71943F628A204C3` /
+  `4EA97BAEF605B65974595CC66E8D002AA51F867668AE1EAEE95F637E1F648533`.
+  Legacy attempt stalled before first file and was aborted; runner verified idle.
+- [b508028 harness on ad58734](https://github.com/pragyancreates/shoppi-android/actions/runs/51278098618)
+  1/1 with `legacy=true`, reading eager nodes without scrolling,
+  `0B1E3674ECD9E178DF479254499299004AD2D976E7C6B19F21CF1C346703DCF7` /
+  `A1CA7469A318E43198582ED924D4E179640795D0CC86E5A0D85F81C5AC0BEA4D`.
+- [5d9d47f](https://github.com/pragyancreates/shoppi-android/actions/runs/51280073663)
+  1/1, `F5F5EEC1DBA629DA625DEF48AC7A83779627EA5B95CB44EDD3B23F2472F3B814` /
+  `68A5CB6C0C1200E5D6BAE3787D43D17597E237B5BFDE6BF550C57D1F851674EA`.
+
+[First comparison](https://github.com/pragyancreates/shoppi-android/actions/runs/51279842357):
+receipt 1 page 2 grew from 1041 to 1042 layout pixels, moving two footer
+labels down one pixel. At 1.75 px/dp, rounding two 595.28 dp sheets together
+uses 2083 px; independently they use 2084. The lazy preview now preserves up
+to one pixel of final-sheet constraint deficit, avoiding cumulative clipping
+on long lists. No motion, typography, print or PDF changes.
+
+[Final comparison](https://github.com/pragyancreates/shoppi-android/actions/runs/51281542724)
+passed. [Raw captures and comparator](https://github.com/pragyancreates/shoppi-android/tree/c1c1591)
+cover all ten ticket 35 cases and totals listed below. Both PDF export and
+print adapter output matched all 19 archived PNGs byte-for-byte and every
+Poppler word, box, page count and dimension (595×842 / 420×595 pt).
+The archive lacked Compose bounds, so preview comparisons use the recaptured
+ticket 35 UI: identical page sizes, text, node sizes and page-relative
+positions rounded to screen pixels at fit width, light theme. This establishes
+per-output regression parity. Compose semantics do not measure PDF glyph
+boxes or subpixel positions. No physical printer, spooler, other density,
+motion, performance or clipping-free certification.
+[JVM on 5d9d47f](https://github.com/pragyancreates/shoppi-android/actions/runs/51280073754)
+passed on retry after Maven returned HTTP 429 for Robolectric.
+
 ## QA05 / QA06 · ticket 41 · scanner
 
 2026-12-23. Base `e7eb3de9786deb653b68f6467ef968a95a7fd819`; web
