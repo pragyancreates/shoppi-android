@@ -74,8 +74,8 @@ class PurchaseOrderDaoTest {
         assertThat(db.purchaseOrderDao().getByIdempotencyKey("company-1", "idem-po-1"))
             .isEqualTo(po)
         assertThat(db.purchaseOrderDao().getByIdempotencyKey("company-2", "idem-po-1")).isNull()
-        assertThat(db.purchaseOrderDao().listPoNumbers("company-1")).containsExactly("PO/1")
-        assertThat(db.purchaseOrderDao().listPoNumbers("company-2")).isEmpty()
+        assertThat(db.purchaseOrderDao().maxPoSequence("company-1")).isEqualTo(1)
+        assertThat(db.purchaseOrderDao().maxPoSequence("company-2")).isEqualTo(0)
         assertThat(db.purchaseOrderDao().existsByPoNumber("company-1", "PO/1")).isTrue()
         assertThat(db.purchaseOrderDao().existsByPoNumber("company-1", "PO/9")).isFalse()
         assertThat(db.purchaseOrderDao().existsByPoNumber("company-2", "PO/1")).isFalse()
@@ -122,7 +122,7 @@ class PurchaseOrderDaoTest {
         db.purchaseOrderDao().insert(tombstone)
         assertThat(db.purchaseOrderDao().getById("company-1", "po-tomb")).isNull()
         assertThat(db.purchaseOrderDao().getByIdempotencyKey("company-1", "idem-po-tomb")).isNull()
-        assertThat(db.purchaseOrderDao().listPoNumbers("company-1")).containsExactly("PO/1")
+        assertThat(db.purchaseOrderDao().maxPoSequence("company-1")).isEqualTo(1)
         assertThat(db.purchaseOrderDao().existsByPoNumber("company-1", "PO/99")).isFalse()
 
         // Receipts: numbering helpers and newest-first listing.
@@ -201,8 +201,8 @@ class PurchaseOrderDaoTest {
         db.purchaseOrderDao().insert(
             purchaseOrder(id = "po-1-c2", companyId = "company-2", poNumber = "PO/1"),
         )
-        assertThat(db.purchaseOrderDao().listPoNumbers("company-1")).containsExactly("PO/1")
-        assertThat(db.purchaseOrderDao().listPoNumbers("company-2")).containsExactly("PO/1")
+        assertThat(db.purchaseOrderDao().maxPoSequence("company-1")).isEqualTo(1)
+        assertThat(db.purchaseOrderDao().maxPoSequence("company-2")).isEqualTo(1)
         assertThat(db.purchaseOrderDao().existsByPoNumber("company-2", "PO/1")).isTrue()
     }
 

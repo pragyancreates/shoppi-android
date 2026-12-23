@@ -23,6 +23,12 @@ import kotlinx.coroutines.flow.Flow
  */
 @Dao
 interface StockItemDao {
+
+    @Update
+    suspend fun updateAll(rows: List<StockItemEntity>)
+
+    @Query("SELECT * FROM stock_items WHERE company_id = :companyId AND id IN (:ids) AND deleted_at IS NULL")
+    suspend fun getByIds(companyId: String, ids: List<String>): List<StockItemEntity>
     @Query("""
         SELECT id, name, sku, status, category_id AS categoryId, supplier_id AS supplierId,
                current_stock_milli AS currentStockMilli, reorder_point_milli AS reorderPointMilli,

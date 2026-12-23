@@ -993,7 +993,8 @@ class ItemRepository(
  * reuses the one existing Android shape for this entity (spec section
  * 9 step 9) instead of minting a second snake_case shape.
  */
-internal fun stockItemOutboxPayload(item: StockItemEntity): String = JSONObject().apply {
+internal fun stockItemOutboxPayload(item: StockItemEntity, stockSource: String? = null): String = JSONObject().apply {
+    if (stockSource != null) put("stockSource", stockSource)
     put("id", item.id)
     put("companyId", item.companyId)
     put("sku", item.sku)

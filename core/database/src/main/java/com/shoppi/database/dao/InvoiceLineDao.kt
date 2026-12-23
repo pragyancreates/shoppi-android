@@ -16,6 +16,9 @@ import com.shoppi.database.entity.InvoiceLineEntity
 @Dao
 interface InvoiceLineDao {
 
+    @Query("SELECT * FROM invoice_lines WHERE company_id = :companyId AND invoice_id IN (:ids) AND deleted_at IS NULL ORDER BY position")
+    suspend fun listForInvoices(companyId: String, ids: List<String>): List<InvoiceLineEntity>
+
     @Insert
     suspend fun insertAll(lines: List<InvoiceLineEntity>)
 

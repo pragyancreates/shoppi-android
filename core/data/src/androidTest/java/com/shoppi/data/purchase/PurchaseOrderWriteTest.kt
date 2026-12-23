@@ -717,6 +717,8 @@ class PurchaseOrderWriteTest {
         // prove rollback, not merely absence of writes.
         val failingOnSecond = OutboxWriter({
             object : SyncOutboxDao by realOutbox {
+                override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
+
                 override suspend fun insert(entry: SyncOutboxEntity) {
                     if (insertCount.incrementAndGet() == 2) {
                         throw RuntimeException("outbox boom on 2nd record")

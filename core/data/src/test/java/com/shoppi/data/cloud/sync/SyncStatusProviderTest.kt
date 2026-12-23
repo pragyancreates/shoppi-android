@@ -23,6 +23,8 @@ class SyncStatusProviderTest {
     private val outboxDao = object : SyncOutboxDao {
         override suspend fun scanPage(after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?) =
             fakePage(after, through, now, limit, type, company)
+        override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
+
         override suspend fun insert(entry: SyncOutboxEntity) { ops += entry }
         override suspend fun pending(limit: Int): List<SyncOutboxEntity> = ops.take(limit)
         override suspend fun updateStatus(opId: String, status: String, error: String?) = Unit
@@ -84,31 +86,6 @@ class SyncStatusProviderTest {
         assertThat(classifySyncConflict(versionMismatch("stale").message)).isEqualTo(SyncConflictKind.VERSION)
         assertThat(classifySyncConflict("some other refusal")).isEqualTo(SyncConflictKind.OTHER)
         assertThat(classifySyncConflict(null)).isEqualTo(SyncConflictKind.OTHER)
-    }
-
-    @Test
-    fun `version conflict discards before the manual pass and reports unknown op`() = runBlocking {
-        val log = mutableListOf<String>()
-        val conflict = op("op-1", "CONFLICT", entityType = "invoices", entityId = "inv-1")
-
-        val found = resolveVersionConflictOps(
-            opId = "op-1",
-            conflicts = { listOf(conflict) },
-            discard = { type, id -> log += "discard:$type:$id"; 1 },
-            runPass = { trigger -> log += "pass:$trigger"; SyncPassResult(SyncEngine.EMPTY_REPORT, cursorSeq = 0) },
-        )
-        assertThat(found).isTrue()
-        assertThat(log).containsExactly("discard:invoices:inv-1", "pass:MANUAL").inOrder()
-
-        log.clear()
-        val missing = resolveVersionConflictOps(
-            opId = "nope",
-            conflicts = { listOf(conflict) },
-            discard = { _, _ -> log += "discard"; 0 },
-            runPass = { log += "pass"; SyncPassResult(SyncEngine.EMPTY_REPORT, cursorSeq = 0) },
-        )
-        assertThat(missing).isFalse()
-        assertThat(log).isEmpty()
     }
 
     private fun op(

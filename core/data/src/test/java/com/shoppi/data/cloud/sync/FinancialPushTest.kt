@@ -31,6 +31,7 @@ import com.shoppi.database.entity.SyncOutboxEntity
 import com.shoppi.database.entity.SyncStateEntity
 import com.shoppi.database.entity.VoucherEntity
 import com.shoppi.data.voucher.VoucherIds
+import com.shoppi.data.voucher.MovementIds
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -55,6 +56,8 @@ class FinancialPushTest {
             fakePage(after, through, now, limit, type, company)
         val rows = mutableListOf<SyncOutboxEntity>()
         var seq = 0
+        override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
+
         override suspend fun insert(entry: SyncOutboxEntity) { rows.add(entry.copy(createdAt = (++seq).toLong())) }
         override suspend fun pending(limit: Int) = rows.filter { it.status == "PENDING" }.take(limit)
         override suspend fun updateStatus(opId: String, status: String, error: String?) {
@@ -159,7 +162,8 @@ class FinancialPushTest {
             add("recordMovementV2", "ref" to call.clientRef, "itemId" to call.itemId, "mid" to (call.clientMovementId ?: ""))
             return verdict("recordMovementV2")
         }
-        override suspend fun fetchChangeLog(companyId: String, afterSeq: Long, limit: Int) = emptyList<SyncChange>()
+        var changes = emptyList<SyncChange>()
+        override suspend fun fetchChangeLog(companyId: String, afterSeq: Long, limit: Int) = changes
         override suspend fun fetchRowsByIds(table: String, companyId: String, ids: List<String>, idColumn: String): List<JsonObject> {
             add("fetchRowsByIds", "table" to table, "ids" to ids.joinToString(","), "idColumn" to idColumn)
             return rowsFor(table, companyId, ids, idColumn)
@@ -232,10 +236,11 @@ class FinancialPushTest {
         override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
     }
 
-    private fun engine(outbox: Outbox, state: State, gw: Gateway, reader: Reader, writer: Writer) = SyncEngine(
+    private fun engine(outbox: Outbox, state: State, gw: Gateway, reader: Reader, writer: Writer,
+                       merge: MergeWriter = NoopMergeWriter) = SyncEngine(
         outboxDao = outbox, syncStateDao = state, gateway = gw, entityReader = reader,
         hasSession = { true }, clock = object : Clock { override fun nowMillis() = now },
-        financialReader = reader, financialWriter = writer, mergeWriter = NoopMergeWriter,
+        financialReader = reader, financialWriter = writer, mergeWriter = merge,
         hasLocalBusinessRows = { false },
     )
 
@@ -544,6 +549,33 @@ class FinancialPushTest {
         assertThat(report.failed).isEqualTo(1); assertThat(report.deferred).isEqualTo(1)
         assertThat(gw.calls.none { it.method == "createReceiptV2" }).isTrue()
         assertThat(outbox.rows.single { it.entityType == "receipt" }.status).isEqualTo("PENDING")
+    }
+
+    @Test
+    fun `receipt pushes before its own paid amount comparison and stays retryable on transport failure`(): Unit = runBlocking {
+        val box = Outbox()
+        val reader = Reader()
+        reader.receipts["r1"] = receipt()
+        reader.allocations["r1"] = listOf(allocation("a1", "r1", "inv1", 5000))
+        reader.invoices["inv1"] = invoice(paid = 5000)
+        box.rows.add(op("receipt", "r1"))
+        box.rows.add(op("invoice", "inv1", base = 1, payload = """{"receiptSource":"r1"}"""))
+        val gw = Gateway()
+        gw.script("createReceiptV2", RpcOutcome.Transport)
+        val sync = engine(box, State().also { it.link() }, gw, reader, Writer())
+        assertThat(sync.runPushOnly().failed).isEqualTo(1)
+        assertThat(box.conflicts()).isEmpty()
+        assertThat(gw.calls.map { it.method }).containsExactly("createReceiptV2")
+        val failed = box.rows.single { it.entityType == "receipt" }
+        box.rows[box.rows.indexOf(failed)] = failed.copy(status = "PENDING", nextAttemptAt = 0L)
+        gw.script("createReceiptV2", applied(obj("""{"success":true,"receipt_no":"RCPT-99"}""")))
+        gw.rowsFor = { table, _, _, _ -> when (table) {
+            "receipt_allocations" -> listOf(obj("""{"id":"a1","receipt_voucher_id":"r1","invoice_id":"inv1","allocation_type":"invoice","amount":"50.00"}"""))
+            "invoices" -> listOf(obj("""{"id":"inv1","invoice_no":"INV-1","invoice_date":"2026-01-15","buyer_name":"Acme","payment_terms":"Cash / UPI","party_id":"p1","amount_paid":"50.00","grand_total":"300.00","taxable_subtotal":"300.00"}"""))
+            else -> emptyList()
+        } }
+        assertThat(sync.runPushOnly().acked).isEqualTo(2)
+        assertThat(box.rows).isEmpty()
     }
 
     @Test
@@ -1050,6 +1082,49 @@ class FinancialPushTest {
     }
 
     @Test
+    fun `use cloud retries offline and missing rows then applies a direct read exactly once`(): Unit = runBlocking {
+        val box = Outbox()
+        val conflict = op("category", "cat", id = "chosen").copy(status = "CONFLICT", error = versionMismatch("old").message)
+        val unrelated = op("party", "p")
+        box.rows.addAll(listOf(conflict, unrelated))
+        val gateway = Gateway()
+        val writes = mutableListOf<String>()
+        val merge = object : MergeWriter by NoopMergeWriter {
+            override suspend fun upsert(table: String, entity: Any) {
+                writes += (entity as com.shoppi.database.entity.CategoryEntity).name
+            }
+            override suspend fun delete(table: String, entityId: String) { writes += "delete:$entityId" }
+        }
+        val state = State().also { it.link() }
+        state.put(SyncStateEntity(SyncStateKeys.SYNC_SNAPSHOT_VERIFIED_AT, now.toString(), now))
+        val sync = engine(box, state, gateway, Reader(), Writer(), merge)
+        gateway.rowsFor = { _, _, _, _ -> throw java.io.IOException() }
+        assertThat(sync.resolveVersionConflict("chosen")).isFalse()
+        gateway.rowsFor = { _, _, _, _ -> emptyList() }
+        assertThat(sync.resolveVersionConflict("chosen")).isFalse()
+        assertThat(box.rows).containsExactly(conflict, unrelated)
+        val later = op("category", "cat")
+        gateway.rowsFor = { _, _, _, _ ->
+            box.rows.add(later)
+            listOf(obj("""{"id":"cat","company_id":"$link","name":"Books"}"""))
+        }
+        assertThat(sync.resolveVersionConflict("chosen")).isFalse()
+        assertThat(box.rows).containsExactly(conflict, unrelated, later)
+        assertThat(writes).isEmpty()
+        box.rows.remove(later)
+        box.rows.add(conflict.copy(opId = "coalesced"))
+        gateway.rowsFor = { _, _, _, _ -> listOf(obj("""{"id":"cat","company_id":"$link","name":"Books"}""")) }
+        assertThat(sync.resolveVersionConflict("chosen")).isTrue()
+        assertThat(sync.resolveVersionConflict("chosen")).isFalse()
+        assertThat(box.rows).containsExactly(unrelated)
+        box.rows.add(conflict.copy(opId = "gone"))
+        gateway.rowsFor = { _, _, _, _ -> emptyList() }
+        gateway.changes = listOf(SyncChange(1, "categories", "cat", "DELETE"))
+        assertThat(sync.resolveVersionConflict("gone")).isTrue()
+        assertThat(writes).containsExactly("Books", "delete:cat").inOrder()
+    }
+
+    @Test
     fun `discard invoice clears voucher movement and covered item side effects`(): Unit = runBlocking {
         val outbox = Outbox(); val state = State().also { it.link() }; val gw = Gateway(); val reader = Reader(); val writer = Writer()
         reader.invoices["inv1"] = invoice()
@@ -1060,12 +1135,33 @@ class FinancialPushTest {
         outbox.rows.add(op("invoice", "inv1", id = "op-invoice").copy(status = "CONFLICT", error = "invoice number collision"))
         outbox.rows.add(op("voucher", VoucherIds.voucherIdForSales("inv1"), id = "op-voucher"))
         outbox.rows.add(op("stock_movement", move.id, id = "op-move", payload = movementPayload(move)))
-        outbox.rows.add(op("stock_item", "i1", id = "op-item"))
+        outbox.rows.add(op("stock_item", "i1", id = "op-item", payload = """{"stockSource":"invoice:inv1"}"""))
+        val price = op("stock_item", "i1", id = "price", payload = """{"selling_price":200}""").copy(createdAt = 2)
+        outbox.rows.add(price)
 
         val removed = engine(outbox, state, gw, reader, writer).discardUpload("invoice", "inv1")
 
         assertThat(removed).isEqualTo(4)
-        assertThat(outbox.rows).isEmpty()
+        assertThat(outbox.rows).containsExactly(price)
+    }
+
+    @Test
+    fun `discard one delivery keeps the other delivery on the same order`() = runBlocking {
+        val box = Outbox()
+        val reader = Reader()
+        for (id in listOf("a", "b")) {
+            reader.poReceipts[id] = poReceipt(id, "po1")
+            reader.poReceiptItems[id] = listOf(poReceiptItem("line$id", id, "pi1"))
+            box.rows.add(op("purchase_order_receipt", id, id = id).copy(status = "CONFLICT"))
+            box.rows.add(op("purchase_order", "po1", id = "po$id", payload = """{"deliverySource":"$id"}"""))
+            box.rows.add(op("purchase_order_item", "pi1", id = "line$id", payload = """{"deliverySource":"$id"}"""))
+            val move = movement(MovementIds.receiveMovementId(id, "line$id"), "i1", "purchase", 2000, "purchase_order", "po1")
+            box.rows.add(op("stock_movement", move.id, id = "move$id", payload = movementPayload(move)))
+        }
+        val sync = engine(box, State().also { it.link() }, Gateway(), reader, Writer())
+        assertThat(sync.discardConflict("a")).isEqualTo(4)
+        assertThat(box.rows.map { it.opId }).containsExactly("b", "moveb", "pob", "lineb")
+        Unit
     }
 
     @Test

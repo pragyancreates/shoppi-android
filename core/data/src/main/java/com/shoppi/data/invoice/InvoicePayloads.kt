@@ -26,7 +26,9 @@ object InvoicePayloads {
         invoice: InvoiceEntity,
         lines: List<InvoiceLineEntity>,
         serialsByLineId: Map<String, List<InvoiceSerialEntity>>,
+        receiptSource: String? = null,
     ): String = JSONObject().apply {
+        if (receiptSource != null) put("receiptSource", receiptSource)
         put("id", invoice.id)
         put("company_id", invoice.companyId)
         put("invoice_no", invoice.invoiceNo)

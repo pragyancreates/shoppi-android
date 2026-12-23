@@ -49,6 +49,9 @@ interface SyncOutboxDao {
     ): List<OutboxRow>
 
     @Insert
+    suspend fun insertAll(rows: List<SyncOutboxEntity>)
+
+    @Insert
     suspend fun insert(entry: SyncOutboxEntity)
 
     @Query(

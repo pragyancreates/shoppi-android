@@ -498,6 +498,8 @@ class VoucherWriteTest {
         val failingOnVoucher = OutboxWriter(
             {
                 object : SyncOutboxDao by realOutbox {
+                    override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
+
                     override suspend fun insert(entry: SyncOutboxEntity) {
                         if (entry.entityType == "voucher") {
                             throw RuntimeException("outbox boom on voucher")

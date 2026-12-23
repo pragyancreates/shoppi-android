@@ -18,6 +18,20 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ReceiptDao {
 
+    // Walk only the occupied run, including across 999 -> 1000, in one statement.
+    @Query("""
+        WITH RECURSIVE candidates(n) AS (
+            SELECT :first
+            UNION ALL
+            SELECT n + 1 FROM candidates WHERE EXISTS (
+                SELECT 1 FROM receipts WHERE company_id = :companyId AND deleted_at IS NULL
+                AND receipt_no = :stem || printf('%03d', n)
+            )
+        )
+        SELECT MAX(n) FROM candidates
+    """)
+    suspend fun firstFreeSequence(companyId: String, stem: String, first: Int): Int
+
     @Insert
     suspend fun insert(receipt: ReceiptEntity)
 

@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface CompanyCustomPresetDao {
 
+    @Update
+    suspend fun updateAll(rows: List<CompanyCustomPresetEntity>)
+
     @Query(
         """
         SELECT * FROM company_custom_presets

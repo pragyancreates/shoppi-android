@@ -22,6 +22,12 @@ import com.shoppi.database.entity.PurchaseOrderItemEntity
 @Dao
 interface PurchaseOrderItemDao {
 
+    @Update
+    suspend fun updateAll(rows: List<PurchaseOrderItemEntity>)
+
+    @Query("SELECT * FROM purchase_order_items WHERE company_id = :companyId AND id IN (:ids) AND deleted_at IS NULL")
+    suspend fun getByIds(companyId: String, ids: List<String>): List<PurchaseOrderItemEntity>
+
     @Insert
     suspend fun insertAll(lines: List<PurchaseOrderItemEntity>)
 
