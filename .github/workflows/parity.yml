@@ -1,0 +1,54 @@
+name: QA04 parity
+on:
+  push:
+    branches: [ticket-37-comparison]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get install -y poppler-utils
+          (cd docs/verification/qa04 && sha256sum -c bounds/SHA256SUMS)
+          for version in baseline current; do
+            mkdir "$version"
+            tar -xf "$version.tar" -C "$version" --strip-components=1
+          done
+          python3 - <<'PY'
+          import subprocess, difflib
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          def content(xml):
+              return [(p.attrib, [(w.text,w.attrib) for w in p.findall('{*}word')])
+                      for p in ET.fromstring(xml).findall('.//{*}page')]
+          oracle=Path('docs/verification/qa04')
+          failures=[]
+          for version in ('baseline','current'):
+              root=Path(version)
+              for suffix in ['png','pdf','txt']:
+                  names={p.stem for p in oracle.glob('*.'+('png' if suffix=='txt' else suffix))}
+                  if suffix!='txt': names |= {'print-'+n for n in names}
+                  assert names=={p.stem for p in root.glob('*.'+suffix)}, suffix
+              for pdf in root.glob('*.pdf'):
+                  ref=pdf.stem.removeprefix('print-')
+                  expected=content((oracle/'bounds'/(ref+'.html')).read_bytes())
+                  actual=content(subprocess.check_output(['pdftotext','-bbox',pdf,'-']))
+                  if expected!=actual: failures.append(str(pdf))
+                  print(pdf,len(actual),sum(len(words) for _,words in actual))
+              for png in root.glob('*.png'):
+                  if png.read_bytes()!=(oracle/png.name.removeprefix('print-')).read_bytes():
+                      failures.append(str(png))
+          for page in sorted(Path('current').glob('*.txt')):
+              old=(Path('baseline')/page.name).read_text().splitlines()
+              new=page.read_text().splitlines()
+              print(page,len(old),len(new),old[0],new[0])
+              if old!=new:
+                  failures.append(str(page))
+                  print('\n'.join(list(difflib.unified_diff(old,new,n=0))[:14]))
+          assert not failures, failures
+          PY
