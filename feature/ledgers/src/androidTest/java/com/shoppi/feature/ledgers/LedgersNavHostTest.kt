@@ -17,9 +17,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.shoppi.data.clock.WallClock
-import com.shoppi.data.db.AppDatabaseProvider
 import com.shoppi.data.db.SoftDelete
 import com.shoppi.data.db.TransactionRunner
 import com.shoppi.data.ledger.LedgerRepository
@@ -31,12 +29,8 @@ import com.shoppi.database.entity.CompanyEntity
 import com.shoppi.database.entity.InvoiceEntity
 import com.shoppi.database.entity.PartyEntity
 import com.shoppi.database.entity.ReceiptEntity
-import com.shoppi.database.security.DatabaseKeyManager
 import com.shoppi.designsystem.theme.ShoppiTheme
 import com.shoppi.model.auth.Role
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,7 +39,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /**
  * LedgersNavHost test (M14 Task 9): cold list renders the header
@@ -57,9 +50,7 @@ import java.io.File
  * precedent). Detail actions thread to the shell callbacks, the
  * Statement button navigates internally, and the import banner
  * shows for a seeded tally invoice (T5 carry-in, spec Dv7).
- * Repositories are real instances over an in-memory database; the
- * transaction runner is never invoked on these read paths
- * (InvoicesNavHostTest precedent).
+ * Repositories and statement transactions share one in-memory database.
  */
 @RunWith(AndroidJUnit4::class)
 class LedgersNavHostTest {
@@ -81,12 +72,7 @@ class LedgersNavHostTest {
         db = Room.inMemoryDatabaseBuilder(context, ShoppiDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        val dataStore = PreferenceDataStoreFactory.create(
-            scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
-            produceFile = { File(context.cacheDir, "ledger-navhost-test.preferences_pb") },
-        )
-        val txProvider = AppDatabaseProvider(context, DatabaseKeyManager(dataStore))
-        val transactionRunner = TransactionRunner(txProvider)
+        val transactionRunner = TransactionRunner { db }
         val outboxWriter = OutboxWriter({ db.syncOutboxDao() }, WallClock)
         partyRepository = PartyRepository(
             transactionRunner = transactionRunner,
@@ -99,6 +85,7 @@ class LedgersNavHostTest {
             softDelete = SoftDelete(WallClock),
         )
         ledgerRepository = LedgerRepository(
+            transactionRunner = transactionRunner,
             partyDao = db.partyDao(),
             invoiceDao = db.invoiceDao(),
             receiptDao = db.receiptDao(),

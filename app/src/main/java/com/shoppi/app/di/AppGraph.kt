@@ -666,6 +666,7 @@ class AppGraph(
         // graph-scoped instance; partyRepository is the ctor's LAST
         // parameter (Task 3 note) and is passed explicitly.
         ledgerRepository = LedgerRepository(
+            transactionRunner = transactionRunner,
             partyDao = database.partyDao(),
             invoiceDao = database.invoiceDao(),
             receiptDao = database.receiptDao(),
