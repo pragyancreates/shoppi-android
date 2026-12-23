@@ -658,7 +658,7 @@ class CustomersScreenTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
-        composeRule.onNodeWithText("Purchase history").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Purchase history (latest 2 of 4)").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("purchaseHistoryRow-inv-2").performScrollTo()
             .assertIsDisplayed()
         // The clickable card merges descendants, so child tags
