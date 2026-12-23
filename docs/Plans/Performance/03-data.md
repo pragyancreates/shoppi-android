@@ -44,9 +44,9 @@ See [recovery and session tickets](../../../.scratch/master-plan/map.md#04-11-re
 
 ## DA07 · Reconcile invoice references
 
-- [ ] Inspect InvoiceRepository renumbering, VoucherDao, allocations, movements and ledger rendering.
-- [ ] Define historical snapshots versus current labels. Resolve by stable invoice ID or atomically update derived references. Preserve server collisions and local-only edit restrictions.
-- [ ] Verify credit sale A, partial receipt, rename to B, search and open from Daybook, print statement, reverse payment and sync twice. Check amounts, stock and independent invoice A.
+- [x] Inspect InvoiceRepository renumbering, VoucherDao, allocations, movements and ledger rendering.
+- [x] Define historical snapshots versus current labels. Resolve by stable invoice ID or atomically update derived references. Preserve server collisions and local-only edit restrictions.
+- [x] Verify credit sale A, partial receipt, rename to B, search and open from Daybook, print statement, reverse payment and sync twice. Check amounts, stock and independent invoice A. [Separate device, print-model and simulated sync checks](../../verification/audit-data.md#da07--invoice-identity-after-renumbering-ticket-45).
 
 ## DA08 · Read a coherent statement
 

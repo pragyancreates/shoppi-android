@@ -338,3 +338,41 @@ receipt, sync and adjustment states; renames preserve latest values with one
 item outbox entry and no movement. Conflicts write nothing. Final deliberate
 9→12 adjustment: +3, four total movements and 13 outbox entries.
 No end-to-end sale, PO or sync transport, visual or performance measurements.
+
+## DA07 · Invoice identity after renumbering (ticket 45)
+
+2026-12-23. Android base `4287ec7`, tested `b757491f400e2c60e9226ca2b9aa2d213e5f5d3b`.
+Web `2533a26c11167bf1182f448e7d65c46a3e982e55`: `src/lib/statement-model.ts`
+matches by invoice ID first; `docs/migrations/00031_receipt_and_debt_rpcs.sql`
+applies a receipt separately. Android's offline sale can be renumbered before
+upload. Its linked app sales voucher changes in the same transaction.
+Receipt and stock history display current labels by company and invoice ID;
+stored allocation and movement snapshots, custom notes and previously built
+documents retain their original values. Retry uses the current number with
+the sale-time payment and requeues updates rejected with the same create.
+No schema, layout or motion changes.
+
+Samsung J810G `5db0e007`, fresh hosted debug APKs, one run each:
+
+- [285efb3](https://github.com/pragyancreates/shoppi-android/actions/runs/51303584846)
+  SHA256 `3C0FBDF559C037145664DD72E0E57361E50BFD4D3837E64087F1B893AE92E776`:
+  Daybook search for the new number returned no sale after a partial receipt.
+- [b757491 data](https://github.com/pragyancreates/shoppi-android/actions/runs/51306096271)
+  SHA256 `322496615ED546B9A60BA6D50C93FB9126F2E5E59D84627CF403E3EC7EFCB96F`:
+  InvoiceRepositoryTest 26/26, LedgerRepositoryTest 10/10, ReceiptRepositoryTest
+  20/20. A 10,000-paise credit sale with a 4,000-paise receipt retained
+  6,000 due through rename and 10,000 after reversal; stock stayed at four.
+  Covered Daybook search and target ID, movement preview/history, receipt
+  detail, statement data, grouped conflicts and synced-invoice rejection.
+- [0803806 Daybook](https://github.com/pragyancreates/shoppi-android/actions/runs/51304749270)
+  SHA256 `F7A5D3AA5C846873AF845DF0581F97A4D29C1F0239CE702BCEF61323E9893807`:
+  `rowTapsFireInvoiceAndReceiptCallbacks` passed separately with its own fixture.
+  Logs under `%TEMP%/opencode/t45-{red,green,ui}`.
+
+[Post-merge JVM/Robolectric](https://github.com/pragyancreates/shoppi-android/actions/runs/51308432957)
+passed at `b757491`. FinancialPushTest exercised rejection, retry and a second
+push with a scripted gateway. StatementSnapshotTest replayed two Room upserts
+with an independent invoice using the old number, checked unchanged server
+fixture, payment labels, totals and print pagination. These separate checks
+do not exercise live cloud transport, physical printing or a single continuous
+UI journey. No performance or visual measurements.
