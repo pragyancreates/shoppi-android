@@ -165,6 +165,36 @@ class CatalogRepository(
         val score: Int,
     )
 
+    /** Capture the parser vocabulary and candidates together for one PO form. */
+    suspend fun pickerSnapshot(companyId: String): suspend (String) -> List<StockItemEntity> {
+        val candidates = itemDao.getCatalogCandidates(companyId)
+        val categories = categoryDao.getLiveByCompany(companyId)
+        val refs = categories.map { it.toCategoryRef() }
+        val names = categories.associate { it.id to it.name }
+        val brands = itemDao.getCatalogBrandsIncludingArchived(companyId)
+        val customs = customPresetDao.observeLiveByCompany(companyId).first()
+        val index = withContext(Dispatchers.Default) {
+            candidates.map { entity ->
+                val preset = entity.presetKey?.let { presetResolver.presetFor(it, customs) }
+                Triple(entity, entity.searchRef(names), preset)
+            }
+        }
+        return { query ->
+            if (query.isBlank()) candidates else withContext(Dispatchers.Default) {
+                val parsed = parseCatalogQuery(query, refs, brands)
+                index.mapNotNull { (entity, ref, preset) ->
+                    scoreCatalogItem(parsed, ref, preset)?.let { ScoredItem(entity, it) }
+                }.sortedByDescending { it.score }.map { it.entity }
+            }
+        }
+    }
+
+    private fun StockItemEntity.searchRef(names: Map<String, String>) = CatalogItemRef(
+        name = name, brand = brand, modelNo = modelNo, sku = sku, barcode = barcode,
+        categoryId = categoryId, categoryName = names[categoryId],
+        attributes = PresetAttributeCodec.decodeTolerant(attributesJson), presetKey = presetKey,
+    )
+
     private suspend fun computePipeline(
         companyId: String,
         rawSearch: String,
@@ -177,11 +207,11 @@ class CatalogRepository(
         val categoryRefs = categories.map { it.toCategoryRef() }
         val categoryNameById = categories.associate { it.id to it.name }
         val brands = itemDao.getCatalogBrandsIncludingArchived(companyId)
-        val parsed = parseCatalogQuery(rawSearch, categoryRefs, brands)
         // Live customs incl. archived (deleted_at NULL only): labels
         // and needs resolve for items on archived customs (web
         // presetFor, CatalogTable "archived included" note).
         val customs = customPresetDao.observeLiveByCompany(companyId).first()
+        val parsed = parseCatalogQuery(rawSearch, categoryRefs, brands)
 
         var needsCount = 0
         val needsIds = mutableSetOf<String>()
@@ -203,19 +233,9 @@ class CatalogRepository(
             )) {
                 return@mapNotNull null
             }
-            val attrs = PresetAttributeCodec.decodeTolerant(entity.attributesJson)
+            val ref = entity.searchRef(categoryNameById)
+            val attrs = ref.attributes
             val preset = entity.presetKey?.let { presetResolver.presetFor(it, customs) }
-            val ref = CatalogItemRef(
-                name = entity.name,
-                brand = entity.brand,
-                modelNo = entity.modelNo,
-                sku = entity.sku,
-                barcode = entity.barcode,
-                categoryId = entity.categoryId,
-                categoryName = categoryNameById[entity.categoryId],
-                attributes = attrs,
-                presetKey = entity.presetKey,
-            )
             val score = scoreCatalogItem(parsed, ref, preset) ?: return@mapNotNull null
             val needs = needsDetails(
                 preset, attrs, entity.modelNo, entity.modelNoNotApplicable, entity.needsReview,

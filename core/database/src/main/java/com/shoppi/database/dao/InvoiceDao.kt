@@ -124,12 +124,14 @@ interface InvoiceDao {
         WHERE company_id = :companyId AND deleted_at IS NULL
           AND (party_id = :partyId OR (party_id IS NULL AND buyer_name_key = :nameKey))
         ORDER BY invoice_date DESC, id DESC
+        LIMIT :limit
         """,
     )
     suspend fun listForCustomer(
         companyId: String,
         partyId: String,
         nameKey: String,
+        limit: Int = -1,
     ): List<InvoiceEntity>
 
     @Query(

@@ -241,6 +241,9 @@ class CatalogRepositoryTest {
         )
         val repo = repository()
         val relevance = repo.visibleItems(COMPANY, "wire", CatalogFilters(), CatalogSort(null, true))
+        val picker = repo.pickerSnapshot(COMPANY)
+        assertThat(picker("wire")).isEqualTo(relevance)
+        assertThat(picker("Zebra")).isEqualTo(repo.visibleItems(COMPANY, "Zebra", CatalogFilters(), CatalogSort()))
         assertThat(names(relevance)).containsExactly("Zebra Copper Wire", "Aardvark Wireless Speaker").inOrder()
         val explicitAsc = repo.visibleItems(
             COMPANY, "wire", CatalogFilters(), CatalogSort(CatalogSortKey.NAME, ascending = true),

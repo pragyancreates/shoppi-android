@@ -312,7 +312,7 @@ fun SupplierDetailScreen(
         }
 
         ShoppiSectionHeader(
-            title = "Linked Items (${linkedItems.size})",
+            title = "Linked Items (${supplier.itemCount})",
             modifier = Modifier.padding(top = ShoppiSpacing.large),
         )
         if (linkedItems.isEmpty()) {
@@ -372,7 +372,7 @@ fun SupplierDetailScreen(
                         }
                     }
                 }
-                if (linkedItems.size > SUPPLIER_LINKED_ITEMS_SHOWN) {
+                if (supplier.itemCount > SUPPLIER_LINKED_ITEMS_SHOWN) {
                     ShoppiButton(
                         text = "View all in catalog",
                         onClick = onViewAllInCatalog,

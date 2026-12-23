@@ -99,6 +99,7 @@ internal fun ItemDetailPane(
     onAdjustDismiss: () -> Unit,
     onPrintLabel: (List<StockItemEntity>) -> Unit,
     modifier: Modifier = Modifier,
+    closingMilli: Long? = null,
     nameModifier: Modifier = Modifier,
 ) {
     if (item == null) {
@@ -234,6 +235,7 @@ internal fun ItemDetailPane(
         } else {
             MovementTimeline(
                 movements = movements,
+                closingMilli = closingMilli,
                 modifier = Modifier.fillMaxSize().padding(top = ShoppiSpacing.medium),
             )
         }

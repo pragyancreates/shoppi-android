@@ -242,6 +242,13 @@ class ItemRepositoryTest {
         assertThat(pending.filter { it.entityType == "stock_movement" }.map { it.opType })
             .containsExactly("UPSERT")
         assertThat(pending).hasSize(2)
+        repeat(26) { db.stockMovementDao().upsert(movements.single().copy(id = "tie-$it")) }
+        val preview = repo.observeMovementPreview(COMPANY, itemId).first()
+        assertThat(preview).hasSize(25)
+        assertThat(preview.first().movement.id).isEqualTo("tie-25")
+        assertThat(preview.last().closingMilli).isEqualTo(135_000L)
+        assertThat(preview.last().totalCount).isEqualTo(27)
+        assertThat(repo.observeMovements(COMPANY, itemId).first()).hasSize(27)
     }
 
     @Test

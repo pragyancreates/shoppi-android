@@ -240,7 +240,7 @@ class CustomersViewModel internal constructor(
         createCustomer = partyRepository::createCustomer,
         updateCustomer = partyRepository::updateCustomer,
         setOpeningDebt = partyRepository::setOpeningDebt,
-        customerInvoices = invoiceRepository::customerInvoices,
+        customerInvoices = { company, party -> invoiceRepository.customerInvoices(company, party, limit = 10) },
     )
 
     private val _uiState = MutableStateFlow(

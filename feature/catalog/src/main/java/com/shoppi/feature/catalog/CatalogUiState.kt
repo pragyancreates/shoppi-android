@@ -66,6 +66,7 @@ data class CatalogUiState(
     val selectedItemIds: Set<String> = emptySet(),
     val detailItem: StockItemEntity? = null,
     val detailMovements: List<StockMovementEntity> = emptyList(),
+    val detailClosingMilli: Long? = null,
     val detailNeedsDetails: Boolean = false,
     val detailIsCustom: Boolean = false,
     val detailIsCustomArchived: Boolean = false,

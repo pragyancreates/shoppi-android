@@ -13,70 +13,46 @@ private const val MIN_RECEIVED_ORDERS = 3
 private const val MILLIS_PER_DAY = 86_400_000.0
 
 fun computeSupplierPerformance(pos: List<PurchaseOrder>): SupplierPerformanceMetrics {
-    val received = pos.filter { it.status == PurchaseOrderStatus.RECEIVED }
-
-    if (received.size < MIN_RECEIVED_ORDERS) {
-        return SupplierPerformanceMetrics(
-            avgLeadTimeDays = null,
-            fulfillmentAccuracyPercent = null,
-            receivedOrderCount = received.size,
-            onTimeRatePercent = null,
+    val accumulator = SupplierPerformanceAccumulator()
+    for (po in pos) {
+        if (po.status != PurchaseOrderStatus.RECEIVED) continue
+        accumulator.add(
+            po.createdAtMillis, po.receivedAtMillis ?: po.updatedAtMillis,
+            po.expectedDeliveryDateIso, po.items.size,
+            po.items.count { it.quantityReceivedMilli >= it.quantityOrderedMilli },
         )
     }
+    return accumulator.metrics()
+}
 
-    // Lead days: max(1, round((receivedAt ?: updatedAt - createdAt) / day)).
-    // Epoch millis are always finite here, so no PO is skipped (web skips
-    // only unparseable dates).
-    var leadDaysTotal = 0L
-    var leadDaysCount = 0
-    for (po in received) {
-        val receivedMillis = po.receivedAtMillis ?: po.updatedAtMillis
-        val diffMillis = receivedMillis - po.createdAtMillis
+class SupplierPerformanceAccumulator {
+    private var leadDaysTotal = 0L
+    private var count = 0
+    private var totalLines = 0L
+    private var fulfilledLines = 0L
+    private var withBasis = 0
+    private var onTime = 0
+
+    fun add(created: Long, received: Long, expected: String?, lines: Int, fulfilled: Int) {
+        count++
+        val diffMillis = received - created
         leadDaysTotal += maxOf(1L, Math.round(diffMillis.toDouble() / MILLIS_PER_DAY))
-        leadDaysCount++
-    }
-    val avgLeadTimeDays = if (leadDaysCount > 0) {
-        leadDaysTotal.toDouble() / leadDaysCount.toDouble()
-    } else {
-        null
-    }
-
-    var totalLines = 0
-    var fulfilledLines = 0
-    for (po in received) {
-        for (line in po.items) {
-            totalLines++
-            if (line.quantityReceivedMilli >= line.quantityOrderedMilli) fulfilledLines++
-        }
-    }
-    val fulfillmentAccuracyPercent = if (totalLines > 0) {
-        fulfilledLines.toDouble() / totalLines.toDouble() * 100.0
-    } else {
-        null
-    }
-
-    var withBasis = 0
-    var onTime = 0
-    for (po in received) {
-        val basis = isReceivedOnTime(
-            po.expectedDeliveryDateIso,
-            po.receivedAtMillis ?: po.updatedAtMillis,
-        )
+        totalLines += lines
+        fulfilledLines += fulfilled
+        val basis = isReceivedOnTime(expected, received)
         if (basis != null) {
             withBasis++
             if (basis) onTime++
         }
     }
-    val onTimeRatePercent = if (withBasis > 0) {
-        onTime.toDouble() / withBasis.toDouble() * 100.0
-    } else {
-        null
-    }
 
-    return SupplierPerformanceMetrics(
-        avgLeadTimeDays = avgLeadTimeDays,
-        fulfillmentAccuracyPercent = fulfillmentAccuracyPercent,
-        receivedOrderCount = received.size,
-        onTimeRatePercent = onTimeRatePercent,
-    )
+    fun metrics(): SupplierPerformanceMetrics {
+        if (count < MIN_RECEIVED_ORDERS) return SupplierPerformanceMetrics(null, null, count, null)
+        return SupplierPerformanceMetrics(
+            avgLeadTimeDays = leadDaysTotal.toDouble() / count,
+            fulfillmentAccuracyPercent = if (totalLines > 0) fulfilledLines.toDouble() / totalLines * 100 else null,
+            receivedOrderCount = count,
+            onTimeRatePercent = if (withBasis > 0) onTime.toDouble() / withBasis * 100 else null,
+        )
+    }
 }

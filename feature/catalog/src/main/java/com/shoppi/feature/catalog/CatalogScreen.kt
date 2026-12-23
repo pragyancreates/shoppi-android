@@ -858,6 +858,7 @@ private fun CatalogDetailPaneContent(
         categoryName = categoryName,
         supplierName = supplierName,
         movements = state.detailMovements,
+        closingMilli = state.detailClosingMilli,
         canEdit = state.canEditItem,
         needsDetails = state.detailNeedsDetails,
         isCustom = state.detailIsCustom,

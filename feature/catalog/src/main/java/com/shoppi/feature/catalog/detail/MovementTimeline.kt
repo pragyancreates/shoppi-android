@@ -63,22 +63,19 @@ internal data class MovementWithBalance(
 )
 
 /**
- * Balance-after per row, folded over the FULL list. Input is DAO
- * order (created_at DESC, rowid DESC); the fold runs ascending
- * (reversed), so same-millisecond ties resolve to insertion order,
- * and the result keeps the input DESC order. Sign-agnostic: balances
- * may go negative.
+ * Walk backwards from the ledger total in DAO order (created_at DESC, rowid DESC).
+ * A complete fixture can supply its own total by summing the rows.
  */
 internal fun withRunningBalances(
     movementsDesc: List<StockMovementEntity>,
+    closingMilli: Long? = null,
 ): List<MovementWithBalance> {
-    var runningMilli = 0L
-    return movementsDesc.reversed()
-        .map { movement ->
-            runningMilli += movement.quantityDeltaMilli
-            MovementWithBalance(movement = movement, balanceAfterMilli = runningMilli)
-        }
-        .reversed()
+    var runningMilli = closingMilli ?: movementsDesc.sumOf { it.quantityDeltaMilli }
+    return movementsDesc.map { movement ->
+        val row = MovementWithBalance(movement, runningMilli)
+        runningMilli -= movement.quantityDeltaMilli
+        row
+    }
 }
 
 /** Web timeline date: dd-MMM-yyyy (MovementTimeline.tsx format). */
@@ -94,15 +91,16 @@ internal fun formatMovementDate(epochMilli: Long): String {
  * deliberately NO synthesized opening entry and NO voucher-narration
  * parsing (the web heuristic in ItemDetailSheet.tsx); Android opening
  * rows are real ledger rows written with the item. Running balances
- * fold over the FULL list, then at most 25 rows render (web
+ * use the full ledger total and at most 25 rows (web
  * MovementTimeline maxEntries default).
  */
 @Composable
 internal fun MovementTimeline(
     movements: List<StockMovementEntity>,
     modifier: Modifier = Modifier,
+    closingMilli: Long? = null,
 ) {
-    val visible = remember(movements) { withRunningBalances(movements) }.take(25)
+    val visible = remember(movements, closingMilli) { withRunningBalances(movements, closingMilli) }.take(25)
     if (visible.isEmpty()) {
         ShoppiEmptyState(
             title = "No movement history for this item",
