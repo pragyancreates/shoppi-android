@@ -191,54 +191,36 @@ object ChangeLogPull {
 
             var rowSkipped = false
             if (deleting) {
-                        // Tombstone: no row fetch; cascades are owned by the writer.
-                        writer.delete(g.table, localId)
-                        if (g.table == "vouchers") {
-                            // App receipts are synthesized from vouchers with the
-                            // same id; a voucher tombstone removes the receipt too.
-                            writer.delete("receipts", localId)
-                        }
-                    } else if (row != null) {
-                        // Mirror the import skip rule for dangling presets.
-                        rowSkipped = g.table == "company_custom_presets" && run {
-                            val cid = MergeMappings.customPresetCategoryId(row)
-                            cid == null || writer.current("categories", cid) == null
-                        }
-                        if (!rowSkipped) {
-                            val company = if (g.table == "invoices") {
-                                writer.current("companies", linkCompanyId) as? com.shoppi.database.entity.CompanyEntity
-                            } else {
-                                null
-                            }
-                            // F3: an unmappable row throws into the contained
-                            // failure path; the cursor never advances over it.
-                            val entity = MergeMappings.map(
-                                g.table, row, linkCompanyId, writer.current(g.table, localId), now,
-                                company = company,
-                            ) ?: throw MergeMappingException(g.table, g.entityId, "unmappable row")
-                            writer.upsert(g.table, entity)
-                            if (g.table == "vouchers") {
-                                // Wave #5 receipt synthesis (mirror M22 import):
-                                // app-receipt vouchers create/update the derived
-                                // local receipt in the same transaction.
-                                val partyId = (row["party_id"] as? JsonPrimitive)?.content
-                                    ?.takeIf { it.isNotBlank() }
-                                val partyRow = partyId?.let { rows["parties\u0000$it"] }
-                                val localParty = partyId?.let { writer.current("parties", it) }
-                                val receipt = MergeMappings.receiptForVoucher(
-                                    row, linkCompanyId, partyRow, localParty, now,
-                                )
-                                if (receipt != null) writer.upsert("receipts", receipt)
-                            }
-                            if (g.table == "companies") {
-                                val status = (row["status"] as? JsonPrimitive)?.content
-                                    ?.takeIf { it.isNotBlank() } ?: "active"
-                                stateDao.put(
-                                    SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS, status, now),
-                                )
-                            }
-                        }
+                writer.delete(g.table, localId)
+                if (g.table == "vouchers") writer.delete("receipts", localId)
+            } else if (row != null) {
+                // Mirror the import skip rule for dangling presets.
+                rowSkipped = g.table == "company_custom_presets" && run {
+                    val cid = MergeMappings.customPresetCategoryId(row)
+                    cid == null || writer.current("categories", cid) == null
+                }
+                if (!rowSkipped) {
+                    val company = if (g.table == "invoices") {
+                        writer.current("companies", linkCompanyId) as? com.shoppi.database.entity.CompanyEntity
+                    } else null
+                    val entity = MergeMappings.map(
+                        g.table, row, linkCompanyId, writer.current(g.table, localId), now, company = company,
+                    ) ?: throw MergeMappingException(g.table, g.entityId, "unmappable row")
+                    writer.upsert(g.table, entity)
+                    if (g.table == "vouchers") {
+                        // Apply the derived receipt in the voucher's transaction.
+                        val partyId = (row["party_id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                        val partyRow = partyId?.let { rows["parties\u0000$it"] }
+                        val localParty = partyId?.let { writer.current("parties", it) }
+                        val receipt = MergeMappings.receiptForVoucher(row, linkCompanyId, partyRow, localParty, now)
+                        if (receipt != null) writer.upsert("receipts", receipt)
                     }
+                    if (g.table == "companies") {
+                        val status = (row["status"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: "active"
+                        stateDao.put(SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS, status, now))
+                    }
+                }
+            }
             seen.add(g.seq)
             if (rowSkipped) skipped++ else applied++
             lastApplied = maxOf(lastApplied, g.seq)

@@ -193,54 +193,33 @@ class SyncEngine(
         val linkCompanyId = currentLinkCompanyId() ?: return EMPTY_REPORT
         val gateway = linkedGateway(linkCompanyId)
         if (isSuspended()) return EMPTY_REPORT.copy(pausedSuspended = true)
-        var totalAcked = 0
-        var totalFailed = 0
-        var totalConflicts = 0
-        var lastDeferred = 0
-        var lastSkipped = 0
         // scanOutbox pages through the entire initial high-water mark. New edits
         // and newly unblocked dependencies belong to the next pass.
-        run {
-            val now = clock.nowMillis()
-            val due = outboxDao.scanOutbox(now, DUE_LIMIT)
-            if (due.isEmpty()) return EMPTY_REPORT
-            val financial = FinancialPush(
-                outboxDao, gateway, entityReader, financialReader, financialWriter, linkCompanyId, now,
-                versionWriter,
-            )
-            // N2: coverage runs before any gateway call; contain its failure.
-            val coverage = try {
-                financial.coverage(due)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                syncStateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_ERROR, "coverage", now))
-                syncStateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_RESULT, "COVERAGE_ERROR", now))
-                return PushReport(
-                    totalAcked, totalFailed, totalConflicts, lastDeferred, lastSkipped,
-                    pausedSuspended = false, coverageFailed = true,
-                )
-            }
-            // INV-A/INV-B: covered stock_item groups leave the master phase and are
-            // pushed (stock adjusted back) by the financial phase instead.
-            val masterDue = due.filter { op ->
-                op.entityType in MasterPush.TABLE.keys &&
-                    !(op.entityType == "stock_item" && op.entityId in coverage.coveredItems)
-            }
-            val masterReport = MasterPush(outboxDao, gateway, entityReader, versionWriter)
-                .push(masterDue, linkCompanyId, now)
-            val financialReport = financial.push(due, coverage)
-            val batchAcked = masterReport.acked + financialReport.acked
-            val batchFailed = masterReport.failed + financialReport.failed
-            val batchConflicts = masterReport.conflicts + financialReport.conflicts
-            totalAcked += batchAcked
-            totalFailed += batchFailed
-            totalConflicts += batchConflicts
-            lastDeferred = masterReport.deferred + financialReport.deferred
-            lastSkipped = masterReport.skippedLocalOnly + financialReport.skippedLocalOnly
+        val now = clock.nowMillis()
+        val due = outboxDao.scanOutbox(now, DUE_LIMIT)
+        if (due.isEmpty()) return EMPTY_REPORT
+        val financial = FinancialPush(
+            outboxDao, gateway, entityReader, financialReader, financialWriter, linkCompanyId, now, versionWriter,
+        )
+        val coverage = try {
+            financial.coverage(due)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            syncStateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_ERROR, "coverage", now))
+            stamp("COVERAGE_ERROR")
+            return EMPTY_REPORT.copy(coverageFailed = true)
         }
-        // Wave #5: stamp SYNC_LAST_PUSH_AT on every successful linked push pass
-        // (SyncStatus last-sync uses max(pull, push)).
+        // Covered items need the financial phase's stock adjustment.
+        val masterDue = due.filter { op ->
+            op.entityType in MasterPush.TABLE.keys &&
+                !(op.entityType == "stock_item" && op.entityId in coverage.coveredItems)
+        }
+        val master = MasterPush(outboxDao, gateway, entityReader, versionWriter).push(masterDue, linkCompanyId, now)
+        val finance = financial.push(due, coverage)
+        val totalAcked = master.acked + finance.acked
+        val totalFailed = master.failed + finance.failed
+        val totalConflicts = master.conflicts + finance.conflicts
         val pushNow = clock.nowMillis()
         if (totalFailed == 0 && totalConflicts == 0 && totalAcked > 0) syncStateDao.put(
             SyncStateEntity(SyncStateKeys.SYNC_LAST_PUSH_AT, pushNow.toString(), pushNow),
@@ -249,8 +228,8 @@ class SyncEngine(
             acked = totalAcked,
             failed = totalFailed,
             conflicts = totalConflicts,
-            deferred = lastDeferred,
-            skippedLocalOnly = lastSkipped,
+            deferred = master.deferred + finance.deferred,
+            skippedLocalOnly = master.skippedLocalOnly + finance.skippedLocalOnly,
             pausedSuspended = false,
         )
     }

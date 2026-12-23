@@ -10,9 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** M23 T8 background sync worker. No engine (unconfigured/pre-init) is an
- * intentional no-op success; a contained engine failure is also success — the
- * 15-minute periodic schedule is the retry. Cancellation always propagates. */
+/** Ineligible stores are a no-op. Retry transient failures and propagate cancellation. */
 class SyncWorker(
     appContext: Context,
     workerParams: WorkerParameters,

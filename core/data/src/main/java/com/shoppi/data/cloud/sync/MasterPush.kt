@@ -80,11 +80,13 @@ internal class MasterPush(
                     acked += group.ops.size
                 }
                 is UnitResult.Fail -> {
-                    failGroup(group.ops, result.error, now)
+                    versionWriter.inTransaction { failGroup(group.ops, result.error, now) }
                     failed += group.ops.size
                 }
                 is UnitResult.Conflict -> {
-                    group.ops.forEach { outboxDao.markConflict(it.opId, result.error) }
+                    versionWriter.inTransaction {
+                        group.ops.forEach { outboxDao.markConflict(it.opId, result.error) }
+                    }
                     conflicts += group.ops.size
                 }
                 is UnitResult.SkipLocal -> skippedLocalOnly += group.ops.size

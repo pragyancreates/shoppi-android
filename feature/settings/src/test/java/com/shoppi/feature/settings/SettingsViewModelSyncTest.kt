@@ -44,6 +44,7 @@ class SettingsViewModelSyncTest {
         status: SyncStatusSnapshot = sampleStatus(),
         rows: List<SyncReportRow> = emptyList(),
         statusGate: CompletableDeferred<Unit>? = null,
+        workerGate: CompletableDeferred<Unit>? = null,
         statusCalls: MutableList<Int> = mutableListOf(),
         syncNowCalls: MutableList<Int> = mutableListOf(),
         retryCalls: MutableList<String> = mutableListOf(),
@@ -64,13 +65,13 @@ class SettingsViewModelSyncTest {
             statusCalls += 1
             statusGate?.await()
             if (statusThrows()) throw IllegalStateException("status seam failed")
-            status
+            if (workerGate?.isCompleted == true) status.copy(lastResult = "PUSH_FAILED") else status
         },
         syncConflicts = {
             if (conflictsThrows()) throw IllegalStateException("conflicts seam failed")
             rows
         },
-        syncNow = { syncNowCalls += 1 },
+        syncNow = { syncNowCalls += 1; workerGate?.await() },
         retryOp = { retryCalls += it },
         discardUpload = { discardCalls += it },
         resolveVersionConflict = { resolveCalls += it; true },
@@ -130,6 +131,21 @@ class SettingsViewModelSyncTest {
         vm.onEvent(SettingsEvent.SyncSectionAppeared)
         advanceUntilIdle()
         assertThat(calls).isNotEmpty()
+    }
+
+    @Test
+    fun `first tap observes delayed worker failure`() = runTest(dispatcher) {
+        unlockAdmin()
+        val gate = CompletableDeferred<Unit>()
+        val vm = newVm(workerGate = gate)
+        advanceUntilIdle()
+        vm.onEvent(SettingsEvent.SyncNowPressed)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.sync.busy).isTrue()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.sync.lastResultLabel).isEqualTo("Couldn't upload all changes — will retry")
+        assertThat(vm.uiState.value.sync.busy).isFalse()
     }
 
     @Test

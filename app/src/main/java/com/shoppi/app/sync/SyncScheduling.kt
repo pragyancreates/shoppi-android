@@ -64,12 +64,13 @@ object SyncScheduling {
             PERIODIC_INTERVAL_MINUTES, TimeUnit.MINUTES,
         ).setConstraints(
             Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build(),
-        ).build()
+        ).setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 60, TimeUnit.SECONDS).build()
 
     internal fun expedite(trigger: SyncTrigger, sdk: Int) = trigger == SyncTrigger.MANUAL && sdk >= 31
 
     internal fun request(trigger: SyncTrigger) = OneTimeWorkRequestBuilder<SyncWorker>()
         .setInputData(workDataOf(KEY_TRIGGER to trigger.name))
+        .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 60, TimeUnit.SECONDS)
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         .apply {
             if (expedite(trigger, android.os.Build.VERSION.SDK_INT)) {
@@ -81,7 +82,12 @@ object SyncScheduling {
         enqueueNow(context, SyncTrigger.MANUAL)?.await() ?: return
         withTimeoutOrNull(150_000L) {
             WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("$UNIQUE_NOW-manual")
-                .first { infos -> infos.isNotEmpty() && infos.all { it.state.isFinished || it.runAttemptCount > 0 && it.state == androidx.work.WorkInfo.State.ENQUEUED } }
+                .first { infos ->
+                    infos.isNotEmpty() && infos.all {
+                        it.state.isFinished ||
+                            (it.runAttemptCount > 0 && it.state == androidx.work.WorkInfo.State.ENQUEUED)
+                    }
+                }
         }
     }
 

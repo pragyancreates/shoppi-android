@@ -97,9 +97,13 @@ class SyncEngineMasterTest {
     }
 
     private class FakeStateDao : SyncStateDao {
+        var cursorWrites = 0
         val rows = mutableMapOf<String, SyncStateEntity>()
         override suspend fun getByKey(key: String): SyncStateEntity? = rows[key]
-        override suspend fun put(state: SyncStateEntity) { rows[state.key] = state }
+        override suspend fun put(state: SyncStateEntity) {
+            if (state.key == SyncStateKeys.SYNC_CURSOR_SEQ) cursorWrites++
+            rows[state.key] = state
+        }
         override suspend fun deleteByKey(key: String) { rows.remove(key) }
 
         fun link(companyId: String? = "cloud-company-1", status: String? = null) {
@@ -379,6 +383,18 @@ class SyncEngineMasterTest {
         assertThat(result.retry).isTrue()
         assertThat(state.rows[SyncStateKeys.SYNC_LAST_RESULT]?.value).isEqualTo("PUSH_FAILED")
         assertThat(state.rows[SyncStateKeys.SYNC_LAST_SUCCESS]?.value).isEqualTo("42")
+    }
+
+    @Test fun fiveHundredDeletesCommitTenCursors(): Unit = runBlocking {
+        val log = (1L..500L).map { SyncChange(it, "categories", "c$it", "DELETE") }
+        val gateway = object : ChangeLogPullTest.StubGateway() {
+            override suspend fun fetchChangeLog(c: String, a: Long, l: Int) = log.filter { it.seq > a }.take(l)
+        }
+        val state = FakeStateDao()
+        val result = ChangeLogPull.pullDelta(gateway, FakeOutboxDao(), NoopMergeWriter, state, linkId, 0L, now)
+        assertThat(result.applied).isEqualTo(500)
+        assertThat(result.cursorSeq).isEqualTo(500L)
+        assertThat(state.cursorWrites).isEqualTo(10)
     }
 
     @Test fun lateTombstoneSurvivesSparseReplayAndLocalDeferral(): Unit = runBlocking {
