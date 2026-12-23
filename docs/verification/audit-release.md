@@ -306,8 +306,7 @@ same trusted alias. No artifact upload. Production identity remains unverified.
 
 CameraX and bundled ML Kit decode locally. Network permissions serve M22
 authentication/import and M23 two-way sync. Debug and benchmark have their
-own profiling overlays. Physical scanner and authenticated cloud smoke tests
-are deferred at owner request. No device or performance measurements.
+own profiling overlays. Physical fixture results follow below.
 
 - `a4523f7`: initial workflow cancelled; no baseline verdict.
 - `828a5230fc0d056af1106ead1eb7ab883e339559`:
@@ -327,3 +326,24 @@ are deferred at owner request. No device or performance measurements.
   passed for permissions, backup flags, five cache paths and absence of
   profiling/debugging. Both APK SHA-256 values:
   `698c67caedf04113f1c82c30210d06084281d3de028342f80fdef3cc4635e63e`.
+- Merge `2167278570e47a8bd3ee9a992c2ddf76c98c7f2f`:
+  [JVM](https://github.com/pragyancreates/shoppi-android/actions/runs/51368380571)
+  and [release safety](https://github.com/pragyancreates/shoppi-android/actions/runs/51368360372)
+  passed. APK SHA-256 `17c21cda98862b0963a80ce9118f909a4e165161d0fdb23e3433534dc5462298`.
+
+### QA08 physical follow-up · Samsung SM-J810G (5db0e007), API 29
+
+[Hosted debug instrumentation build](https://github.com/pragyancreates/shoppi-android/actions/runs/51374768466)
+`d42750c20cb51f7a35afd5844f2ff5802c24de58` (master `8ff7ab1` plus workflow
+changes only). Fresh installs, serial `am instrument -w` runs, awake and idle
+checks before each run and after completion. All three reported OK.
+
+| Module / selection | Passed | Runner time | Test APK SHA-256 |
+|---|---:|---:|---|
+| Scanner: MlKitPhotoDecodeTest, CameraAccessProviderTest, ScannerSheetStateTest | 14 | 24.035 s | `e55f3807db75133adf6a5ffdf0263c3d008fe02507df0f517f32cd8cf475e252` |
+| Cloud: CloudSignInScreenTest | 7 | 22.060 s | `bc24a51a05d36d843b688389d40bf414bf44b47b4a322e101b286bfc3547c6af` |
+| Data: CloudSessionStoreTest, CloudImportRepositoryTest#happyPathImportsAllTablesReconcilesSyncStateAndWritesNoOutbox, CloudRelinkRoomTest | 8 | 39.231 s | `3a4e1559d77dd29efa467552d810b82be0b5f09135772f2abe896bd75106673c` |
+
+Real bundled ML Kit decoded generated barcode photos. These fixture checks
+do not cover a live camera feed, authenticated remote sync or a minified
+release installation. Runner durations are not app performance measurements.
