@@ -380,7 +380,7 @@ class SuppliersScreenTest {
         // Linked items: total count, first 10 rows, archived item
         // listed (any-status universe) with the supplier badge
         // variant (negative collapses to Out of Stock).
-        composeRule.onNodeWithText("Linked Items (11)").assertIsDisplayed()
+        composeRule.onNodeWithText("Linked Items (11)").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("linkedItem-item-archived").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Archived Widget").assertIsDisplayed()
         composeRule.onNodeWithText("SKU-ARCH").assertIsDisplayed()

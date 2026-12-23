@@ -658,7 +658,7 @@ class CustomersScreenTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
-        composeRule.onNodeWithText("Purchase history").assertIsDisplayed()
+        composeRule.onNodeWithText("Purchase history").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("purchaseHistoryRow-inv-2").performScrollTo()
             .assertIsDisplayed()
         // The clickable card merges descendants, so child tags
@@ -678,7 +678,7 @@ class CustomersScreenTest {
         composeRule.onNodeWithTag("purchaseHistoryDate-inv-1", useUnmergedTree = true)
             .assertTextEquals("2-Nov-26")
 
-        composeRule.onNodeWithTag("purchaseHistoryRow-inv-2").performClick()
+        composeRule.onNodeWithTag("purchaseHistoryRow-inv-2").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertThat(opened).containsExactly("inv-2")
     }
