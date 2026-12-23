@@ -234,9 +234,11 @@ internal class FinancialPush(
             }
         }
 
-        /** I3 gates: non-terminal rows for an entity (PENDING + FAILED + CONFLICT). */
-        suspend fun outstanding(entityType: String, entityId: String): Boolean =
-            stampedNonTerminal(entityType).any { it.entityId == entityId }
+        // A receipt updates amount_paid on the server itself. Its local invoice
+        // snapshot is a consequence, never a prerequisite for that RPC.
+        suspend fun invoiceOutstanding(id: String): Boolean =
+            outboxDao.pendingForEntity(TYPE_INVOICE, id).any { stamped(it) && it.source("receiptSource") == null } ||
+                outboxDao.conflicts().any { stamped(it) && it.entityType == TYPE_INVOICE && it.entityId == id }
 
         /** I1: PO create still outstanding (not acked this pass). */
         suspend fun poCreateOutstanding(poId: String): Boolean {
@@ -397,7 +399,7 @@ internal class FinancialPush(
         suspend fun receiptCreate(receiptId: String, group: Group): UnitResult {
             val receipt = reader.receipt(receiptId) ?: return UnitResult.Deferred
             // I3 dependency gate: allocation invoice still outstanding anywhere in outbox.
-            if (reader.allocationsForReceipt(receiptId).any { it.invoiceId != null && outstanding(TYPE_INVOICE, it.invoiceId!!) }) {
+            if (reader.allocationsForReceipt(receiptId).any { it.invoiceId != null && invoiceOutstanding(it.invoiceId!!) }) {
                 return UnitResult.Deferred
             }
             val payload = try {
@@ -477,6 +479,10 @@ internal class FinancialPush(
         }
 
         suspend fun invoiceUpdate(invId: String, group: Group): UnitResult {
+            val sources = outboxDao.pendingForEntity(TYPE_INVOICE, invId).filter(::stamped)
+                .mapNotNull { it.source("receiptSource") }.toSet()
+            if (sources.isNotEmpty() && outboxDao.allNonTerminalForType(TYPE_RECEIPT, Int.MAX_VALUE)
+                    .any { stamped(it) && it.entityId in sources }) return UnitResult.Deferred
             val invoice = reader.invoice(invId) ?: return UnitResult.Deferred
             val server = gateway.fetchRowsByIds(TABLE_INVOICES, linkCompanyId, listOf(invId)).firstOrNull()
             if (server == null) return invoiceCreate(invId, group)
@@ -755,10 +761,11 @@ internal class FinancialPush(
      */
     suspend fun discardSideEffectOpIds(entityType: String, entityId: String, selected: String?): Set<String> {
         val ids = LinkedHashSet<String>()
+        val conflicts = outboxDao.conflicts().filter(::stamped).groupBy { it.entityType to it.entityId }
         suspend fun addFor(type: String, id: String) {
-            outboxDao.allNonTerminalForType(type, Int.MAX_VALUE)
-                .filter { stamped(it) && it.entityId == id }
+            (outboxDao.pendingForEntity(type, id).filter(::stamped) + conflicts[type to id].orEmpty())
                 .filter { selected == null || type != entityType || it.opId == selected }
+                .filter { type != TYPE_PO_ITEM || it.source("deliverySource") == null }
                 .forEach { ids += it.opId }
         }
         suspend fun addVoucher(idsToAdd: Collection<String>) {
@@ -767,13 +774,17 @@ internal class FinancialPush(
         // A shared item id (or timestamp) cannot identify an aggregate's stock write.
         if (entityType == TYPE_INVOICE || entityType == TYPE_PO_RECEIPT) {
             for (op in outboxDao.allNonTerminalForType(TYPE_ITEM, Int.MAX_VALUE).filter(::stamped)) {
-                val source = runCatching { (Json.parseToJsonElement(op.payloadJson) as? JsonObject)?.text("stockSource") }
-                    .getOrNull()
+                val source = op.source("stockSource")
                 if (source == "$entityType:$entityId") ids += op.opId
             }
         }
         suspend fun addPoReceiptSideEffects(receiptId: String) {
             addFor(TYPE_PO_RECEIPT, receiptId)
+            for (type in listOf(TYPE_PO, TYPE_PO_ITEM)) {
+                outboxDao.allNonTerminalForType(type, Int.MAX_VALUE)
+                    .filter { stamped(it) && it.source("deliverySource") == receiptId }
+                    .forEach { ids += it.opId }
+            }
             val receipt = reader.poReceipt(receiptId)
             addVoucher(listOfNotNull(receipt?.voucherId))
             val lines = reader.poReceiptItems(receiptId)
@@ -800,6 +811,9 @@ internal class FinancialPush(
             }
             TYPE_RECEIPT -> {
                 addFor(TYPE_RECEIPT, entityId)
+                outboxDao.allNonTerminalForType(TYPE_INVOICE, Int.MAX_VALUE)
+                    .filter { stamped(it) && it.source("receiptSource") == entityId }
+                    .forEach { ids += it.opId }
                 addVoucher(
                     setOfNotNull(
                         VoucherIds.voucherIdForReceipt(entityId),
@@ -818,6 +832,9 @@ internal class FinancialPush(
         }
         return ids
     }
+
+    private fun SyncOutboxEntity.source(key: String): String? =
+        runCatching { (Json.parseToJsonElement(payloadJson) as? JsonObject)?.text(key) }.getOrNull()
 
     private fun stamped(op: SyncOutboxEntity) = op.companyId == linkCompanyId
 

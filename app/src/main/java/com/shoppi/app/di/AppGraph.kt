@@ -955,7 +955,7 @@ class AppGraph(
         },
         retryOp = { opId -> syncEngine.retryOp(opId).let { } },
         discardUpload = { opId -> syncEngine.discardConflict(opId).let { } },
-        resolveVersionConflict = { opId -> syncEngine.resolveVersionConflict(opId).let { } },
+        resolveVersionConflict = { opId -> syncEngine.resolveVersionConflict(opId) },
         openInvoiceRenumber = { invoiceId -> syncRenumberHandler?.invoke(invoiceId).let { } },    )
 
 
