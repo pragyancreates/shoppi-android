@@ -298,3 +298,19 @@ APK SHA-256:
 
 Limits: no performance, screenshot or motion measurements. No batching change.
 Physical checks **deferred — pending device availability**.
+
+## DA08 · Financial statement snapshot (ticket 43)
+
+2026-12-23. Android base `586eb3c`; read-only web `2533a26c11167bf1182f448e7d65c46a3e982e55`
+(`src/lib/statement-model.ts`). Keep the authoritative debt and legitimate adjustment
+rules. Room serializes writes during eager financial reads; grouping, layout and
+output follow transaction release. No UI or motion changes.
+
+Hosted JVM/Robolectric, API 36, in-memory Room: [regression failed at 50a1ad6](https://github.com/pragyancreates/shoppi-android/actions/runs/51262974804).
+The final test signals at writer transaction entry. [Branch d82dcb5 passed](https://github.com/pragyancreates/shoppi-android/actions/runs/51264024110).
+[Merged e3861d44a3eb5d77f0538e5fdcd1ce6b9209652a passed on retry](https://github.com/pragyancreates/shoppi-android/actions/runs/51265169782/attempts/2);
+attempt 1 failed resolving the Kotlin Android plugin before tests.
+`StatementSnapshotTest` injects ₹40 during a ₹100 export, awaits commit before
+layout, and checks ₹100 captured, ₹60 fresh, correct receipt allocation and
+zero adjustment on both. No APK, PDF rendering, device or performance claims.
+Ticket 60 owns the separate sale-to-reversal device sequence.
