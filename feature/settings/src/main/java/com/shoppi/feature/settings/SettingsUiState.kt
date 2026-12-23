@@ -223,6 +223,7 @@ data class SettingsSyncState(
 data class SyncPendingConfirm(
     val opId: String,
     val kind: SyncPendingConfirmKind,
+    val retry: Boolean = false,
 )
 
 enum class SyncPendingConfirmKind { DISCARD, USE_CLOUD }

@@ -308,7 +308,7 @@ class ReceiptRepository(
                     entityType = ENTITY_TYPE_INVOICE,
                     entityId = updated.id,
                     opType = OP_UPSERT,
-                    payloadJson = InvoicePayloads.invoicePayload(updated, lines, serialsByLineId),
+                    payloadJson = InvoicePayloads.invoicePayload(updated, lines, serialsByLineId, receiptId),
                     baseRowVersion = original.rowVersion,
                 )
             }
@@ -436,7 +436,7 @@ class ReceiptRepository(
                     entityType = ENTITY_TYPE_INVOICE,
                     entityId = invoiceId,
                     opType = OP_UPSERT,
-                    payloadJson = InvoicePayloads.invoicePayload(updated, lines, serialsByLineId),
+                    payloadJson = InvoicePayloads.invoicePayload(updated, lines, serialsByLineId, receiptId),
                     baseRowVersion = baseVersion,
                 )
                 restored += RestoredInvoice(

@@ -792,7 +792,7 @@ class PurchaseOrderRepository(
                     entityType = ENTITY_TYPE_PURCHASE_ORDER_ITEM,
                     entityId = updatedLine.id,
                     opType = OP_UPSERT,
-                    payloadJson = PurchaseOrderPayloads.purchaseOrderItemPayload(updatedLine),
+                    payloadJson = PurchaseOrderPayloads.purchaseOrderItemPayload(updatedLine, receiptId),
                     baseRowVersion = originalLine.rowVersion,
                 )
             }
@@ -800,7 +800,7 @@ class PurchaseOrderRepository(
                 entityType = ENTITY_TYPE_PURCHASE_ORDER,
                 entityId = updatedPo.id,
                 opType = OP_UPSERT,
-                payloadJson = PurchaseOrderPayloads.purchaseOrderPayload(updatedPo),
+                payloadJson = PurchaseOrderPayloads.purchaseOrderPayload(updatedPo, receiptId),
                 baseRowVersion = po.rowVersion,
             )
             for (movement in movements) {
@@ -817,7 +817,7 @@ class PurchaseOrderRepository(
                     entityType = ENTITY_TYPE_STOCK_ITEM,
                     entityId = finalItem.id,
                     opType = OP_UPSERT,
-                    payloadJson = stockItemOutboxPayload(finalItem),
+                    payloadJson = stockItemOutboxPayload(finalItem, "purchase_order_receipt:$receiptId"),
                     baseRowVersion = originalItem.rowVersion,
                 )
             }

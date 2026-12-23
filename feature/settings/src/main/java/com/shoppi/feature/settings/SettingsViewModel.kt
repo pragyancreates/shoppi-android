@@ -171,7 +171,7 @@ class SettingsViewModel internal constructor(
     private val syncNow: () -> Unit = {},
     private val retryOp: suspend (String) -> Unit = {},
     private val discardUpload: suspend (String) -> Unit = {},
-    private val resolveVersionConflict: suspend (String) -> Unit = {},
+    private val resolveVersionConflict: suspend (String) -> Boolean = { false },
     private val openInvoiceRenumber: (String) -> Unit = {},
     // endregion SyncStatus (M23 T9)
     // Deep-link seed (Task 7): used only when the saved-state handle
@@ -220,7 +220,7 @@ class SettingsViewModel internal constructor(
         syncNow: () -> Unit = {},
         retryOp: suspend (String) -> Unit = {},
         discardUpload: suspend (String) -> Unit = {},
-        resolveVersionConflict: suspend (String) -> Unit = {},
+        resolveVersionConflict: suspend (String) -> Boolean = { false },
         openInvoiceRenumber: (String) -> Unit = {},
         // endregion SyncStatus (M23 T9)
     ) : this(
@@ -2378,7 +2378,12 @@ class SettingsViewModel internal constructor(
         runSyncAction {
             when (confirm.kind) {
                 SyncPendingConfirmKind.DISCARD -> discardUpload(confirm.opId)
-                SyncPendingConfirmKind.USE_CLOUD -> resolveVersionConflict(confirm.opId)
+                SyncPendingConfirmKind.USE_CLOUD -> if (!resolveVersionConflict(confirm.opId)) {
+                    _uiState.update { state ->
+                        if (!state.sync.reportOpen || state.sync.pendingConfirm != null) state
+                        else state.copy(sync = state.sync.copy(pendingConfirm = confirm.copy(retry = true)))
+                    }
+                }
             }
         }
     }

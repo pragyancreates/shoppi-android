@@ -668,7 +668,7 @@ class InvoiceRepository(
                     entityType = ENTITY_TYPE_STOCK_ITEM,
                     entityId = finalItem.id,
                     opType = OP_UPSERT,
-                    payloadJson = stockItemOutboxPayload(finalItem),
+                    payloadJson = stockItemOutboxPayload(finalItem, "invoice:$invoiceId"),
                     baseRowVersion = original.rowVersion,
                 )
             }
@@ -933,7 +933,7 @@ class InvoiceRepository(
                     entityType = ENTITY_TYPE_STOCK_ITEM,
                     entityId = itemId,
                     opType = OP_UPSERT,
-                    payloadJson = stockItemOutboxPayload(finalItem),
+                    payloadJson = stockItemOutboxPayload(finalItem, "invoice:$invoiceId"),
                     baseRowVersion = original.rowVersion,
                 )
             }

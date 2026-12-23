@@ -3,6 +3,7 @@ package com.shoppi.data.cloud
 import com.shoppi.data.cloud.sync.StoreSync
 
 import com.shoppi.data.clock.Clock
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
@@ -55,6 +56,8 @@ class CloudAuthRepository(
      * :app wires a single UPDATE sync_outbox SET company_id=? WHERE company_id IS NULL.
      */
     private val healNullStampedOutbox: suspend (relinkedCompanyId: String) -> Unit = {},
+    private val activeRelinkUser: suspend (CloudProfile) -> Boolean,
+    private val relinkTransaction: suspend (suspend () -> Boolean) -> Boolean,
 ) {
 
     suspend fun signIn(email: String, password: String): CloudAuthOutcome {
@@ -66,6 +69,7 @@ class CloudAuthRepository(
 
         // Identity provider differs; everything after authentication is shared.
         return StoreSync.changeLink {
+            clearOrphanLink()
             completeSignIn(gateway.signInWithPassword(cleanEmail, cleanPassword))
         }
     }
@@ -77,7 +81,19 @@ class CloudAuthRepository(
      * role backstop and outcomes stay byte-for-byte identical (Dv2).
      */
     suspend fun signInWithGoogle(idToken: String): CloudAuthOutcome =
-        StoreSync.changeLink { completeSignIn(gateway.signInWithGoogleIdToken(idToken)) }
+        StoreSync.changeLink {
+            clearOrphanLink()
+            completeSignIn(gateway.signInWithGoogleIdToken(idToken))
+        }
+
+    // The SDK can persist a session before validation. Never pair it with
+    // orphaned link keys from a previous interrupted sign-out.
+    private suspend fun clearOrphanLink() {
+        if (sessionStore.load() == null) {
+            sessionStore.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID).clear()
+            sessionStore.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS).clear()
+        }
+    }
 
     private suspend fun completeSignIn(authResult: GatewayAuthResult): CloudAuthOutcome {
         val authUserId = when (authResult) {
@@ -100,7 +116,9 @@ class CloudAuthRepository(
             return CloudAuthOutcome.NoProfile
         }
         val (profile, company) = fetched
-        if (profile == null || company == null || profile.role !in VALID_ROLES) {
+        if (profile == null || company == null || profile.role !in VALID_ROLES ||
+            profile.authUserId != authUserId || company.id.isBlank() || profile.companyId != company.id
+        ) {
             // Web forces sign-out when profile/company is missing
             // (useRoleSession.ts:322-332, §6.3). Role validation is the Android
             // backstop; inventor-vs-admin import gating is Task 6 (C2).
@@ -136,13 +154,26 @@ class CloudAuthRepository(
             } catch (_: Exception) {
                 null
             } ?: company.status
-            sessionStore.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID).save(company.id)
-            sessionStore.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS).save(refreshedStatus)
-            sessionStore.forKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID).save(company.id)
-            // Wave #5: heal sign-out-time NULL-stamped outbox ops now that the
-            // same company link is restored. Single atomic UPDATE; wrong-company
-            // stamps are untouched.
-            healNullStampedOutbox(company.id)
+            val committed = try {
+                relinkTransaction {
+                    if (!canRelinkLocalStore(company.id) || !activeRelinkUser(profile) ||
+                        sessionStore.forKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID).load() != company.id
+                    ) return@relinkTransaction false
+                    healNullStampedOutbox(company.id)
+                    sessionStore.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS).save(refreshedStatus)
+                    sessionStore.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID).save(company.id)
+                    true
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                revokeAndClear()
+                return CloudAuthOutcome.NetworkError
+            }
+            if (!committed) {
+                revokeAndClear()
+                return CloudAuthOutcome.NoProfile
+            }
             return CloudAuthOutcome.SignedIn(profile, company, relinked = true)
         }
 

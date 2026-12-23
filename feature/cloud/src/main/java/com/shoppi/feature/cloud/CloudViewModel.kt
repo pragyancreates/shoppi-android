@@ -275,7 +275,8 @@ class CloudViewModel internal constructor(
 
         // C2: import paths require an admin. Blocked before any count/download
         // call (T2 already restricts roles to admin/inventor).
-        if (!outcome.profile.role.equals(ROLE_ADMIN, ignoreCase = true)) {
+        val inventorRelink = outcome.relinked && outcome.profile.role == "inventor"
+        if (!inventorRelink && !outcome.profile.role.equals(ROLE_ADMIN, ignoreCase = true)) {
             try {
                 signOut()
             } catch (e: CancellationException) {

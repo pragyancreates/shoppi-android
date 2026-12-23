@@ -17,6 +17,7 @@ import com.shoppi.database.entity.StockItemEntity
 import com.shoppi.database.entity.SyncOutboxEntity
 import com.shoppi.database.entity.SyncStateEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Trigger origin; the engine does not throttle (Task 8's scheduler does). */
 enum class SyncTrigger { MANUAL, PERIODIC, CONNECTIVITY, FOREGROUND }
@@ -228,39 +229,92 @@ class SyncEngine(
         true
     }
 
-    /**
-     * Discard all non-terminal ops for one entity AND its aggregate side-effect
-     * set (Wave #5): voucher op, movement ops, covered stock_item ops, PO child
-     * ops — computed through FinancialPush's shared coverage helpers.
-     */
+    /** Select by operation, including only effects owned by this aggregate. */
     suspend fun discardConflict(opId: String): Int = StoreSync.run(database) {
-        val row = outboxDao.conflicts().firstOrNull { it.opId == opId } ?: return@run 0
-        discard(row.entityType, row.entityId)
+        mergeWriter.inTransaction {
+            val row = outboxDao.conflicts().firstOrNull { it.opId == opId } ?: return@inTransaction 0
+            if (row.companyId != currentLinkCompanyId()) return@inTransaction 0
+            discard(row.entityType, row.entityId, opId)
+        }
     }
 
     suspend fun discardUpload(entityType: String, entityId: String): Int =
-        StoreSync.run(database) { discard(entityType, entityId) }
+        StoreSync.run(database) { mergeWriter.inTransaction { discard(entityType, entityId, null) } }
 
-    private suspend fun discard(entityType: String, entityId: String): Int {
-        val link = currentLinkCompanyId() ?: ""
+    private suspend fun discard(entityType: String, entityId: String, selected: String?): Int {
+        val link = currentLinkCompanyId() ?: return 0
         val financial = FinancialPush(
             outboxDao, gateway, entityReader, financialReader, financialWriter, link,
             clock.nowMillis(), versionWriter,
         )
-        val ids = financial.discardSideEffectOpIds(entityType, entityId)
-        if (ids.isNotEmpty()) outboxDao.ack(ids.toList())
+        val ids = financial.discardSideEffectOpIds(entityType, entityId, selected)
+        if (selected != null && selected !in ids) return 0
+        ids.chunked(500).forEach { outboxDao.ack(it) }
         return ids.size
     }
 
     suspend fun pendingCount(): Int = outboxDao.countPending()
 
-    /**
-     * Version conflicts have no field merge in v1: accepting the cloud copy means
-     * dropping this entity's uploads first, then pulling the server state in a
-     * MANUAL pass. [resolveVersionConflictOps] pins that order (Task 9 test seam).
-     */
+    /** A direct read bypasses the snapshot throttle and never pushes unrelated work. */
     suspend fun resolveVersionConflict(opId: String): Boolean = StoreSync.run(database) {
-        resolveVersionConflictOps(opId, { outboxDao.conflicts() }, ::discard, ::pass)
+        try {
+            val link = currentLinkCompanyId() ?: return@run false
+            val conflicts = outboxDao.conflicts()
+            val op = conflicts.singleOrNull { it.opId == opId && it.companyId == link }
+                ?: return@run false
+            if (classifySyncConflict(op.error) != SyncConflictKind.VERSION) return@run false
+            val table = MasterPush.TABLE[op.entityType] ?: return@run false
+            val id = op.entityId
+            // MasterPush marks every coalesced upload with the same refusal.
+            // Only this exact set may be replaced; recheck after the network read.
+            val selected = conflicts.filter {
+                it.entityType == op.entityType && it.entityId == id && it.companyId == link && it.error == op.error
+            }.toSet()
+            val remoteId = if (table == "user_profiles") {
+                entityReader.user(id)?.cloudUserId ?: return@run false
+            } else id
+            if (table == "companies" && id != link) return@run false
+            val column = PushPayloads.masterIdColumn(table)
+            val cloud = linkedGateway(link)
+            val rows = cloud.fetchRowsByIds(table, link, listOf(remoteId), column)
+            val row = rows.singleOrNull()
+            if (row == null) {
+                // An empty result alone can mean lost visibility. Require a tombstone.
+                if (rows.isNotEmpty() || table == "companies") return@run false
+                val changes = cloud.fetchChangeLog(link, getCursor(), DUE_LIMIT)
+                if (changes.size >= DUE_LIMIT || changes.filter { it.table == table && it.entityId == remoteId }
+                        .maxByOrNull { it.seq }?.op?.equals("DELETE", true) != true) return@run false
+            } else if ((row[column] as? JsonPrimitive)?.content != remoteId ||
+                (table != "companies" && (row["company_id"] as? JsonPrimitive)?.content != link)
+            ) return@run false
+
+            mergeWriter.inTransaction {
+                if (currentLinkCompanyId() != link || outboxDao.pendingForEntity(op.entityType, id).isNotEmpty() ||
+                    outboxDao.conflicts().filter { it.entityType == op.entityType && it.entityId == id }.toSet() != selected
+                ) return@inTransaction false
+                if (table == "user_profiles" && entityReader.user(id)?.cloudUserId != remoteId) {
+                    return@inTransaction false
+                }
+                if (row == null) {
+                    mergeWriter.delete(table, id)
+                } else {
+                    val now = clock.nowMillis()
+                    val entity = MergeMappings.map(table, row, link, mergeWriter.current(table, id), now)
+                        ?: return@inTransaction false
+                    mergeWriter.upsert(table, entity)
+                    if (table == "companies") {
+                        val status = (row["status"] as? JsonPrimitive)?.content ?: error("Missing status")
+                        syncStateDao.put(SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS, status, now))
+                    }
+                }
+                selected.map { it.opId }.chunked(500).forEach { outboxDao.ack(it) }
+                true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**
@@ -309,20 +363,4 @@ class SyncEngine(
         private const val STATUS_PENDING = "PENDING"
         val EMPTY_REPORT = PushReport(0, 0, 0, 0, 0, false)
     }
-}
-
-/**
- * Task 9 ordering seam: discard the local upload BEFORE the manual pass pulls
- * the server copy back. Unknown ids are a no-op returning false.
- */
-internal suspend fun resolveVersionConflictOps(
-    opId: String,
-    conflicts: suspend () -> List<SyncOutboxEntity>,
-    discard: suspend (String, String) -> Int,
-    runPass: suspend (SyncTrigger) -> SyncPassResult,
-): Boolean {
-    val op = conflicts().firstOrNull { it.opId == opId } ?: return false
-    discard(op.entityType, op.entityId)
-    runPass(SyncTrigger.MANUAL)
-    return true
 }

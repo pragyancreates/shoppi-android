@@ -23,7 +23,8 @@ internal const val ENTITY_TYPE_PURCHASE_ORDER_RECEIPT_ITEM = "purchase_order_rec
  */
 object PurchaseOrderPayloads {
 
-    fun purchaseOrderPayload(po: PurchaseOrderEntity): String = JSONObject().apply {
+    fun purchaseOrderPayload(po: PurchaseOrderEntity, deliverySource: String? = null): String = JSONObject().apply {
+        if (deliverySource != null) put("deliverySource", deliverySource)
         put("id", po.id)
         put("company_id", po.companyId)
         put("po_number", po.poNumber)
@@ -42,7 +43,8 @@ object PurchaseOrderPayloads {
         put("deleted_at", po.deletedAt ?: JSONObject.NULL)
     }.toString()
 
-    fun purchaseOrderItemPayload(line: PurchaseOrderItemEntity): String = JSONObject().apply {
+    fun purchaseOrderItemPayload(line: PurchaseOrderItemEntity, deliverySource: String? = null): String = JSONObject().apply {
+        if (deliverySource != null) put("deliverySource", deliverySource)
         put("id", line.id)
         put("company_id", line.companyId)
         put("purchase_order_id", line.purchaseOrderId)
