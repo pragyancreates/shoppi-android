@@ -8,22 +8,37 @@ permissions:
   contents: read
 jobs:
   apk:
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [current, baseline]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.revision == 'baseline'
+        with:
+          persist-credentials: false
+          ref: ad5873428394619214a38ab53b4471e82a6b5535
+          path: original
+      - name: Apply identical capture harness to ticket 35
+        if: matrix.revision == 'baseline'
+        run: |
+          testfile=app/src/androidTest/java/com/shoppi/app/documents/DocumentRasterTest.kt
+          cp "$testfile" "original/$testfile"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: '21'
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
-      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :feature:{invoices,receipts,ledgers,purchaseorders,daybook}:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain
+      - run: |
+          if [[ '${{ matrix.revision }}' == baseline ]]; then cd original; fi
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain
       - uses: actions/upload-artifact@v4
         with:
-          name: document-apks
-          path: |
-            app/build/outputs/apk/**/*.apk
-            feature/*/build/outputs/apk/androidTest/**/*.apk
+          name: document-apks-${{ matrix.revision }}
+          path: '**/app/build/outputs/apk/**/*.apk'
           if-no-files-found: error
