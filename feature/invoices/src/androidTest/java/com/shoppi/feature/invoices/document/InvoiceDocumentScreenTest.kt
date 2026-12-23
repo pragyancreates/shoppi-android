@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import com.shoppi.designsystem.components.DocumentPreviewTestTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.shoppi.data.invoice.InvoiceBuyerInput
 import com.shoppi.data.invoice.InvoiceDetail
@@ -272,9 +274,8 @@ class InvoiceDocumentScreenTest {
         val harness = Harness(loadDetail = { _, _ -> multiPageDetail() })
         harness.setContent()
         harness.awaitPage("documentPage-1")
-        harness.awaitPage("documentPage-2")
-
         composeRule.onNodeWithTag("documentPage-1").assertExists()
+        composeRule.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(1)
         composeRule.onNodeWithTag("documentPage-2")
             .performScrollTo()
             .assertIsDisplayed()

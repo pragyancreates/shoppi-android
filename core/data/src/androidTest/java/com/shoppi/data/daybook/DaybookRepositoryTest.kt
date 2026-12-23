@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.db.AppDatabaseProvider
+import com.shoppi.data.db.TransactionRunner
 import com.shoppi.database.ShoppiDatabase
 import com.shoppi.database.entity.CompanyEntity
 import com.shoppi.database.entity.InvoiceEntity
@@ -567,7 +568,20 @@ class DaybookRepositoryTest {
         assertThat(purchaseHeader.rangeCount).isEqualTo(2)
     }
 
-    private fun repository(): DaybookRepository = DaybookRepository(db.voucherDao())
+    @Test
+    fun previewCrossesBatchBoundaryWithoutLosingSameDateRows(): Unit = runBlocking {
+        seedCompaniesAndParties()
+        for (i in 1..257) {
+            insertVoucher(voucher(id = "v-$i", voucherNumber = "N/$i", voucherDate = "2026-01-15"))
+        }
+        val repository = repository()
+        val query = DaybookQuery(fromIso = "2026-01-15", search = "N/")
+        val preview = repository.previewEntries(SEED_ID, query)
+        assertThat(preview).hasSize(257)
+        assertThat(preview).containsExactlyElementsIn(repository.allFiltered(SEED_ID, query)).inOrder()
+    }
+
+    private fun repository(): DaybookRepository = DaybookRepository(db.voucherDao(), TransactionRunner(dbProvider))
 
     private suspend fun insertVoucher(voucher: VoucherEntity) {
         db.voucherDao().insert(voucher)

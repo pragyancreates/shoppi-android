@@ -5,6 +5,7 @@ import androidx.paging.PagingSource.LoadParams
 import androidx.paging.PagingSource.LoadResult
 import androidx.paging.PagingState
 import com.shoppi.database.dao.VoucherDao
+import com.shoppi.data.db.TransactionRunner
 import com.shoppi.database.dao.VoucherListRow
 import com.shoppi.model.daybook.DaybookEntry
 import com.shoppi.model.daybook.DaybookQuery
@@ -27,7 +28,10 @@ import java.util.Locale
  * invoice/receipt backlinks. Dr/Cr stays type-derived via the model
  * derivations and the SQL [com.shoppi.database.dao.VoucherAgg].
  */
-class DaybookRepository(private val voucherDao: VoucherDao) {
+class DaybookRepository(
+    private val voucherDao: VoucherDao,
+    private val transactionRunner: TransactionRunner,
+) {
 
     /**
      * Offset paging over the filtered register, newest first
@@ -96,6 +100,29 @@ class DaybookRepository(private val voucherDao: VoucherDao) {
             query.type.wireValue,
             searchPattern(query.trimmedSearch),
         ).map { it.toEntry() }
+    }
+
+    /** Keep one snapshot across batches so concurrent edits cannot shift page boundaries. */
+    suspend fun previewEntries(companyId: String, query: DaybookQuery): List<DaybookEntry> {
+        if (query.isReversedRange) return emptyList()
+        val pattern = searchPattern(query.trimmedSearch)
+        val batchSize = 256
+        return transactionRunner.inTransaction { database ->
+            val entries = mutableListOf<DaybookEntry>()
+            do {
+                val rows = database.voucherDao().listPage(
+                    companyId,
+                    query.fromIso?.takeIf { it.isNotEmpty() },
+                    query.toIso?.takeIf { it.isNotEmpty() },
+                    query.type.wireValue,
+                    pattern,
+                    limit = batchSize,
+                    offset = entries.size,
+                )
+                rows.mapTo(entries) { it.toEntry() }
+            } while (rows.size == batchSize)
+            entries
+        }
     }
 
     /** Web search query -> escaped LIKE pattern, or null when blank (InvoiceRepository.searchPattern). */

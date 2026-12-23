@@ -2,8 +2,11 @@ package com.shoppi.feature.receipts.document
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import com.shoppi.designsystem.components.DocumentPreviewTestTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -58,8 +61,7 @@ class ReceiptDocumentSheetTest {
             ShoppiTheme {
                 Column(
                     modifier = androidx.compose.ui.Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
+                        .fillMaxSize(),
                 ) {
                     ReceiptDocumentSheet(document = document, plan = plan)
                 }
@@ -98,6 +100,7 @@ class ReceiptDocumentSheetTest {
         setSheet(document, plan)
 
         composeRule.onNodeWithTag("receiptDocumentPage-1").assertExists()
+        composeRule.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(1)
         composeRule.onNodeWithTag("receiptDocumentPage-2")
             .performScrollTo()
             .assertIsDisplayed()
@@ -118,11 +121,12 @@ class ReceiptDocumentSheetTest {
             .performScrollTo()
             .assertIsDisplayed()
 
-        // Footer disclaimer renders once per page (2 pages).
-        assertTrue(
-            composeRule.onAllNodesWithText(RECEIPT_FOOTER_TEXT)
-                .fetchSemanticsNodes().size == 2,
-        )
+        for (index in 0..1) {
+            composeRule.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(index)
+            composeRule.onNode(
+                hasText(RECEIPT_FOOTER_TEXT) and hasAnyAncestor(hasTestTag("receiptDocumentPage-${index + 1}")),
+            ).assertExists()
+        }
     }
 
     /**

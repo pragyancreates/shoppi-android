@@ -107,7 +107,7 @@ class DaybookNavHostTest {
         val txProvider = AppDatabaseProvider(context, DatabaseKeyManager(dataStore))
         val transactionRunner = TransactionRunner(txProvider)
         val outboxWriter = OutboxWriter({ db.syncOutboxDao() }, WallClock)
-        daybookRepository = DaybookRepository(db.voucherDao())
+        daybookRepository = DaybookRepository(db.voucherDao(), TransactionRunner { db })
         companySettingsRepository = CompanySettingsRepository(
             transactionRunner = transactionRunner,
             companyDao = db.companyDao(),
