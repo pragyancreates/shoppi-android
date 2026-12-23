@@ -3,7 +3,22 @@
 Post-merge `6005feab48059650ad9ee490bb9e3ac987eaa418` (includes ticket 48):
 [integrated gate passed](https://github.com/pragyancreates/shoppi-android/actions/runs/51348248207).
 GitHub Actions built the data and database instrumentation APKs and passed
-`:core:model:test testDebugUnitTest :app:check`. No device execution.
+`:core:model:test testDebugUnitTest :app:check`.
+
+## Samsung follow-up — 2026-12-23
+
+On J810G `5db0e007`, `6005fea` passed 7 DAO tests but failed 1 of 183
+data tests: a PO edit returned the old 5,000 paise instead of 3,500.
+`7549a406d2904482adeeb72fc85241deaa8b153f` flushes the new, edited and
+removed lines before reading active totals. It adds a hosted regression
+test. [Integrated gate passed and built both APKs](https://github.com/pragyancreates/shoppi-android/actions/runs/51357020901).
+
+Fresh installs of those APKs, sequential AndroidJUnitRunner groups, **190/190**:
+PO write/receive 33, invoice 44, receipt 30, party 43, category/voucher 33,
+PO DAO 7. Checked connection, wakefulness and idle state before runs and
+verified the runner exited. Raw logs and XML derived from per-test runner
+statuses are local in `.scratch/t53-phone-7549a40/`. This is targeted device
+coverage; statement counts below are hosted measurements.
 
 Measured on hosted GitHub Actions at `911f222d1e21138499f7d3b4d1c83e93f083570e`
 ([JVM suite passed](https://github.com/pragyancreates/shoppi-android/actions/runs/51345985511)).
@@ -33,7 +48,7 @@ Checks cover forced late outbox failure and rollback, stock restoration,
 allocation reversal, last-cost wins, outbox counts, the first gap in a set
 of 1,000 occupied numbers, padding across 999, malformed PO numbers and
 server restamping. Category and supplier cascades use list updates in their
-original transactions. Physical Samsung checks are deferred at owner request.
+original transactions.
 No UI, motion or schema changes.
 
 Web reference `2533a26c11167bf1182f448e7d65c46a3e982e55`, migrations
