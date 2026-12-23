@@ -28,7 +28,8 @@ resource_id, entry = re.findall(
     r"resource (0x[0-9a-f]+) (?:com\.shoppi\.app:)?xml/file_paths\b(.*?)(?=\n\s*resource |\Z)",
     resources, re.S)[0]
 reference = metadata.get(android + "resource")
-assert reference in ("@xml/file_paths", "@" + resource_id, "@" + resource_id[2:]), reference
+assert reference in ("@xml/file_paths", "@ref/" + resource_id, "@" + resource_id,
+                     "@" + resource_id[2:]), reference
 path, = [word for word in entry.split() if word.endswith(".xml")]
 paths = ET.fromstring(subprocess.check_output(
     ["apkanalyzer", "resources", "xml", "--file", "/" + path, apk]))
