@@ -228,6 +228,17 @@ class ItemFormStateTest {
     }
 
     @Test
+    fun renameOmitsInventoryAndUnchangedSupplier() {
+        val opened = storedItem("{}").copy(currentStockMilli = 10_000, supplierId = "sup-1")
+        val draft = draftFromItem(opened).copy(name = "Renamed", currentStockRaw = "10.000")
+        val patch = toItemPatch(television, draft, false, false)
+        assertThat(patch.name).isEqualTo("Renamed")
+        assertThat(patch.currentStock).isNull()
+        assertThat(patch.costPrice).isNull()
+        assertThat(patch.supplier).isEqualTo(SupplierInput.Omitted)
+    }
+
+    @Test
     fun toItemPatchSwitchKeepsKeysAndOmitsLegacyAttributes() {
         val draft = ItemFormDraftState(
             name = "Samsung TV", brand = "Samsung", modelNo = "QA55",
