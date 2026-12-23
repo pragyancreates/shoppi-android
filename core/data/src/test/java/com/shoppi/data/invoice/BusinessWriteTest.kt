@@ -37,7 +37,14 @@ class BusinessWriteTest {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ShoppiDatabase::class.java)
             .setQueryCallback(object : RoomDatabase.QueryCallback {
                 override fun onQuery(sqlQuery: String, bindArgs: List<Any?>) {
-                    val verb = sqlQuery.trimStart().takeWhile { it.isLetter() }.uppercase()
+                    val sql = sqlQuery.trimStart()
+                    val verb = sql.takeWhile { it.isLetter() }.uppercase()
+                    // Room's update adapter asks SQLite for the changed row count per entity.
+                    // Include these statements in the total but distinguish them from table reads.
+                    if (sql.startsWith("SELECT changes()", ignoreCase = true)) {
+                        statements.add("CHANGES")
+                        return
+                    }
                     if (verb in setOf("SELECT", "WITH", "UPDATE", "DELETE", "INSERT") &&
                         !sqlQuery.contains("room_table_modification_log")) statements.add(verb)
                 }
@@ -64,8 +71,9 @@ class BusinessWriteTest {
 
     private fun report(action: String, size: Int) {
         val reads = statements.count { it == "SELECT" || it == "WITH" }
-        println("BusinessWriteCount $action lines=$size statements=${statements.size} reads=$reads")
-        assertThat(reads).isLessThan(20)
+        val changes = statements.count { it == "CHANGES" }
+        println("BusinessWriteCount $action lines=$size statements=${statements.size} reads=$reads changes=$changes")
+        assertThat(reads).isIn(1..15)
     }
 
     @Test
@@ -164,7 +172,9 @@ class BusinessWriteTest {
             CREATE TRIGGER fail_op BEFORE INSERT ON sync_outbox WHEN NEW.entity_type = 'invoice'
             BEGIN SELECT RAISE(ABORT, 'forced failure'); END
         """)
-        assertThat(runCatching { save(10) }.isFailure).isTrue()
+        val failure = runCatching { save(10) }.exceptionOrNull()
+        assertThat(failure).isNotNull()
+        assertThat(failure).hasMessageThat().contains("forced failure")
         assertThat(db.invoiceDao().countLiveByCompany(SEED_ID)).isEqualTo(0)
         assertThat(db.syncOutboxDao().countPending()).isEqualTo(0)
         assertThat(db.stockItemDao().getById("item-1")!!.currentStockMilli).isEqualTo(500_000L)

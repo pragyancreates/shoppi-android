@@ -129,6 +129,7 @@ jobs:
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           from pathlib import Path
+          import sys
           import xml.etree.ElementTree as ET
 
           reports = sorted(Path('.').glob('**/build/test-results/*/TEST-*.xml'))
@@ -139,7 +140,7 @@ jobs:
               for line in suite.findtext('system-out', '').splitlines():
                   if line.startswith('BusinessWriteCount '):
                       print('- ' + line)
-                      print(line, file=__import__('sys').stderr)
+                      print(line, file=sys.stderr)
           for key in ('tests', 'failures', 'errors', 'skipped'):
               print(f"- {key.title()}: {sum(int(s.get(key, 0)) for s in suites)}")
           PY
