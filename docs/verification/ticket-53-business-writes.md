@@ -1,5 +1,10 @@
 # Ticket 53 — transactional business writes
 
+Post-merge `6005feab48059650ad9ee490bb9e3ac987eaa418` (includes ticket 48):
+[integrated gate passed](https://github.com/pragyancreates/shoppi-android/actions/runs/51348248207).
+GitHub Actions built the data and database instrumentation APKs and passed
+`:core:model:test testDebugUnitTest :app:check`. No device execution.
+
 Measured on hosted GitHub Actions at `911f222d1e21138499f7d3b4d1c83e93f083570e`
 ([JVM suite passed](https://github.com/pragyancreates/shoppi-android/actions/runs/51345985511)).
 `BusinessWriteTest` uses Robolectric API 34 and in-memory Room. Each cell counts
