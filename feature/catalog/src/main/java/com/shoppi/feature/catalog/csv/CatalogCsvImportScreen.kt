@@ -207,7 +207,14 @@ fun mapCsvRows(
     rows: List<List<String>>,
     mapping: Map<String, Int>,
     fields: List<CsvImportFieldDef> = CATALOG_CSV_IMPORT_FIELDS,
-): List<Map<String, String>> = rows.map { row ->
+): List<Map<String, String>> = rows.map { mapRow(headers, it, mapping, fields) }
+
+private fun mapRow(
+    headers: List<String>,
+    row: List<String>,
+    mapping: Map<String, Int>,
+    fields: List<CsvImportFieldDef>,
+): Map<String, String> {
     val obj = LinkedHashMap<String, String>()
     for (field in fields) {
         val index = mapping[field.key]
@@ -215,7 +222,7 @@ fun mapCsvRows(
             obj[field.key] = row.getOrElse(index) { "" }
         }
     }
-    obj
+    return obj
 }
 
 /** One validated row (web ValidatedRow). */
@@ -241,12 +248,20 @@ fun validateCsvRows(
     existingSkus: List<String>,
     knownCategories: List<String>,
     suppliers: List<SupplierLookupEntry> = emptyList(),
+): List<ValidatedCsvRow> = validateRecords(mappedRows.asSequence(), fields, existingSkus, knownCategories, suppliers)
+
+private fun validateRecords(
+    mappedRows: Sequence<Map<String, String>>,
+    fields: List<CsvImportFieldDef>,
+    existingSkus: List<String>,
+    knownCategories: List<String>,
+    suppliers: List<SupplierLookupEntry>,
 ): List<ValidatedCsvRow> {
     val seenSkus = existingSkus.map { it.lowercase(Locale.ROOT) }.toMutableSet()
     val fileSkus = mutableSetOf<String>()
     val categorySet = knownCategories.map { it.lowercase(Locale.ROOT) }.toSet()
 
-    return mappedRows.map { row ->
+    return mappedRows.mapTo(mutableListOf()) { row ->
         val errors = mutableListOf<String>()
         val warnings = mutableListOf<String>()
 
@@ -446,14 +461,17 @@ data class CatalogCsvWizardState(
     val fileName: String = "",
     val fileError: String? = null,
     val headers: List<String> = emptyList(),
-    val rows: List<List<String>> = emptyList(),
+    val rowCount: Int = 0,
+    // Replay the bounded snapshot for manual remapping without reopening a mutable URI.
+    internal val source: ByteArray = byteArrayOf(),
     val mapping: Map<String, Int> = emptyMap(),
     val validated: List<ValidatedCsvRow> = emptyList(),
     val importing: Boolean = false,
     val outcome: CsvImportOutcome? = null,
 ) {
     val validRows: List<ValidatedCsvRow> get() = validated.filter { it.errors.isEmpty() }
-    val validCount: Int get() = validRows.size
+    val previewRows: List<ValidatedCsvRow> get() = validated.take(20)
+    val validCount: Int get() = validated.count { it.errors.isEmpty() }
     val errorCount: Int get() = validated.count { it.errors.isNotEmpty() }
     val warningCount: Int get() =
         validated.count { it.warnings.isNotEmpty() && it.errors.isEmpty() }
@@ -470,26 +488,48 @@ fun loadCatalogCsvText(
     state: CatalogCsvWizardState,
     fileName: String,
     text: String,
+): CatalogCsvWizardState = loadCatalogCsv(state, fileName, text.toByteArray()) {}
+
+private fun loadCatalogCsv(
+    state: CatalogCsvWizardState,
+    fileName: String,
+    bytes: ByteArray,
+    checkActive: () -> Unit,
 ): CatalogCsvWizardState {
-    val parsed = CsvEngine.parse(text)
-    if (parsed.isEmpty() || parsed.first().isEmpty()) {
+    val records = CsvEngine.rows(bytes.inputStream().reader(Charsets.UTF_8), checkActive).iterator()
+    if (!records.hasNext()) {
         return state.copy(
             fileName = fileName,
             fileError = "Could not detect any columns. Check the file format.",
             step = CsvImportStep.SOURCE,
         )
     }
-    val headers = parsed.first()
+    val headers = records.next()
     return state.copy(
         fileName = fileName,
         fileError = null,
         headers = headers,
-        rows = parsed.drop(1),
+        source = bytes,
+        rowCount = records.asSequence().count(),
         mapping = autoMapCsvHeaders(headers),
         validated = emptyList(),
         outcome = null,
         importing = false,
         step = CsvImportStep.MAPPING,
+    )
+}
+
+internal fun CatalogCsvWizardState.preview(
+    existingSkus: List<String>,
+    knownCategories: List<String>,
+    suppliers: List<SupplierLookupEntry> = emptyList(),
+    checkActive: () -> Unit = {},
+): CatalogCsvWizardState {
+    val rows = CsvEngine.rows(source.inputStream().reader(Charsets.UTF_8), checkActive)
+        .drop(1).map { mapRow(headers, it, mapping, CATALOG_CSV_IMPORT_FIELDS) }
+    return copy(
+        validated = validateRecords(rows, CATALOG_CSV_IMPORT_FIELDS, existingSkus, knownCategories, suppliers),
+        step = CsvImportStep.PREVIEW,
     )
 }
 
@@ -554,7 +594,7 @@ fun CatalogCsvImportSheet(
                                 fileError = "File exceeds 5 MB limit.",
                             )
                         withContext(Dispatchers.Default) {
-                            loadCatalogCsvText(current, fileName, bytes.toString(Charsets.UTF_8))
+                            loadCatalogCsv(current, fileName, bytes) { coroutineContext.ensureActive() }
                         }
                     }
                 } catch (e: CancellationException) {
@@ -621,7 +661,7 @@ fun CatalogCsvImportSheet(
 
                 CsvImportStep.MAPPING -> {
                     Text(
-                        text = "${wizard.fileName} — ${wizard.rows.size} rows, ${wizard.headers.size} columns",
+                        text = "${wizard.fileName} — ${wizard.rowCount} rows, ${wizard.headers.size} columns",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.testTag("csvFileSummary"),
                     )
@@ -677,7 +717,7 @@ fun CatalogCsvImportSheet(
                         ShoppiTextButton(
                             text = "Back",
                             onClick = {
-                                wizard = wizard.copy(step = CsvImportStep.SOURCE, fileError = null)
+                                wizard = CatalogCsvWizardState()
                             },
                         )
                         ShoppiButton(
@@ -688,18 +728,12 @@ fun CatalogCsvImportSheet(
                                     val current = wizard
                                     val skus = existingSkus()
                                     val validated = withContext(Dispatchers.Default) {
-                                        validateCsvRows(
-                                            mappedRows = mapCsvRows(current.headers, current.rows, current.mapping),
-                                            existingSkus = skus,
-                                            knownCategories = knownCategories,
-                                            suppliers = suppliers,
-                                        )
+                                        current.preview(skus, knownCategories, suppliers) {
+                                            coroutineContext.ensureActive()
+                                        }
                                     }
                                     if (wizard !== current) return@launch
-                                    wizard = wizard.copy(
-                                        validated = validated,
-                                        step = CsvImportStep.PREVIEW,
-                                    )
+                                    wizard = validated
                                 }
                             },
                             modifier = Modifier.testTag("csvValidateButton"),
@@ -753,7 +787,7 @@ fun CatalogCsvImportSheet(
                             }
                             Text(text = "Status", style = MaterialTheme.typography.labelMedium)
                         }
-                        wizard.validated.take(20).forEachIndexed { index, validatedRow ->
+                        wizard.previewRows.forEachIndexed { index, validatedRow ->
                             Row(
                                 modifier = Modifier
                                     .padding(vertical = ShoppiSpacing.small)
@@ -797,7 +831,7 @@ fun CatalogCsvImportSheet(
                         ShoppiTextButton(
                             text = "Back",
                             onClick = {
-                                wizard = wizard.copy(step = CsvImportStep.MAPPING)
+                                wizard = wizard.copy(step = CsvImportStep.MAPPING, validated = emptyList())
                             },
                         )
                         if (wizard.validCount == 0) {
@@ -818,7 +852,7 @@ fun CatalogCsvImportSheet(
                                     val rowsToImport = wizard.validRows
                                     importingRows = rowsToImport.size
                                     processedRows = null
-                                    wizard = wizard.copy(
+                                    wizard = CatalogCsvWizardState(
                                         step = CsvImportStep.RESULT,
                                         importing = true,
                                         outcome = null,

@@ -33,7 +33,7 @@ object CsvEngine {
 
     /** Format rows to CSV text (no BOM; caller prepends at write time). */
     fun format(rows: List<List<String>>): String =
-        rows.joinToString("\n") { row -> row.joinToString(",") { escapeCsvCell(it) } }
+        buildString { write(this, rows.asSequence()) }
 
     fun write(out: Appendable, rows: Sequence<List<String>>, bom: Boolean = false) {
         if (bom) out.append('\uFEFF')
@@ -50,8 +50,11 @@ object CsvEngine {
      * cell, blank data rows dropped, leading blank lines skipped
      * (web drops empty lines before the first line).
      */
-    fun parse(text: String): List<List<String>> {
-        val rows = mutableListOf<Pair<Int, List<String>>>() // rawLength to cells
+    fun parse(text: String): List<List<String>> = rows(text.reader()).toList()
+
+    /** Caller owns the reader. Only the current logical record spans chunks. */
+    fun rows(reader: java.io.Reader, checkActive: () -> Unit = {}): Sequence<List<String>> = sequence {
+        var header = true
         var cells = mutableListOf<String>()
         var cell = StringBuilder()
         var inQuotes = false
@@ -61,54 +64,46 @@ object CsvEngine {
             cells += cell.toString().trim()
             cell = StringBuilder()
         }
-        fun endRow() {
+        suspend fun SequenceScope<List<String>>.endRow() {
             endCell()
-            rows += rawLength to cells
+            if (header && rawLength > 0) {
+                cells[0] = cells[0].removePrefix("\uFEFF")
+                header = false
+                yield(cells)
+            } else if (!header && cells.any { it.isNotEmpty() }) {
+                yield(cells)
+            }
             cells = mutableListOf()
             rawLength = 0
         }
 
-        var i = 0
-        while (i < text.length) {
-            val ch = text[i]
-            when {
-                ch == '"' && inQuotes && i + 1 < text.length && text[i + 1] == '"' -> {
-                    cell.append('"')
-                    rawLength += 2
-                    i++
-                }
-                ch == '"' -> {
+        val buffer = CharArray(8192)
+        var closedQuote = false
+        while (true) {
+            checkActive()
+            val size = reader.read(buffer)
+            if (size < 0) break
+            for (i in 0 until size) {
+                val ch = buffer[i]
+                if (ch == '"') {
+                    if (closedQuote) cell.append('"')
+                    closedQuote = inQuotes
                     inQuotes = !inQuotes
                     rawLength++
+                    continue
                 }
-                ch == ',' && !inQuotes -> {
-                    endCell()
-                    rawLength++
+                closedQuote = false
+                if (!inQuotes && (ch == '\n' || ch == '\r')) {
+                    // Empty records, including the LF after CR, are ignored.
+                    if (rawLength > 0) endRow()
+                    continue
                 }
-                (ch == '\n' || ch == '\r') && !inQuotes -> {
-                    endRow()
-                    if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
-                }
-                else -> {
-                    cell.append(ch)
-                    rawLength++
-                }
+                if (ch == ',' && !inQuotes) endCell() else cell.append(ch)
+                rawLength++
             }
-            i++
         }
-        if (rawLength > 0 || cells.isNotEmpty()) endRow()
-
-        val nonLeadingBlank = rows.dropWhile { it.first == 0 }
-        if (nonLeadingBlank.isEmpty()) return emptyList()
-        val header = nonLeadingBlank.first().second.toMutableList()
-        if (header.isNotEmpty() && header[0].startsWith('\uFEFF')) {
-            header[0] = header[0].substring(1)
-        }
-        val dataRows = nonLeadingBlank.drop(1)
-            .map { it.second }
-            .filter { row -> row.any { it.isNotEmpty() } }
-        return listOf(header) + dataRows
-    }
+        if (rawLength > 0) endRow()
+    }.constrainOnce()
 
     /** Prefix-date.csv (CSVExportButton.tsx filename rule). */
     fun exportFileName(prefix: String, date: LocalDate): String = "$prefix-$date.csv"

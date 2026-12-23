@@ -54,6 +54,13 @@ jobs:
         run: |
           ./gradlew :feature:catalog:testDebugUnitTest --tests '*CatalogCsvImportTest' --max-workers=2 --console=plain
           grep -r CSV_HEAP feature/catalog/build/test-results
+          ./gradlew :feature:catalog:assembleDebugAndroidTest --max-workers=2 --console=plain
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'ticket-40-stream-csv'
+        with:
+          name: catalog-tests
+          path: feature/catalog/build/outputs/apk/androidTest/debug/*.apk
+          retention-days: 1
 
       - name: Run model and Android debug JVM suites
         if: ${{ !inputs.data_apk && !inputs.buyer_apks && !inputs.invoice_apk }}

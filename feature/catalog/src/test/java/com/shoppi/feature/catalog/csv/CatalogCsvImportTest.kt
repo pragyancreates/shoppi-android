@@ -33,15 +33,21 @@ class CatalogCsvImportTest {
         }
         val before = used()
         val state = loadCatalogCsvText(CatalogCsvWizardState(), "items.csv", csv.decodeToString())
-        val preview = state.copy(validated = validateCsvRows(
-            mapCsvRows(state.headers, state.rows, state.mapping),
-            existingSkus = emptyList(), knownCategories = emptyList(),
-        ))
+        val preview = state.preview(emptyList(), emptyList())
         println("CSV_HEAP bytes=${csv.size} retained=${used() - before}")
         assertThat(preview.validated).hasSize(20000)
-        assertThat(preview.rows).hasSize(20000)
+        assertThat(preview.previewRows).hasSize(20)
+        assertThat(preview.validated.last().data).doesNotContainKey("ignored")
     }
 
+    @Test fun remapReplaysLogicalRowsAndTracksDuplicatesAcrossRecords() {
+        val state = loadCatalogCsvText(CatalogCsvWizardState(), "items.csv",
+            "Name,Other,SKU\r\nold,\"new\nname\",A\r\n,,\r\nold,last,a")
+        val preview = state.copy(mapping = state.mapping + ("name" to 1)).preview(emptyList(), emptyList())
+        assertThat(preview.rowCount).isEqualTo(2)
+        assertThat(preview.previewRows.map { it.data["name"] }).containsExactly("new\nname", "last").inOrder()
+        assertThat(preview.validated.last().errors).contains("Duplicate SKU")
+    }
 
     @Test
     fun streamAcceptsLimitAndStopsAfterOneOverflowByte() = runTest {
@@ -220,7 +226,7 @@ class CatalogCsvImportTest {
         assertThat(state.mapping["sku"]).isEqualTo(0)
         assertThat(state.mapping["name"]).isEqualTo(1)
         assertThat(state.mapping["quantity"]).isEqualTo(2)
-        assertThat(state.rows).hasSize(1)
+        assertThat(state.rowCount).isEqualTo(1)
     }
 
     @Test
