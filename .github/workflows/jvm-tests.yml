@@ -110,16 +110,20 @@ jobs:
           retention-days: 1
 
       - if: inputs.data_apk
-        run: ./gradlew :core:data:assembleDebugAndroidTest :feature:dashboard:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain
+        run: ./gradlew :core:data:assembleDebugAndroidTest :feature:cloud:assembleDebugAndroidTest :core:scanner:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain
       - if: inputs.data_apk
         uses: actions/upload-artifact@v4
         with:
-          name: dashboard-tests
-          path: feature/dashboard/build/outputs/apk/androidTest/debug/*.apk
+          name: scanner-cloud-tests
+          retention-days: 1
+          path: |
+            core/scanner/build/outputs/apk/androidTest/debug/*.apk
+            feature/cloud/build/outputs/apk/androidTest/debug/*.apk
       - if: inputs.data_apk
         uses: actions/upload-artifact@v4
         with:
           name: data-tests
+          retention-days: 1
           path: core/data/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
           retention-days: 1
