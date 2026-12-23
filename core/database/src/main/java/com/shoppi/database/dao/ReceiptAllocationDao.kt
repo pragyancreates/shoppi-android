@@ -8,6 +8,17 @@ import androidx.room.Query
 import com.shoppi.database.entity.ReceiptAllocationEntity
 import kotlinx.coroutines.flow.Flow
 
+// Keep the stored allocation snapshot. A pull may omit its label entirely;
+// only the linked invoice can supply the current number.
+private const val DISPLAY_ALLOCATIONS = """
+    SELECT ra.id, ra.company_id, ra.receipt_id, ra.invoice_id, ra.allocation_type,
+           COALESCE(i.invoice_no, ra.invoice_no) AS invoice_no, ra.amount_paise,
+           ra.created_at, ra.updated_at, ra.row_version, ra.deleted_at
+    FROM receipt_allocations ra
+    LEFT JOIN invoices i ON i.id = ra.invoice_id AND i.company_id = ra.company_id
+        AND i.deleted_at IS NULL
+"""
+
 /**
  * Receipt allocation persistence (spec section 6.1). Rows are
  * written and hard-deleted with their receipt inside the create /
@@ -33,10 +44,9 @@ interface ReceiptAllocationDao {
     suspend fun getById(companyId: String, id: String): ReceiptAllocationEntity?
 
     @Query(
-        """
-        SELECT * FROM receipt_allocations
-        WHERE company_id = :companyId AND receipt_id = :receiptId AND deleted_at IS NULL
-        ORDER BY rowid
+        DISPLAY_ALLOCATIONS + """
+        WHERE ra.company_id = :companyId AND ra.receipt_id = :receiptId AND ra.deleted_at IS NULL
+        ORDER BY ra.rowid
         """,
     )
     suspend fun listForReceipt(companyId: String, receiptId: String): List<ReceiptAllocationEntity>
@@ -75,8 +85,7 @@ interface ReceiptAllocationDao {
      * Entities carry receiptId, so callers group by it directly.
      */
     @Query(
-        """
-        SELECT ra.* FROM receipt_allocations ra
+        DISPLAY_ALLOCATIONS + """
         JOIN receipts r ON r.id = ra.receipt_id
         WHERE ra.company_id = :companyId AND r.company_id = :companyId
           AND r.party_id = :partyId

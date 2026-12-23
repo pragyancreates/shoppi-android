@@ -8,6 +8,21 @@ import androidx.room.Query
 import com.shoppi.database.entity.StockMovementEntity
 import kotlinx.coroutines.flow.Flow
 
+// The ledger stays append-only. Resolve only live invoice sales for display,
+// retaining arbitrary notes and the original reference after invoice deletion.
+private const val HISTORY_COLUMNS = """
+    m.id, m.company_id, m.item_id, m.movement_type, m.quantity_delta_milli,
+    m.reference_type, m.reference_id, COALESCE(i.invoice_no, m.reference_no) AS reference_no,
+    CASE WHEN i.id IS NOT NULL AND m.notes = 'Sold on invoice ' || m.reference_no
+         THEN 'Sold on invoice ' || i.invoice_no ELSE m.notes END AS notes,
+    m.performed_by, m.created_at, m.updated_at, m.row_version, m.deleted_at
+"""
+private const val HISTORY_FROM = """
+    FROM stock_movements m
+    LEFT JOIN invoices i ON m.reference_type = 'invoice' AND m.movement_type = 'sale'
+        AND i.id = m.reference_id AND i.company_id = m.company_id AND i.deleted_at IS NULL
+"""
+
 data class MovementPreviewRow(
     @androidx.room.Embedded val movement: StockMovementEntity,
     val closingMilli: Long,
@@ -53,18 +68,16 @@ interface StockMovementDao {
 
 
     @Query(
-        """
-        SELECT * FROM stock_movements
-        WHERE company_id = :companyId AND item_id = :itemId AND deleted_at IS NULL
-        ORDER BY created_at DESC, rowid DESC
+        "SELECT " + HISTORY_COLUMNS + HISTORY_FROM + """
+        WHERE m.company_id = :companyId AND m.item_id = :itemId AND m.deleted_at IS NULL
+        ORDER BY m.created_at DESC, m.rowid DESC
         """,
     )
     fun observeByItem(companyId: String, itemId: String): Flow<List<StockMovementEntity>>
 
     // One SQLite snapshot keeps the closing balance consistent with the newest delta.
-    @Query("""
-        SELECT m.*, totals.closingMilli, totals.totalCount
-        FROM stock_movements m CROSS JOIN (
+    @Query("SELECT " + HISTORY_COLUMNS + ", totals.closingMilli, totals.totalCount " + HISTORY_FROM + """
+        CROSS JOIN (
             SELECT COALESCE(SUM(quantity_delta_milli), 0) AS closingMilli, COUNT(*) AS totalCount
             FROM stock_movements
             WHERE company_id = :companyId AND item_id = :itemId AND deleted_at IS NULL

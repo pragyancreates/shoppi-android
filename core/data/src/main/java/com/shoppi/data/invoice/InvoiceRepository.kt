@@ -780,6 +780,19 @@ class InvoiceRepository(
                 )
             }
             invoiceDaoTx.update(invoice.copy(invoiceNo = trimmed))
+            // Daybook searches both fields. Never look up a voucher by the
+            // disputed number: another sale can legitimately own it.
+            val vouchers = db.voucherDao()
+            invoice.voucherId?.let { vouchers.getById(companyId, it) }
+                ?.takeIf { it.source == SOURCE_APP && it.voucherType == VOUCHER_TYPE_SALES }
+                ?.let { voucher ->
+                    vouchers.upsert(
+                        voucher.copy(
+                            voucherNumber = trimmed,
+                            narration = "Tax Invoice $trimmed to ${voucher.partyName}",
+                        ),
+                    )
+                }
             outbox.conflicts()
                 .filter {
                     it.entityType == ENTITY_TYPE_INVOICE && it.entityId == invoiceId &&
