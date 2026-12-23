@@ -143,6 +143,9 @@ Hosted attempts:
   CloudRelinkRoom and Wave5ConvergenceRoom). Includes encrypted Room reopen
   at zero without a callback, profile deletion and 500 tied inert rows.
   Local transcript: `%TEMP%\opencode\t47-51348801308\samsung.log`.
+- Merge `a6c25ea3e7f030f2ab7648a05aa23643bf8bf5ce`: both [initial attempts](https://github.com/pragyancreates/shoppi-android/actions/runs/51352211665)
+  hit Maven Central HTTP 429 downloading Robolectric. The [integrated run](https://github.com/pragyancreates/shoppi-android/actions/runs/51354310234)
+  passed JVM suites, `:app:check` and both instrumentation APK builds on the same revision.
 
 Limits: synthetic fixtures only. Final stock is reconstructed from outgoing
 RPC quantities; no live Supabase company was used. Page size bounds SQL
