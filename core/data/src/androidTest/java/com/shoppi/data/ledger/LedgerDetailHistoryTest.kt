@@ -411,6 +411,7 @@ class LedgerDetailHistoryTest {
     // ---------- helpers ----------
 
     private fun ledgerRepository(): LedgerRepository = LedgerRepository(
+        transactionRunner = TransactionRunner(dbProvider),
         partyDao = db.partyDao(),
         invoiceDao = db.invoiceDao(),
         receiptDao = db.receiptDao(),

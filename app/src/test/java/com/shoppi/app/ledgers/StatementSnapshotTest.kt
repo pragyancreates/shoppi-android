@@ -57,17 +57,20 @@ class StatementSnapshotTest {
             outboxWriter = outbox, clock = clock, softDelete = SoftDelete(clock),
             permissionAllows = RolePermissions::allows,
         )
+        val started = CompletableDeferred<Unit>()
+        val writer = TransactionRunner {
+            started.complete(Unit)
+            db
+        }
         val payments = ReceiptRepository(
-            transactionRunner = tx, receiptDao = db.receiptDao(), receiptAllocationDao = db.receiptAllocationDao(),
+            transactionRunner = writer, receiptDao = db.receiptDao(), receiptAllocationDao = db.receiptAllocationDao(),
             invoiceDao = db.invoiceDao(), invoiceLineDao = db.invoiceLineDao(),
             invoiceSerialDao = db.invoiceSerialDao(), partyDao = db.partyDao(),
             outboxWriter = outbox, clock = clock, permissionAllows = RolePermissions::allows,
         )
         val inject = CompletableDeferred<Unit>()
-        val started = CompletableDeferred<Unit>()
         val payment = async(Dispatchers.IO) {
             inject.await()
-            started.complete(Unit)
             payments.createReceipt("c", Role.ADMIN, ReceiptCreateInput(
                 partyId = "p", receiptDateIso = "2026-01-15", amountPaise = 4_000L,
                 paymentMode = "Cash", note = null, idempotencyKey = "payment",
@@ -85,7 +88,7 @@ class StatementSnapshotTest {
                     }
                 }
         }
-        val ledger = LedgerRepository(db.partyDao(), db.invoiceDao(), db.receiptDao(), duringExport, parties)
+        val ledger = LedgerRepository(tx, db.partyDao(), db.invoiceDao(), db.receiptDao(), duringExport, parties)
         val before = checkNotNull(ledger.statementData("c", "p"))
         val committed = payment.await() as ReceiptCreateResult.Success
         assertThat(committed.result.totalDebtAfterPaise).isEqualTo(6_000L)

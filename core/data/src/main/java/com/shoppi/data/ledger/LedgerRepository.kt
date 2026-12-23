@@ -1,13 +1,18 @@
 package com.shoppi.data.ledger
 
 import androidx.paging.PagingSource
+import com.shoppi.data.db.TransactionRunner
 import com.shoppi.data.invoice.PaymentStatus
+import com.shoppi.data.party.CustomerDebtSummary
 import com.shoppi.data.party.PartyRepository
 import com.shoppi.database.dao.InvoiceDao
 import com.shoppi.database.dao.PartyDao
 import com.shoppi.database.dao.ReceiptAllocationDao
 import com.shoppi.database.dao.ReceiptDao
+import com.shoppi.database.entity.InvoiceEntity
 import com.shoppi.database.entity.PartyEntity
+import com.shoppi.database.entity.ReceiptAllocationEntity
+import com.shoppi.database.entity.ReceiptEntity
 import com.shoppi.model.ledger.LedgerQuery
 import com.shoppi.model.ledger.ledgerMatchesQuery
 import com.shoppi.model.receipt.DebtKind
@@ -35,6 +40,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * Read-only: every function here is a query over the injected DAOs.
  */
 class LedgerRepository(
+    private val transactionRunner: TransactionRunner,
     private val partyDao: PartyDao,
     private val invoiceDao: InvoiceDao,
     private val receiptDao: ReceiptDao,
@@ -231,11 +237,20 @@ class LedgerRepository(
      * [DebtKind] (opening else invoice, ReceiptRepository precedent).
      */
     suspend fun statementData(companyId: String, partyId: String): StatementData? {
-        val party = liveCustomer(companyId, partyId) ?: return null
-        val summary = partyRepository.customerById(companyId, partyId) ?: return null
-        val allocationsByReceiptId = receiptAllocationDao.listForParty(companyId, partyId)
-            .groupBy { it.receiptId }
-        val invoices = invoiceDao.listForPartyHistory(companyId, partyId)
+        // All DAOs share the graph database. Capture eager rows only; release
+        // Room's writer before grouping, document construction and pagination.
+        val snapshot = transactionRunner.inTransaction {
+            StatementSnapshot(
+                liveCustomer(companyId, partyId) ?: return@inTransaction null,
+                partyRepository.customerById(companyId, partyId) ?: return@inTransaction null,
+                receiptAllocationDao.listForParty(companyId, partyId),
+                invoiceDao.listForPartyHistory(companyId, partyId),
+                receiptDao.listForParty(companyId, partyId),
+            )
+        } ?: return null
+        val (party, summary) = snapshot
+        val allocationsByReceiptId = snapshot.allocations.groupBy { it.receiptId }
+        val invoices = snapshot.invoices
             .filter { it.source == SOURCE_APP }
             .map { invoice ->
                 StatementInvoiceSource(
@@ -246,7 +261,7 @@ class LedgerRepository(
                     paidPaise = invoice.amountPaidPaise,
                 )
             }
-        val receipts = receiptDao.listForParty(companyId, partyId).map { receipt ->
+        val receipts = snapshot.receipts.map { receipt ->
             StatementReceiptSource(
                 id = receipt.id,
                 receiptNo = receipt.receiptNo,
@@ -284,6 +299,14 @@ class LedgerRepository(
             receipts = receipts,
         )
     }
+
+    private data class StatementSnapshot(
+        val party: PartyEntity,
+        val summary: CustomerDebtSummary,
+        val allocations: List<ReceiptAllocationEntity>,
+        val invoices: List<InvoiceEntity>,
+        val receipts: List<ReceiptEntity>,
+    )
 
     /**
      * Live-customer guard mirroring PartyRepository.customerById
