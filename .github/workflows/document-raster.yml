@@ -1,7 +1,7 @@
 name: Document raster capture
 on:
   push:
-    branches: [ticket-35-raster-baselines]
+    branches: [ticket-35-raster-baselines, ticket-37-renderer-parity]
     paths: ['app/**', '.github/workflows/document-raster.yml']
   workflow_dispatch:
 permissions:
@@ -19,9 +19,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
-      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain
+      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :feature:{invoices,receipts,ledgers,purchaseorders,daybook}:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain
       - uses: actions/upload-artifact@v4
         with:
           name: document-apks
-          path: app/build/outputs/apk/**/*.apk
+          path: |
+            app/build/outputs/apk/**/*.apk
+            feature/*/build/outputs/apk/androidTest/**/*.apk
           if-no-files-found: error
