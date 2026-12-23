@@ -376,3 +376,31 @@ with an independent invoice using the old number, checked unchanged server
 fixture, payment labels, totals and print pagination. These separate checks
 do not exercise live cloud transport, physical printing or a single continuous
 UI journey. No performance or visual measurements.
+
+## DA09 — Financial value limits (ticket 46)
+
+Android `ba7c83b` → `9fc645aeb76c52a3559e61de48f078bbd29cd602`.
+Read-only web `2533a26c11167bf1182f448e7d65c46a3e982e55`: `src/lib/purchase-order-form.ts`
+checks finite inputs; `supabase/schema.sql` and `docs/migrations/00043*`,
+`00045*` define numeric(15,2) money, numeric(15,3) PO quantities and
+numeric(12,2) catalog stock. Evidence is from checked-in SQL; no live
+server was queried. Android keeps integer paise, whole invoice quantities,
+milli-unit stock and PO quantities, and the existing Dv7 sum of individually
+rounded lines. The catalog guard enforces stock magnitude; native thousandths
+can still lose precision in a two-decimal server column.
+
+- [Regression](https://github.com/pragyancreates/shoppi-android/actions/runs/51312312017)
+  `05c0bb3`: original invoice calculation accepted a product over the limit.
+- [Initial implementation](https://github.com/pragyancreates/shoppi-android/actions/runs/51313255252)
+  `a2f7a0a`: hosted JVM and `:app:check` passed. Fresh debug data APK SHA256
+  `0693293839359E50341C16738227A26B17E51ED6DA25C31A8287EC2DE4DFBB1B`;
+  Samsung J810G `5db0e007`, 3/3 catalog, invoice and PO rejection tests
+  passed (`%TEMP%/opencode/t46-branch/targeted.log`). Fixtures include a
+  cost one paise over the limit and two valid lines of 500 trillion paise
+  each. Checked persisted rows and pending outbox entries.
+- [Final branch](https://github.com/pragyancreates/shoppi-android/actions/runs/51315141505)
+  `9fc645a`: JVM/Robolectric passed including draft protection and extreme
+  exponents. No layout, palette or motion changes; invalid PO totals are
+  blank. No visual or performance measurements.
+- [Post-merge T4](phase-46.md): hosted checks passed and 741/741 instrumented
+  tests passed on the Samsung at the same `9fc645a` revision.
