@@ -803,7 +803,7 @@ class InvoiceRepositoryTest {
         // zero counts below prove rollback, not merely absence of writes.
         val realPendingEntry = db.syncOutboxDao()
         val failingOnInvoice = OutboxWriter({
-            object : SyncOutboxDao {
+            object : SyncOutboxDao by realPendingEntry {
                 override suspend fun insert(entry: SyncOutboxEntity) {
                     if (entry.entityType == "invoice") {
                         throw RuntimeException("outbox boom on invoice")

@@ -4,6 +4,7 @@ import com.shoppi.data.cloud.CloudGateway
 import com.shoppi.data.voucher.MovementIds
 import com.shoppi.data.voucher.VoucherIds
 import com.shoppi.database.dao.SyncOutboxDao
+import com.shoppi.database.dao.scanOutbox
 import com.shoppi.database.entity.InvoiceEntity
 import com.shoppi.database.entity.InvoiceLineEntity
 import com.shoppi.database.entity.InvoiceSerialEntity
@@ -200,7 +201,12 @@ internal class FinancialPush(
         suspend fun ids(vararg gs: Group) = gs.flatMap { it.ops.map { op -> op.opId } }
         suspend fun ack(ids: List<String>) {
             val fresh = ids.filter { it in dueIds && it !in handled }
-            if (fresh.isNotEmpty()) { outboxDao.ack(fresh); handled.addAll(fresh); ackedIds.addAll(fresh); acked += fresh.size }
+            if (fresh.isNotEmpty()) {
+                fresh.chunked(SyncEngine.DUE_LIMIT).forEach { outboxDao.ack(it) }
+                handled.addAll(fresh)
+                ackedIds.addAll(fresh)
+                acked += fresh.size
+            }
         }
         suspend fun fail(ids: List<String>, error: String, now: Long) {
             val fresh = ids.filter { it in dueIds && it !in handled }
@@ -860,7 +866,7 @@ internal class FinancialPush(
 
     /** N3: all non-terminal rows of one type, filtered to the current link company. */
     private suspend fun stampedNonTerminal(type: String): List<SyncOutboxEntity> =
-        outboxDao.allNonTerminalForType(type, SyncEngine.DUE_LIMIT).filter(::stamped)
+        outboxDao.scanOutbox(now, SyncEngine.DUE_LIMIT, type, linkCompanyId)
 
     private fun aggregateRuns(ops: List<SyncOutboxEntity>, entityId: String?, dueIds: Set<String>): Boolean {
         val mine = ops.filter { it.entityId == entityId }

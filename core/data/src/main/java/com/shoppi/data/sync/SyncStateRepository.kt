@@ -12,6 +12,7 @@ import com.shoppi.database.entity.SyncStateEntity
  */
 object SyncStateKeys {
     const val SYNC_CURSOR_SEQ = "sync_cursor_seq"
+    const val SYNC_APPLIED_SEQS = "sync_applied_seqs"
     const val SYNC_LAST_PULL_AT = "sync_last_pull_at"
     const val SYNC_LAST_PUSH_AT = "sync_last_push_at"
     const val SYNC_LAST_RESULT = "sync_last_result"

@@ -17,7 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 object ChangeLogPull {
 
-    /** Overlap window: cursor stays LAG seqs behind the head; replay is idempotent. */
+    /** Inclusive overlap ending at the applied cursor; the gateway uses strict greater-than. */
     const val LAG = 500L
     const val PAGE_SIZE = 500
     private const val SEVEN_DAYS_MS = 7L * 24 * 60 * 60 * 1000
@@ -35,16 +35,10 @@ object ChangeLogPull {
         val skipped: Int = 0,
     )
 
-    /**
-     * Cursor = min(head - LAG, earliest deferred seq - 1), clamped to
-     * [cursor, fetchedMaxSeq]. A deferred seq before the head blocks the
-     * cursor so the entry is re-read next pass; the LAG window re-reads the
-     * last 500 seqs. Never backwards, never past fetchedMaxSeq.
-     */
+    /** Even a late deferred row inside the overlap must pin the next read. */
     fun advanceCursor(cursor: Long, fetchedMaxSeq: Long, deferredSeqs: List<Long>): Long {
-        val headCap = if (fetchedMaxSeq > cursor + LAG) fetchedMaxSeq - LAG else fetchedMaxSeq
-        val deferredCap = (deferredSeqs.minOrNull() ?: Long.MAX_VALUE) - 1
-        return maxOf(cursor, minOf(headCap, deferredCap, fetchedMaxSeq))
+        val cap = deferredSeqs.minOrNull()?.minus(1) ?: fetchedMaxSeq
+        return maxOf(cursor, minOf(cap, fetchedMaxSeq))
     }
 
     /** One group per (table, entityId), latest seq wins, ascending seq order. */
@@ -93,6 +87,7 @@ object ChangeLogPull {
         // Wave #5: the explicit bootstrapped marker ends the legacy guard even
         // when the cursor legitimately stays 0 (empty change log) or was
         // already advanced by a pre-marker upgrade.
+        if (stateDao.getByKey(SyncStateKeys.SYNC_BOOTSTRAPPED)?.value == "1") return currentCursor
         if (currentCursor > 0L) {
             stateDao.put(SyncStateEntity(SyncStateKeys.SYNC_BOOTSTRAPPED, "1", 0L))
             return currentCursor
@@ -113,7 +108,7 @@ object ChangeLogPull {
         now: Long,
     ): PullResult {
         val changes = mutableListOf<SyncChange>()
-        var after = cursorStart
+        var after = (cursorStart - LAG).coerceAtLeast(0)
         while (true) {
             val page = gateway.fetchChangeLog(linkCompanyId, after, PAGE_SIZE)
             if (page.isEmpty()) break
@@ -121,7 +116,11 @@ object ChangeLogPull {
             after = page.maxOf { it.seq }
             if (page.size < PAGE_SIZE) break
         }
-        val groups = groupLatest(changes)
+        // Group before excluding applied sequences: an older late tombstone must
+        // never supersede an already applied recreation of the same entity.
+        val seen = stateDao.getByKey(SyncStateKeys.SYNC_APPLIED_SEQS)?.value
+            ?.split(',')?.mapNotNullTo(sortedSetOf()) { it.toLongOrNull() } ?: sortedSetOf<Long>()
+        val groups = groupLatest(changes).filterNot { it.seq in seen }
         val deferredSeqs = mutableListOf<Long>()
         var applied = 0
         var deferred = 0
@@ -244,6 +243,11 @@ object ChangeLogPull {
                             }
                         }
                     }
+                    val next = advanceCursor(cursorStart, g.seq, deferredSeqs)
+                    seen.add(g.seq)
+                    seen.headSet(next - LAG + 1).clear()
+                    stateDao.put(SyncStateEntity(SyncStateKeys.SYNC_APPLIED_SEQS, seen.joinToString(","), now))
+                    writeCursor(stateDao, next, now)
                     true
                 }
                 if (!accepted) {
@@ -265,15 +269,16 @@ object ChangeLogPull {
             }
 
             if (rowSkipped) skipped++ else applied++
-            lastApplied = g.seq
-            // Cursor written after each batch so a later throw cannot advance it.
-            writeCursor(stateDao, advanceCursor(cursorStart, lastApplied, deferredSeqs), now)
+            lastApplied = maxOf(lastApplied, g.seq)
         }
 
+        // Previously applied rows beyond a deferral can now advance the prefix.
+        val cursor = advanceCursor(cursorStart, after, deferredSeqs)
+        if (cursor > lastApplied) writeCursor(stateDao, cursor, now)
         stateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_PULL_AT, now.toString(), now))
         return PullResult(
             applied, deferred,
-            advanceCursor(cursorStart, lastApplied, deferredSeqs), deferredSeqs, skipped = skipped,
+            cursor, deferredSeqs, skipped = skipped,
         )
     }
 

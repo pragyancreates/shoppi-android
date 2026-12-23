@@ -1,5 +1,8 @@
 package com.shoppi.data.cloud.sync
 
+import com.shoppi.database.dao.OutboxRow
+import com.shoppi.database.dao.SyncOutboxDao
+
 import com.shoppi.database.entity.CategoryEntity
 import com.shoppi.database.entity.CompanyCustomPresetEntity
 import com.shoppi.database.entity.CompanyEntity
@@ -43,6 +46,16 @@ internal object NoopFinancialWriter : FinancialEntityWriter {
     override suspend fun repointReceiptVoucher(companyId: String, receiptId: String, voucherId: String) = Unit
     override suspend fun repointPurchaseOrderReceiptVoucher(companyId: String, receiptId: String, voucherId: String) = Unit
     override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
+}
+
+internal suspend fun SyncOutboxDao.fakePage(
+    after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?,
+): List<OutboxRow> {
+    val entries = if (type == null) due(now, Int.MAX_VALUE)
+        else allNonTerminalForType(type, Int.MAX_VALUE).filter { it.companyId == company }
+    return entries.drop(after.toInt()).take(limit).mapIndexed { index, entry ->
+        OutboxRow(after + index + 1, minOf(through, entries.size.toLong()), entry)
+    }
 }
 
 internal object NoopMergeWriter : MergeWriter {

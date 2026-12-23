@@ -52,9 +52,9 @@ class ChangeLogPullTest {
         override suspend fun maxChangeSeq(c: String): Long = 0L
     }
 
-    @Test fun advanceCursorCapsAtLagWindow() {
-        assertThat(ChangeLogPull.advanceCursor(0L, 1200L, emptyList())).isEqualTo(700L)
-        assertThat(ChangeLogPull.advanceCursor(400L, 1000L, emptyList())).isEqualTo(500L)
+    @Test fun appliedCursorReachesSparseHead() {
+        assertThat(ChangeLogPull.advanceCursor(0L, 1200L, emptyList())).isEqualTo(1200L)
+        assertThat(ChangeLogPull.advanceCursor(400L, 1000L, emptyList())).isEqualTo(1000L)
     }
 
     @Test fun advanceCursorStopsBeforeDeferredSeq() {

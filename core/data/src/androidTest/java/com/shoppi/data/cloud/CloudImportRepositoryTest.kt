@@ -1,5 +1,13 @@
 package com.shoppi.data.cloud
 
+import com.shoppi.data.cloud.sync.FakeSyncGateway
+import com.shoppi.data.cloud.sync.ProductionFinancialEntityReader
+import com.shoppi.data.cloud.sync.ProductionFinancialEntityWriter
+import com.shoppi.data.cloud.sync.ProductionMasterEntityReader
+import com.shoppi.data.cloud.sync.ProductionRoomMergeWriter
+import com.shoppi.data.cloud.sync.SyncEngine
+import com.shoppi.data.cloud.sync.SyncTrigger
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -174,13 +182,41 @@ class CloudImportRepositoryTest {
 
         assertThat(result).isInstanceOf(CloudImportResult.Success::class.java)
         assertThat(seenHead).isEqualTo(77L)
-        staleKeys.forEach { key ->
+        assertThat(db.syncStateDao().getByKey(SyncStateKeys.SYNC_CURSOR_SEQ)?.value).isEqualTo("77")
+        assertThat(db.syncStateDao().getByKey(SyncStateKeys.SYNC_BOOTSTRAPPED)?.value).isEqualTo("1")
+        staleKeys.filterNot { it == SyncStateKeys.SYNC_CURSOR_SEQ || it == SyncStateKeys.SYNC_BOOTSTRAPPED }.forEach { key ->
             assertThat(db.syncStateDao().getByKey(key)).isNull()
         }
         assertThat(db.syncStateDao().getByKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID)?.value)
             .isEqualTo(COMPANY_ID)
         assertThat(db.syncStateDao().getByKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID)?.value)
             .isEqualTo(COMPANY_ID)
+    }
+
+    @Test
+    fun restartBeforeCallbackAtZeroReplaysNewTombstone() = runBlocking {
+        val result = repository().importStore(
+            mapped(fullDownload()).copy(capturedHeadSeq = 0L), ImportTarget.FIRST_RUN, ADMIN_ID,
+        )
+        assertThat(result).isInstanceOf(CloudImportResult.Success::class.java)
+        db.close()
+        dbProvider = AppDatabaseProvider(context, keyManager, databaseName)
+        db = dbProvider.database()
+        assertThat(db.syncStateDao().getByKey(SyncStateKeys.SYNC_CURSOR_SEQ)?.value).isEqualTo("0")
+        assertThat(db.syncStateDao().getByKey(SyncStateKeys.SYNC_BOOTSTRAPPED)?.value).isEqualTo("1")
+        val gateway = FakeSyncGateway().apply {
+            minSeq = 101L
+            maxSeq = 101L
+            changeLog = listOf(SyncChange(101L, "parties", PARTY_ID, "DELETE"))
+        }
+        val engine = SyncEngine(
+            db.syncOutboxDao(), db.syncStateDao(), gateway, ProductionMasterEntityReader(db),
+            { true }, clock, ProductionFinancialEntityReader(db) { COMPANY_ID },
+            ProductionFinancialEntityWriter(db) { COMPANY_ID }, ProductionRoomMergeWriter(db) { COMPANY_ID },
+            hasLocalBusinessRows = { true },
+        )
+        assertThat(engine.runSyncPass(SyncTrigger.PERIODIC).cursorSeq).isEqualTo(101L)
+        assertThat(db.partyDao().countLiveByCompany(COMPANY_ID)).isEqualTo(0)
     }
 
     @Test

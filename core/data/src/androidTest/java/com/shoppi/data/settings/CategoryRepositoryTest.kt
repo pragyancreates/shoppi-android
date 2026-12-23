@@ -686,7 +686,7 @@ class CategoryRepositoryTest {
 
     private class ThrowingCustomOutboxDao(
         private val delegate: SyncOutboxDao,
-    ) : SyncOutboxDao {
+    ) : SyncOutboxDao by delegate {
         override suspend fun insert(entry: SyncOutboxEntity) {
             if (entry.entityType == "company_custom_preset") {
                 throw RuntimeException("custom preset outbox boom")

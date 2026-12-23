@@ -160,9 +160,11 @@ class SnapshotMerge(
                 now,
             ),
         )
-        stateDao.put(SyncStateEntity(SyncStateKeys.SYNC_CURSOR_SEQ, capturedHead.toString(), now))
+        val previous = stateDao.getByKey(SyncStateKeys.SYNC_CURSOR_SEQ)?.value?.toLongOrNull() ?: 0L
+        val cursor = maxOf(previous, capturedHead)
+        stateDao.put(SyncStateEntity(SyncStateKeys.SYNC_CURSOR_SEQ, cursor.toString(), now))
         stateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_PULL_AT, now.toString(), now))
-        RepairResult(true, false, upserts.size, deletes.size, deferred, capturedHead, skipped)
+        RepairResult(true, false, upserts.size, deletes.size, deferred, cursor, skipped)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

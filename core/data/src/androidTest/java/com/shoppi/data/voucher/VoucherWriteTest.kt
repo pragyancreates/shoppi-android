@@ -497,7 +497,7 @@ class VoucherWriteTest {
         // bumps): the zero counts prove rollback, not absence of writes.
         val failingOnVoucher = OutboxWriter(
             {
-                object : SyncOutboxDao {
+                object : SyncOutboxDao by realOutbox {
                     override suspend fun insert(entry: SyncOutboxEntity) {
                         if (entry.entityType == "voucher") {
                             throw RuntimeException("outbox boom on voucher")

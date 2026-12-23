@@ -6,6 +6,7 @@ import com.shoppi.data.cloud.CloudGateway
 import com.shoppi.data.cloud.CloudSessionStore
 import com.shoppi.data.sync.SyncStateKeys
 import com.shoppi.database.dao.SyncOutboxDao
+import com.shoppi.database.dao.scanOutbox
 import com.shoppi.database.dao.SyncStateDao
 import com.shoppi.database.entity.CategoryEntity
 import com.shoppi.database.entity.CompanyCustomPresetEntity
@@ -162,7 +163,7 @@ class SyncEngine(
         var iterations = 0
         while (true) {
             val now = clock.nowMillis()
-            val due = outboxDao.due(now, DUE_LIMIT)
+            val due = outboxDao.scanOutbox(now, DUE_LIMIT)
             if (due.isEmpty()) break
             val financial = FinancialPush(
                 outboxDao, gateway, entityReader, financialReader, financialWriter, linkCompanyId, now,
@@ -199,10 +200,7 @@ class SyncEngine(
             lastDeferred = masterReport.deferred + financialReport.deferred
             lastSkipped = masterReport.skippedLocalOnly + financialReport.skippedLocalOnly
             iterations++
-            // Wave #5 drain loop: the 500-row due cap must not orphan side-effects.
-            // Continue while this batch made progress; a batch with zero
-            // ack/fail/conflict movement means only deferred/inert/skipped rows
-            // remain, so stop (bounded for safety).
+            // Only retry deferred groups when another operation made progress.
             if (batchAcked + batchFailed + batchConflicts == 0 || iterations >= MAX_PUSH_ITERATIONS) break
         }
         // Wave #5: stamp SYNC_LAST_PUSH_AT on every successful linked push pass

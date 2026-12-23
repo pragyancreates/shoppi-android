@@ -47,6 +47,8 @@ class SyncEngineMasterTest {
     // ---------- fakes ----------
 
     private class FakeOutboxDao : SyncOutboxDao {
+        override suspend fun scanPage(after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?) =
+            fakePage(after, through, now, limit, type, company)
         val rows = mutableListOf<SyncOutboxEntity>()
         var throwOnGates = false
 

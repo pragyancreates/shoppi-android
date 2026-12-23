@@ -186,11 +186,12 @@ class CloudImportRepository(
                 ?: db.syncStateDao().getByKey(KEY_DEVICE_ID)?.value
                 ?: UUID.randomUUID().toString()
             val now = clock.nowMillis()
-            // Wave #5 cursor provenance: a fresh import clears every sync
-            // provenance key on BOTH FIRST_RUN and SETTINGS_REPLACE; the
-            // post-commit bootstrap then stamps the captured pre-download head
-            // and the explicit bootstrapped marker.
+            // A restart before afterCommit must resume at the pre-download head.
             for (key in CLEARED_ON_IMPORT) db.syncStateDao().deleteByKey(key)
+            mapped.capturedHeadSeq?.let { head ->
+                db.syncStateDao().put(SyncStateEntity(SyncStateKeys.SYNC_CURSOR_SEQ, head.toString(), now))
+                db.syncStateDao().put(SyncStateEntity(SyncStateKeys.SYNC_BOOTSTRAPPED, "1", now))
+            }
             db.syncStateDao().put(SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_ID, companyId, now))
             db.syncStateDao().put(
                 SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS, mapped.master.companyStatus, now),
@@ -360,6 +361,7 @@ class CloudImportRepository(
     private companion object {
         val CLEARED_ON_IMPORT = listOf(
             SyncStateKeys.SYNC_CURSOR_SEQ,
+            SyncStateKeys.SYNC_APPLIED_SEQS,
             SyncStateKeys.SYNC_SNAPSHOT_VERIFIED_AT,
             SyncStateKeys.SYNC_LAST_SNAPSHOT_COUNTS,
             SyncStateKeys.SYNC_LAST_PULL_AT,
