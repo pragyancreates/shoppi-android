@@ -198,11 +198,12 @@ class SyncEngine(
         var totalConflicts = 0
         var lastDeferred = 0
         var lastSkipped = 0
-        var iterations = 0
-        while (true) {
+        // scanOutbox pages through the entire initial high-water mark. New edits
+        // and newly unblocked dependencies belong to the next pass.
+        run {
             val now = clock.nowMillis()
             val due = outboxDao.scanOutbox(now, DUE_LIMIT)
-            if (due.isEmpty()) break
+            if (due.isEmpty()) return EMPTY_REPORT
             val financial = FinancialPush(
                 outboxDao, gateway, entityReader, financialReader, financialWriter, linkCompanyId, now,
                 versionWriter,
@@ -237,9 +238,6 @@ class SyncEngine(
             totalConflicts += batchConflicts
             lastDeferred = masterReport.deferred + financialReport.deferred
             lastSkipped = masterReport.skippedLocalOnly + financialReport.skippedLocalOnly
-            iterations++
-            // Only retry deferred groups when another operation made progress.
-            if (batchAcked + batchFailed + batchConflicts == 0 || iterations >= MAX_PUSH_ITERATIONS) break
         }
         // Wave #5: stamp SYNC_LAST_PUSH_AT on every successful linked push pass
         // (SyncStatus last-sync uses max(pull, push)).
@@ -394,7 +392,6 @@ class SyncEngine(
 
     companion object {
         internal const val DUE_LIMIT = 500
-        private const val MAX_PUSH_ITERATIONS = 20
         private const val STATUS_PENDING = "PENDING"
         val EMPTY_REPORT = PushReport(0, 0, 0, 0, 0, false)
     }

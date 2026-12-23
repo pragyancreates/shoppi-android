@@ -138,7 +138,7 @@ jobs:
           suites = [ET.parse(report).getroot() for report in reports]
           for suite in suites:
               for line in suite.findtext('system-out', '').splitlines():
-                  if line.startswith('BusinessWriteCount '):
+                  if line.startswith(('BusinessWriteCount ', 'SyncDrain ')):
                       print('- ' + line)
                       print(line, file=sys.stderr)
           for key in ('tests', 'failures', 'errors', 'skipped'):

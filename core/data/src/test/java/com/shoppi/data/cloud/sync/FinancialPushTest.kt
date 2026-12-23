@@ -622,7 +622,7 @@ class FinancialPushTest {
         val row = outbox.rows.single()
         assertThat(row.status).isEqualTo("FAILED")
         assertThat(row.attemptCount).isEqualTo(1)
-        assertThat(row.nextAttemptAt).isEqualTo(now + 60_000L)
+        assertThat(row.nextAttemptAt - now in 48_000L..60_000L).isTrue()
         assertThat(row.error).isEqualTo("column receipt_allocations.receipt_id does not exist")
         assertThat(row.error).doesNotContain("mapping")
         assertThat(writer.restamps).isEmpty()

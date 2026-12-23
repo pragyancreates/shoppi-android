@@ -211,7 +211,7 @@ internal class FinancialPush(
         suspend fun fail(ids: List<String>, error: String, now: Long) {
             val fresh = ids.filter { it in dueIds && it !in handled }
             fresh.forEach { opId ->
-                val op = due.first { it.opId == opId }
+                val op = due[dueIndex.getValue(opId)]
                 val attempt = op.attemptCount + 1
                 outboxDao.markFailed(opId, attempt, MasterPush.nextAttemptAt(attempt, now), error)
                 handled.add(opId)

@@ -320,7 +320,9 @@ internal class MasterPush(
         internal const val MAPPING_ERROR = "mapping"
         internal const val TRANSPORT_ERROR = "Transport"
 
-        internal fun nextAttemptAt(attempt: Int, now: Long): Long =
-            now + BACKOFF_MS[(attempt - 1).coerceIn(0, BACKOFF_MS.lastIndex)]
+        internal fun nextAttemptAt(attempt: Int, now: Long): Long {
+            val cap = BACKOFF_MS[(attempt - 1).coerceIn(0, BACKOFF_MS.lastIndex)]
+            return now + kotlin.random.Random.nextLong(cap * 4 / 5, cap + 1)
+        }
     }
 }

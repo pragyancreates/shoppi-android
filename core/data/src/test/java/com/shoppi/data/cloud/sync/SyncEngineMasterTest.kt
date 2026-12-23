@@ -50,8 +50,11 @@ class SyncEngineMasterTest {
         override suspend fun countConflicts() = conflicts().size
         override suspend fun hasConflict(type: String, id: String, company: String?) =
             conflicts().any { it.entityType == type && it.entityId == id && (company == null || it.companyId == company) }
+        var movementScans = 0
         override suspend fun scanPage(after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?) =
-            fakePage(after, through, now, limit, type, company)
+            fakePage(after, through, now, limit, type, company).also {
+                if (after == 0L && type == "stock_movement") movementScans++
+            }
         val rows = mutableListOf<SyncOutboxEntity>()
         var throwOnGates = false
 
@@ -343,6 +346,41 @@ class SyncEngineMasterTest {
 
     private fun obj(text: String): JsonObject = Json.parseToJsonElement(text) as JsonObject
 
+    @Test fun fiveHundredOperationsUseOneCoverageSnapshot(): Unit = runBlocking {
+        val box = FakeOutboxDao()
+        val state = FakeStateDao().also { it.link() }
+        val reader = Reader()
+        val gateway = HandGateway()
+        repeat(500) {
+            val id = "cat$it"
+            box.rows += op("category", id)
+            reader.categories[id] = category().copy(id = id)
+        }
+        val engine = engine(box, state, gateway, reader)
+        val start = System.nanoTime()
+        val report = engine.runPushOnly()
+        val elapsed = System.nanoTime() - start
+        assertThat(report.acked).isEqualTo(500)
+        assertThat(box.movementScans).isEqualTo(1)
+        assertThat(gateway.calls).hasSize(500)
+        println("SyncDrain operations=500 coverage=${box.movementScans} rpc=${gateway.calls.size} elapsedNs=$elapsed")
+    }
+
+    @Test fun failedUploadWithSuccessfulDeltaPreservesLastSuccess(): Unit = runBlocking {
+        val box = FakeOutboxDao().also { it.rows += op("category", "cat1") }
+        val state = FakeStateDao().also {
+            it.link()
+            it.put(SyncStateEntity(SyncStateKeys.SYNC_SNAPSHOT_VERIFIED_AT, now.toString(), now))
+            it.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_SUCCESS, "42", 42L))
+        }
+        val gw = HandGateway().also { it.defaultOutcome = RpcOutcome.Transport }
+        val result = engine(box, state, gw, Reader().also { it.categories["cat1"] = category() })
+            .runSyncPass(SyncTrigger.PERIODIC)
+        assertThat(result.retry).isTrue()
+        assertThat(state.rows[SyncStateKeys.SYNC_LAST_RESULT]?.value).isEqualTo("PUSH_FAILED")
+        assertThat(state.rows[SyncStateKeys.SYNC_LAST_SUCCESS]?.value).isEqualTo("42")
+    }
+
     @Test fun lateTombstoneSurvivesSparseReplayAndLocalDeferral(): Unit = runBlocking {
         val state = FakeStateDao()
         val outbox = FakeOutboxDao()
@@ -559,7 +597,7 @@ class SyncEngineMasterTest {
         outbox.rows.forEachIndexed { i, row ->
             assertThat(row.status).isEqualTo("FAILED")
             assertThat(row.attemptCount).isEqualTo(attempts[i] + 1)
-            assertThat(row.nextAttemptAt).isEqualTo(now + expectedDelays[i])
+            assertThat(row.nextAttemptAt - now in expectedDelays[i] * 4 / 5..expectedDelays[i]).isTrue()
             assertThat(row.error).isEqualTo("Transport")
         }
     }
@@ -944,7 +982,7 @@ class SyncEngineMasterTest {
 
         assertThat(engine(outbox, state, gw, reader).runPushOnly()).isEqualTo(report(failed = 1))
         assertThat(gw.calls.map { it.method }).containsExactly("fetchRowsByIds", "setOpeningDebt").inOrder()
-        assertThat(outbox.rows.single().nextAttemptAt).isEqualTo(now + 60_000L)
+        assertThat(outbox.rows.single().nextAttemptAt - now in 48_000L..60_000L).isTrue()
     }
 
     @Test
