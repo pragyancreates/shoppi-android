@@ -6,6 +6,17 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class LineTaxTest {
+    @Test fun `rejects oversized products sums and final rupee rounding`() {
+        val half = line("5000000000000", 0)
+        assertThrows(IllegalArgumentException::class.java) { computeLineTax(half.copy(quantity = 2), false) }
+        val result = computeLineTax(half, false)
+        assertThrows(IllegalArgumentException::class.java) { sumProcessedTax(listOf(result, result)) }
+        val max = computeLineTax(line("9999999999999.99", 0), false)
+        assertThat(max.lineTotal.paise).isEqualTo(999_999_999_999_999L)
+        assertThrows(IllegalArgumentException::class.java) { sumProcessedTax(listOf(max)) }
+        assertThat(computeLineTax(line("0.01", 0, 5000), false).lineTotal.paise).isEqualTo(1L)
+    }
+
     private fun line(rate: String, gst: Int, discountBps: Int = 0) = TaxLineInput(
         quantity = 1,
         rateInclusive = Money.fromRupees(rate),
