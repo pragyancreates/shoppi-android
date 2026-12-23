@@ -314,3 +314,27 @@ attempt 1 failed resolving the Kotlin Android plugin before tests.
 layout, and checks ₹100 captured, ₹60 fresh, correct receipt allocation and
 zero adjustment on both. No APK, PDF rendering, device or performance claims.
 Ticket 60 owns the separate sale-to-reversal device sequence.
+
+## DA06 · Ticket 44 · Concurrent item edits
+
+Base `091e1240ea99107c5a98e85cd9feebb881d4d32d`. Web `2533a26c11167bf1182f448e7d65c46a3e982e55`:
+`preset-item-form.ts` emits stock and cost even when unchanged; `item-update.ts`
+accepts omission but cannot distinguish stale values from deliberate edits.
+Android compares the opening draft and checks touched fields against the current
+Room row in the transaction. Conflicts require reopening. Untracked stock still
+clamps to zero. No layout or motion changes.
+
+The [initial JVM run](https://github.com/pragyancreates/shoppi-android/actions/runs/51291193779)
+at `2d7a784` failed resolving Kotlin before tests. Samsung J810G `5db0e007`,
+fresh debug instrumentation: [6581024 APK](https://github.com/pragyancreates/shoppi-android/actions/runs/51291468386)
+SHA256 `34A44F334D0F9F593F616FCD1BB93BEF8EF27A5A33F6CB5B3994269075F0B43D`
+reproduced stale edit success instead of rejection. At `be1d17c9bd113bdc28e895ca84fddd40fd1b7a9f`
+[JVM passed](https://github.com/pragyancreates/shoppi-android/actions/runs/51293926142);
+[APK](https://github.com/pragyancreates/shoppi-android/actions/runs/51292835981)
+SHA256 `2F24C1AD412D6A06B55CF8BB03A0EAD39E48058EB14B1CEF3A715C908CA9E6C4`
+passed all 53 ItemRepositoryTest cases once (`%TEMP%/opencode/t44-green/result.txt`).
+Form and repository tested separately. Repository patches simulate sale 10→8,
+receipt, sync and adjustment states; renames preserve latest values with one
+item outbox entry and no movement. Conflicts write nothing. Final deliberate
+9→12 adjustment: +3, four total movements and 13 outbox entries.
+No end-to-end sale, PO or sync transport, visual or performance measurements.

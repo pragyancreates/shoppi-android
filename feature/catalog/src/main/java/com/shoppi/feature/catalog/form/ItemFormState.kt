@@ -321,8 +321,8 @@ fun toItemInput(preset: PresetDefinition?, draft: ItemFormDraftState): ItemInput
 }
 
 /**
- * Draft to edit patch: every present field is sent (web sends the
- * toSaveData partial). Without a preset, attributes are omitted so a
+ * Compare against the opening draft, including parsed quantities and prices.
+ * Without a preset, attributes are omitted so a
  * legacy item's stored JSON is never rewritten, category is the
  * picked one, and [keepPresetKey] leaves the stored preset key
  * untouched when the item's preset no longer resolves. A blank
@@ -333,28 +333,36 @@ fun toItemPatch(
     draft: ItemFormDraftState,
     presetSwitch: Boolean,
     keepPresetKey: Boolean,
+    opened: StockItemEntity,
 ): ItemPatch {
     val normalized = normalizedFor(preset, draft)
+    val before = draftFromItem(opened)
+    val modelChanged = draft.modelNo != before.modelNo ||
+        draft.modelNoNotApplicable != before.modelNoNotApplicable
     return ItemPatch(
-        name = normalized.name,
-        brand = normalized.brand,
-        modelNo = normalized.modelNo ?: "",
-        modelNoNotApplicable = normalized.modelNoNotApplicable,
-        categoryId = if (preset != null) null else draft.categoryId,
-        presetKey = if (keepPresetKey) null else (preset?.key ?: ""),
-        attributes = if (preset != null) normalized.attributes else null,
-        hsn = HsnInput.Explicit(draft.hsnSac),
-        gstRatePercent = draft.gstRatePercent,
-        unit = draft.unit.trim().takeIf { it.isNotEmpty() }
-            ?: preset?.defaultUnit?.takeIf { it.isNotBlank() } ?: "Nos",
-        currentStock = parseQuantityOrZero(draft.currentStockRaw),
-        reorderPoint = parseQuantityOrZero(draft.reorderPointRaw),
-        costPrice = parseMoneyOrZero(draft.costPriceRaw),
-        sellingPrice = parseMoneyOrZero(draft.sellingPriceRaw),
-        isStockTracked = effectiveStockTracked(preset, draft),
-        barcode = draft.barcode,
-        sku = draft.sku.trim(),
-        supplier = SupplierInput.Explicit(draft.supplierId),
+        opened = opened,
+        name = normalized.name.takeIf { draft.name != before.name },
+        brand = normalized.brand.takeIf { draft.brand != before.brand },
+        modelNo = normalized.modelNo.orEmpty().takeIf { modelChanged },
+        modelNoNotApplicable = normalized.modelNoNotApplicable.takeIf { modelChanged },
+        categoryId = draft.categoryId.takeIf { preset == null && it != before.categoryId },
+        presetKey = preset?.key.orEmpty().takeIf { presetSwitch && !keepPresetKey },
+        attributes = normalized.attributes.takeIf {
+            preset != null && (presetSwitch || draft.attributesRaw != before.attributesRaw)
+        },
+        hsn = HsnInput.Explicit(draft.hsnSac).takeIf { draft.hsnSac != before.hsnSac },
+        gstRatePercent = draft.gstRatePercent.takeIf { it != before.gstRatePercent },
+        unit = (draft.unit.trim().takeIf { it.isNotEmpty() }
+            ?: preset?.defaultUnit?.takeIf { it.isNotBlank() } ?: "Nos").takeIf { draft.unit != before.unit },
+        currentStock = parseQuantityOrZero(draft.currentStockRaw).takeIf { it.milli != opened.currentStockMilli },
+        reorderPoint = parseQuantityOrZero(draft.reorderPointRaw).takeIf { it.milli != opened.reorderPointMilli },
+        costPrice = parseMoneyOrZero(draft.costPriceRaw).takeIf { it.paise != opened.costPricePaise },
+        sellingPrice = parseMoneyOrZero(draft.sellingPriceRaw).takeIf { it.paise != opened.sellingPricePaise },
+        isStockTracked = effectiveStockTracked(preset, draft).takeIf { it != before.isStockTracked },
+        barcode = draft.barcode.takeIf { it != before.barcode },
+        sku = draft.sku.trim().takeIf { it != before.sku },
+        supplier = if (draft.supplierId == before.supplierId) SupplierInput.Omitted
+            else SupplierInput.Explicit(draft.supplierId),
         presetSwitch = presetSwitch,
     )
 }

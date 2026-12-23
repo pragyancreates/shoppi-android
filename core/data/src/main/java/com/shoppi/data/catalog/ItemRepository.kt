@@ -352,6 +352,13 @@ class ItemRepository(
                         ItemFailure.NOT_FOUND, ITEM_NOT_FOUND_MESSAGE,
                     )
 
+                if (patch.conflictsWith(stored)) {
+                    return@inTransaction ItemResult.Failure(
+                        ItemFailure.CONFLICT,
+                        "This item changed while you were editing. Reopen it to review the latest values.",
+                    )
+                }
+
                 val effectivePresetKey: String? = if (patch.presetKey != null) {
                     patch.presetKey.trim().takeIf { it.isNotEmpty() }
                 } else {
@@ -560,7 +567,8 @@ class ItemRepository(
                     sellingPricePaise = patch.sellingPrice?.paise ?: stored.sellingPricePaise,
                     supplierId = finalSupplierId,
                     isStockTracked = trackedAfter,
-                    attributesJson = PresetAttributeCodec.encode(finalAttributes),
+                    attributesJson = if (patch.attributes == null) stored.attributesJson
+                        else PresetAttributeCodec.encode(finalAttributes),
                     presetKey = effectivePresetKey,
                     modelNoNotApplicable = finalModelNotApplicable,
                     needsReview = if (fromFormSave) false else stored.needsReview,
@@ -900,6 +908,33 @@ class ItemRepository(
             current = current.cause
         }
         return ItemResult.Failure(ItemFailure.STORAGE, STORAGE_MESSAGE)
+    }
+
+    // Compare only fields the save can replace. Disabling tracking also writes stock.
+    private fun ItemPatch.conflictsWith(now: StockItemEntity): Boolean {
+        val old = opened ?: return false
+        val editsModel = modelNo != null || modelNoNotApplicable != null || presetSwitch
+        val editsStock = currentStock != null || isStockTracked != null
+        return old.id != now.id || old.companyId != now.companyId ||
+            (name != null && old.name != now.name) ||
+            (brand != null && old.brand != now.brand) ||
+            (editsModel && (old.modelNo != now.modelNo ||
+                old.modelNoNotApplicable != now.modelNoNotApplicable)) ||
+            ((categoryId != null || presetSwitch) && old.categoryId != now.categoryId) ||
+            ((presetKey != null || attributes != null || editsModel || editsStock) &&
+                old.presetKey != now.presetKey) ||
+            (attributes != null && old.attributesJson != now.attributesJson) ||
+            (hsn is HsnInput.Explicit && old.hsnSac != now.hsnSac) ||
+            (gstRatePercent != null && old.gstRateBp != now.gstRateBp) ||
+            (unit != null && old.unit != now.unit) ||
+            (editsStock && (old.currentStockMilli != now.currentStockMilli ||
+                old.isStockTracked != now.isStockTracked)) ||
+            (reorderPoint != null && old.reorderPointMilli != now.reorderPointMilli) ||
+            (costPrice != null && old.costPricePaise != now.costPricePaise) ||
+            (sellingPrice != null && old.sellingPricePaise != now.sellingPricePaise) ||
+            (barcode != null && old.barcode != now.barcode) ||
+            (sku != null && old.sku != now.sku) ||
+            (supplier is SupplierInput.Explicit && old.supplierId != now.supplierId)
     }
 
     private fun itemPayload(item: StockItemEntity): String = stockItemOutboxPayload(item)

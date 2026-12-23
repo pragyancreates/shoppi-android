@@ -38,9 +38,9 @@ See [recovery and session tickets](../../../.scratch/master-plan/map.md#04-11-re
 
 ## DA06 · Preserve concurrent stock changes
 
-- [ ] Inspect ItemFormState, ItemFormSheet and ItemRepository against web preset-item-form.ts and item-update.ts.
-- [ ] Patch touched fields only. In the write transaction compare original and current values for deliberate conflicting edits. Preserve the untracked-item rule and document shared web ambiguity.
-- [ ] Verify open at 10, sell two, rename and keep 8 without a phantom movement. Repeat with PO cost change, sync and explicit adjustment. Assert movement and outbox counts.
+- [x] Inspect ItemFormState, ItemFormSheet and ItemRepository against web preset-item-form.ts and item-update.ts.
+- [x] Patch touched fields only. In the write transaction compare original and current values for deliberate conflicting edits. Preserve the untracked-item rule and document shared web ambiguity.
+- [x] Verify open at 10, sell two, rename and keep 8 without a phantom movement. Repeat with PO cost change, sync and explicit adjustment. Assert movement and outbox counts. [Repository fixtures and limits](../../verification/audit-data.md#da06--ticket-44--concurrent-item-edits).
 
 ## DA07 · Reconcile invoice references
 
