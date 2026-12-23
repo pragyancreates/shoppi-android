@@ -437,6 +437,24 @@ class AnalyticsTransformsTest {
     //   d 0 (Dec 15): nothing future: 20_000.
     // Projection at 100/day, rounded to 0.1 unit (100 milli):
     //   d1 19_900, d2 19_800, d90 11_000.
+    @Test fun demandBucketsMatchDayEndScanAtMidnightAndFutureCutoffs() {
+        val item = lite("a", stockMilli = 100_000)
+        val starts = (-29..0).map {
+            nowLocal.toLocalDate().plusDays(it.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+        }
+        val rows = starts.flatMap {
+            listOf(movement("a", AnalyticsMovementKind.RECEIVED, 100, it - 1),
+                movement("a", AnalyticsMovementKind.ADJUSTED, -200, it))
+        }.reversed() + movement("a", AnalyticsMovementKind.SHIPPED, -3000, nowMillis + 1)
+        val series = demandSeries(item, rows, nowMillis)
+        assertThat(series.avgDailyMilli).isEqualTo(100.0)
+        for ((index, start) in starts.withIndex()) {
+            val net = rows.filter { it.createdAtMillis in start..nowMillis }.sumOf { it.quantityMilli }
+            assertThat(series.points[index].actualMilli).isEqualTo(item.currentStockMilli - net)
+        }
+        assertThat(series.points[30].actualMilli).isEqualTo(item.currentStockMilli)
+    }
+
     @Test fun demandSeriesFiveMovementsReconstructsDayByDay() {
         val item = lite("d1", stockMilli = 20_000)
         val movements = listOf(

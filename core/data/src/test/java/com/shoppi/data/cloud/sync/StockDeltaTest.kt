@@ -2,6 +2,7 @@ package com.shoppi.data.cloud.sync
 
 import androidx.room.Room
 import com.shoppi.data.cloud.SyncChange
+import com.shoppi.data.analytics.analyticsStock
 import com.shoppi.data.dashboard.dashboardStock
 import com.shoppi.database.ShoppiDatabase
 import com.shoppi.database.entity.CategoryEntity
@@ -68,7 +69,9 @@ class StockDeltaTest {
                 val outputs = List(2) { AtomicInteger() }
                 val ready = List(2) { CompletableDeferred<Unit>() }
                 val updated = List(2) { CompletableDeferred<Unit>() }
+                val collector = Thread.currentThread()
                 fun count(index: Int) {
+                    check(Thread.currentThread() !== collector)
                     if (raw[index].incrementAndGet() > 1) updated[index].complete(Unit)
                 }
                 suspend fun Flow<Long>.observe(index: Int) {
@@ -83,7 +86,7 @@ class StockDeltaTest {
                         .map { it.rows.sumOf { row -> row.stockMilli } }.observe(0)
                 }
                 val analytics = launch {
-                    items.analyticsItems("c").onEach { count(1) }
+                    items.analyticsItems("c").onEach { count(1) }.analyticsStock()
                         .map { it.sumOf { row -> row.currentStockMilli } }.observe(1)
                 }
                 ready.awaitAll()
@@ -96,7 +99,7 @@ class StockDeltaTest {
                 joinAll(dashboard, analytics)
                 for (i in 0..1) {
                     println("StockDelta collector=${listOf("dashboard", "analytics")[i]} rows=500 raw=${raw[i].get()-2} delivered=${outputs[i].get()-2}")
-                    assertEquals(raw[i].get(), outputs[i].get())
+                    assertEquals(2, outputs[i].get())
                 }
             }
         } finally {

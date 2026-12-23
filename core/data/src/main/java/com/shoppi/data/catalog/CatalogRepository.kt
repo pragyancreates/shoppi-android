@@ -21,6 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -98,7 +100,7 @@ class CatalogRepository(
 
     /** Distinct non-blank live brands, sorted (web brands list). */
     fun observeBrands(companyId: String): Flow<List<String>> =
-        itemDao.observeCatalogBrands(companyId)
+        itemDao.observeCatalogBrands(companyId).distinctUntilChanged().flowOn(Dispatchers.Default)
 
     /**
      * Parse [rawSearch] against the live category list and the

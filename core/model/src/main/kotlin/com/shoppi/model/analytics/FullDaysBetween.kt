@@ -22,9 +22,13 @@ import kotlin.math.abs
  *    truncates the last day when it is incomplete and treats the two
  *    instants of a DST overlap as equal.
  */
-fun fullDaysBetween(fromMillis: Long, toMillis: Long, zone: ZoneId): Long {
+fun fullDaysBetween(fromMillis: Long, toMillis: Long, zone: ZoneId): Long =
+    Instant.ofEpochMilli(toMillis).atZone(zone).fullDaysSince(fromMillis)
+
+/** Reuse the same zoned endpoint across a movement scan. */
+internal fun ZonedDateTime.fullDaysSince(fromMillis: Long): Long {
     val from = Instant.ofEpochMilli(fromMillis).atZone(zone)
-    val to = Instant.ofEpochMilli(toMillis).atZone(zone)
+    val to = this
 
     // date-fns compareLocalAsc: wall-clock fields, not raw instants.
     fun compareLocal(a: ZonedDateTime, b: ZonedDateTime): Int {

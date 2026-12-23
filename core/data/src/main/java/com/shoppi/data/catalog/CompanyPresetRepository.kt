@@ -16,6 +16,8 @@ import com.shoppi.model.preset.presetSeedMarkerKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import org.json.JSONObject
 
 /**
@@ -201,7 +203,7 @@ class CompanyPresetRepository(
 
     /** Pure read of current rows; never seeds (see class KDoc). */
     fun observeEnabledKeys(companyId: String): Flow<Set<String>> =
-        companyPresetDao.observeKeysByCompany(companyId).map { it.toSet() }
+        companyPresetDao.observeKeysByCompany(companyId).map { it.toSet() }.flowOn(Dispatchers.Default)
 
     suspend fun enableSystemPreset(companyId: String, actorRole: Role, key: String): CatalogResult {
         val definition = presetResolver.resolveSystem(key)

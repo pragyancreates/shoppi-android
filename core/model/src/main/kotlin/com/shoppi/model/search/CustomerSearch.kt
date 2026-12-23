@@ -104,9 +104,36 @@ private fun fuzzyDistance(query: String, name: String): Int? {
     return best
 }
 
-private fun hasContactMatch(customer: SearchableCustomer, query: String): Boolean =
-    listOf(customer.phone, customer.address, customer.gstin)
-        .any { normalize(it).contains(query) }
+/** Reuse only text keys, never a customer or balance from an earlier query. */
+class CustomerSearchKeys {
+    private data class Text(val name: String, val phone: String?, val address: String?, val gstin: String?)
+    internal class Keys(customer: SearchableCustomer) {
+        val name = normalize(customer.name)
+        private val phone = normalize(customer.phone)
+        private val address = normalize(customer.address)
+        private val gstin = normalize(customer.gstin)
+
+        fun hasContact(query: String) =
+            phone.contains(query) || address.contains(query) || gstin.contains(query)
+    }
+
+    // Each scan publishes an immutable snapshot. Concurrent scans may miss a hit,
+    // but always match all four fields; stale ids and edited contacts are harmless.
+    @Volatile private var previous: Map<Text, Keys> = emptyMap()
+
+    internal fun prepare(customers: List<SearchableCustomer>): List<Keys> {
+        val old = previous
+        val next = HashMap<Text, Keys>()
+        val result = customers.map { customer ->
+            val text = Text(customer.name, customer.phone, customer.address, customer.gstin)
+            val keys = old[text] ?: Keys(customer)
+            if (next.size < 4096) next[text] = keys
+            keys
+        }
+        previous = next
+        return result
+    }
+}
 
 private fun <T : SearchableCustomer> dedupeById(customers: List<T>): List<T> {
     val seen = mutableSetOf<String>()
@@ -127,6 +154,7 @@ fun <T : SearchableCustomer> rankCustomers(
     query: String,
     customers: List<T>,
     limit: Int = DEFAULT_LIMIT,
+    cache: CustomerSearchKeys? = null,
 ): List<CustomerMatch<T>> {
     val normalizedQuery = normalize(query)
     val unique = dedupeById(customers)
@@ -136,8 +164,10 @@ fun <T : SearchableCustomer> rankCustomers(
     }
 
     val scored = mutableListOf<ScoredCustomer<T>>()
-    for (customer in unique) {
-        val name = normalize(customer.name)
+    val prepared = cache?.prepare(unique)
+    for ((index, customer) in unique.withIndex()) {
+        val keys = prepared?.get(index) ?: CustomerSearchKeys.Keys(customer)
+        val name = keys.name
         var kind: CustomerMatchKind? = null
         var distance: Int? = null
         var rank = 0
@@ -155,7 +185,7 @@ fun <T : SearchableCustomer> rankCustomers(
                 kind = CustomerMatchKind.SUBSTRING
                 rank = 20
             }
-            hasContactMatch(customer, normalizedQuery) -> {
+            keys.hasContact(normalizedQuery) -> {
                 kind = CustomerMatchKind.CONTACT
                 rank = 30
             }

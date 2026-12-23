@@ -98,13 +98,13 @@ private fun detectFrequentAdjustments(
 ): AnomalyAlert? {
     if (itemMovements.size < MIN_HISTORY) return null
 
-    val zone = ZoneId.systemDefault()
+    val now = java.time.Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault())
     var adjustmentCount = 0
     var latest: ReorderMovementInput? = null
     for (movement in itemMovements) {
         if (
             movement.kind == AnalyticsMovementKind.ADJUSTED &&
-            fullDaysBetween(movement.createdAtMillis, nowMillis, zone) <=
+            now.fullDaysSince(movement.createdAtMillis) <=
             FREQUENT_WINDOW_DAYS
         ) {
             adjustmentCount++

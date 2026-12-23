@@ -23,12 +23,15 @@ import androidx.paging.PagingSource
 import com.shoppi.data.db.PartyPagingSource
 import com.shoppi.model.search.CustomerMatchKind
 import com.shoppi.model.search.SearchableCustomer
+import com.shoppi.model.search.CustomerSearchKeys
 import com.shoppi.model.search.rankCustomers
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.DateTimeException
@@ -498,7 +501,7 @@ class PartyRepository(
     fun observeCustomers(companyId: String): Flow<List<CustomerDebtSummary>> =
         partyDao.observeLiveByCompany(companyId, TYPE_CUSTOMER).map { parties ->
             groupedCustomerSummaries(companyId, parties)
-        }
+        }.distinctUntilChanged().flowOn(mergeDispatcher)
 
     /**
      * Candidate-set paging over the company's live customers
@@ -577,7 +580,7 @@ class PartyRepository(
     }
 
     internal fun <T : Any> partyPages(build: suspend () -> List<T>): PagingSource<Int, T> =
-        PartyPagingSource(transactionRunner::invalidationTracker, build)
+        PartyPagingSource(transactionRunner::invalidationTracker) { withContext(mergeDispatcher) { build() } }
 
     /**
      * Ranked customer search for the invoice editor combobox (M11
@@ -611,13 +614,15 @@ class PartyRepository(
         }
     }
 
+    private val searchKeys = CustomerSearchKeys()
+
     private fun rankedCustomerRows(
         summaries: List<CustomerDebtSummary>,
         query: String,
         limit: Int,
     ): List<CustomerDirectoryRow> {
         val searchable = summaries.map { SearchableSummary(it) }
-        return rankCustomers(query, searchable, limit).map { match ->
+        return rankCustomers(query, searchable, limit, searchKeys).map { match ->
             CustomerDirectoryRow(
                 summary = match.customer.summary,
                 similar = match.kind == CustomerMatchKind.SIMILAR,
@@ -649,7 +654,7 @@ class PartyRepository(
                 itemCount = countBySupplierId[party.id] ?: 0,
             )
         }
-    }
+    }.distinctUntilChanged().flowOn(mergeDispatcher)
 
     /**
      * Live items linked to a supplier, any status (archived

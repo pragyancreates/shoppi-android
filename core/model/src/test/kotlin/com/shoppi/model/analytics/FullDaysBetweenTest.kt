@@ -16,6 +16,14 @@ class FullDaysBetweenTest {
 
     private val zone: ZoneId = ZoneId.systemDefault()
 
+    @Test fun reusedEndpointStillResolvesMissingLocalTimeInSpringGap() {
+        val ny = ZoneId.of("America/New_York")
+        val now = LocalDateTime.of(2026, 3, 9, 2, 30).atZone(ny)
+        // Stepping back lands at 03:30 because 02:30 does not exist on March 8.
+        assertThat(now.fullDaysSince(at(LocalDateTime.of(2026, 3, 8, 3, 15), ny))).isEqualTo(1L)
+        assertThat(now.fullDaysSince(at(LocalDateTime.of(2026, 3, 8, 3, 45), ny))).isEqualTo(0L)
+    }
+
     private fun at(local: LocalDateTime, inZone: ZoneId = zone): Long =
         local.atZone(inZone).toInstant().toEpochMilli()
 
