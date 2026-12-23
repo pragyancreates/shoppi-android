@@ -1004,9 +1004,15 @@ class InvoiceRepositoryTest {
         val payment = receipts.createReceipt(
             SEED_ID, Role.ADMIN, ReceiptCreateInput(party, "2026-01-15", 4_000L, "Cash", null, "r1"),
         ) as ReceiptCreateResult.Success
+        val outbox = db.syncOutboxDao()
+        val group = outbox.pendingForEntity("invoice", sale.invoiceId)
+        assertThat(group).hasSize(2)
+        group.forEach { outbox.markConflict(it.opId, "invoice_no already exists for company") }
         val number = "INV/20260115/099"
         assertThat(invoices.renumberInvoice(SEED_ID, Role.ADMIN, sale.invoiceId, number))
             .isEqualTo(RenumberInvoiceResult.Success(number))
+        assertThat(outbox.pendingForEntity("invoice", sale.invoiceId).map { it.opId })
+            .containsExactlyElementsIn(group.map { it.opId })
         val daybook = DaybookRepository(db.voucherDao(), tx)
         suspend fun search(no: String) = daybook.allFiltered(SEED_ID, DaybookQuery(search = no))
         assertThat(search(number).single().invoiceId).isEqualTo(sale.invoiceId)

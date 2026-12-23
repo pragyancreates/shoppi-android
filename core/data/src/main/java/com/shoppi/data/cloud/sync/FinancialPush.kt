@@ -335,7 +335,17 @@ internal class FinancialPush(
         suspend fun invoiceCreate(invId: String, group: Group): UnitResult {
             val invoice = reader.invoice(invId) ?: return UnitResult.Deferred
             val payload = try {
-                PushPayloads.invoicePayload(invoice, reader.invoiceLines(invId), reader.invoiceSerials(invId).groupBy { it.invoiceLineId })
+                // The number is live, but create_receipt_v2 applies later payments
+                // separately. Only the original sale payment belongs in this RPC.
+                val create = group.ops.first().takeIf { it.baseRowVersion == null }
+                val paidAtSale = create?.let {
+                    (Json.parseToJsonElement(it.payloadJson) as? JsonObject)?.long("amount_paid_paise")
+                }
+                PushPayloads.invoicePayload(
+                    invoice.copy(amountPaidPaise = paidAtSale ?: invoice.amountPaidPaise),
+                    reader.invoiceLines(invId),
+                    reader.invoiceSerials(invId).groupBy { it.invoiceLineId },
+                )
             } catch (e: Exception) {
                 return UnitResult.Fail("$MAPPING_ERROR ${e::class.java.simpleName}")
             }

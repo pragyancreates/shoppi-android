@@ -380,21 +380,24 @@ class FinancialPushTest {
     @Test
     fun `invoice number collision rejected conflicts verbatim`(): Unit = runBlocking {
         val outbox = Outbox(); val state = State().also { it.link() }; val gw = Gateway(); val reader = Reader(); val writer = Writer()
-        reader.invoices["inv1"] = invoice(); outbox.rows.add(op("invoice", "inv1"))
+        reader.invoices["inv1"] = invoice(paid = 5_000L)
+        outbox.rows.add(op("invoice", "inv1", payload = """{"invoice_no":"INV-1","amount_paid_paise":1000}"""))
+        outbox.rows.add(op("invoice", "inv1", base = 1L, payload = """{"amount_paid_paise":5000}"""))
         gw.script("createInvoiceV2", rejected("invoice_no already exists for company"))
-        assertThat(engine(outbox, state, gw, reader, writer).runPushOnly().conflicts).isEqualTo(1)
-        assertThat(outbox.rows.single().error).isEqualTo("invoice_no already exists for company")
+        assertThat(engine(outbox, state, gw, reader, writer).runPushOnly().conflicts).isEqualTo(2)
+        outbox.rows.forEach { assertThat(it.error).isEqualTo("invoice_no already exists for company") }
 
-        reader.invoices["inv1"] = invoice(no = "INV-2")
-        outbox.updateStatus(outbox.rows.single().opId, "PENDING", null)
+        reader.invoices["inv1"] = invoice(no = "INV-2", paid = 5_000L)
+        outbox.rows.forEach { outbox.updateStatus(it.opId, "PENDING", null) }
         gw.script("createInvoiceV2", applied())
         val retry = engine(outbox, state, gw, reader, writer)
-        assertThat(retry.runPushOnly().acked).isEqualTo(1)
+        assertThat(retry.runPushOnly().acked).isEqualTo(2)
         assertThat(retry.runPushOnly().acked).isEqualTo(0)
         assertThat(gw.calls.map { it.method }).containsExactly("createInvoiceV2", "createInvoiceV2")
         assertThat(gw.calls.map { it.arg("clientId") }).containsExactly("inv1", "inv1")
         assertThat(gw.calls.map { obj(it.arg("payload")!!)["invoice_no"] })
             .containsExactly(JsonPrimitive("INV-1"), JsonPrimitive("INV-2")).inOrder()
+        assertThat(obj(gw.calls.last().arg("payload")!!)["amount_paid"]).isEqualTo(JsonPrimitive("10.00"))
     }
 
     @Test

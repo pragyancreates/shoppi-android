@@ -793,11 +793,13 @@ class InvoiceRepository(
                         ),
                     )
                 }
-            outbox.conflicts()
-                .filter {
-                    it.entityType == ENTITY_TYPE_INVOICE && it.entityId == invoiceId &&
-                        it.opType == OP_UPSERT && it.baseRowVersion == null
-                }
+            // FinancialPush rejects the whole group, including any receipt
+            // updates. Leaving those conflicted blocks the receipt indefinitely.
+            val conflicts = outbox.conflicts().filter {
+                it.entityType == ENTITY_TYPE_INVOICE && it.entityId == invoiceId && it.opType == OP_UPSERT
+            }
+            val createErrors = conflicts.filter { it.baseRowVersion == null }.map { it.error }.toSet()
+            conflicts.filter { it.error in createErrors }
                 .forEach { outbox.updateStatus(it.opId, STATUS_PENDING, null) }
             RenumberInvoiceResult.Success(trimmed)
         }
