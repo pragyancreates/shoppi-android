@@ -10,11 +10,14 @@ internal suspend fun MergeWriter.pullBlocked(
     id: String,
     incomingParent: String? = null,
     deleting: Boolean = false,
+    dirtyKeys: Set<Pair<String, String>>? = null,
 ): Boolean {
     val key = SyncEntityMapping.keyForTable(table) ?: return false
     suspend fun dirty(type: String, entityId: String) =
-        outbox.pendingForEntity(type, entityId).isNotEmpty() ||
-            outbox.hasConflict(type, entityId, null)
+        dirtyKeys?.contains(type to entityId) ?: (
+            outbox.pendingForEntity(type, entityId).isNotEmpty() ||
+                outbox.hasConflict(type, entityId, null)
+            )
 
     if (table == "vouchers" || table == "receipts") {
         return dirty("receipt", id) || dirty("voucher", id)

@@ -37,6 +37,24 @@ class ProductionRoomMergeWriter(
 
     override suspend fun <T> inTransaction(block: suspend () -> T): T = db.withTransaction { block() }
 
+    override suspend fun dirtyKeys(): Set<Pair<String, String>> = buildSet {
+        // Match pendingForEntity + hasConflict(company = null), without loading payloads.
+        db.openHelper.readableDatabase.query(
+            "SELECT entity_type, entity_id FROM sync_outbox WHERE status IN ('PENDING','FAILED','CONFLICT')",
+        ).use { cursor ->
+            while (cursor.moveToNext()) add(cursor.getString(0) to cursor.getString(1))
+        }
+    }
+
+    override suspend fun currentBatch(table: String, ids: List<String>): Map<String, Any?> {
+        val c = linkCompanyId() ?: return emptyMap()
+        return when (table) {
+            "invoices" -> db.invoiceDao().getByIds(c, ids).associateBy { it.id }
+            "invoice_items" -> db.invoiceLineDao().getByIds(c, ids).associateBy { it.id }
+            else -> super.currentBatch(table, ids)
+        }
+    }
+
     private suspend fun company(): String =
         linkCompanyId()?.takeIf { it.isNotBlank() } ?: error("MergeWriter requires a linked company")
 

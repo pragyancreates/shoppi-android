@@ -1,5 +1,48 @@
 # Sync correctness ledger
 
+## 50 · SY08 · 2026-12-23 — partial
+
+Owner authorized measurement and conflict batching before 02/03 close.
+Keep full staging: download failures precede all writes, the snapshot applies
+in dependency order in one transaction, and there is no adopted heap limit.
+Web reference `2533a26c11167bf1182f448e7d65c46a3e982e55` (read-only);
+Android local Room guards only. No appearance, motion or web changes.
+
+Samsung J810G `5db0e007`, API 29, MemTotal 3626844 KiB, font 1.1,
+fresh debug test APKs, one run each. `CloudImportRepositoryTest#stagedImportAndRepair20k`
+uses plain Room WAL, synthetic headers without lines, one party, no network.
+Import includes DTO creation, mapping and write; repair generates 1,000-row
+pages over the populated database with the first 100 invoice IDs conflicted.
+Expected 20,000 final invoices, 19,900 updated and 100 deferred.
+Managed heap (`totalMemory - freeMemory`) and WAL file length sampled every
+20 ms plus exit, bytes; SQL counts are Room callback events including
+transaction events, excluding SQLite internals. These are process samples,
+not retained heap or encrypted production peaks. No frame/GC trace, UI
+journey, thermal control, or distribution. Budget comparison pending 02/03.
+
+Initial [APK](https://github.com/pragyancreates/shoppi-android/actions/runs/51366785448)
+`aba5a98` built; device fixture failed on a purchase receipt missing its voucher.
+Excluded; both subsequent builds omit purchase and stock fixtures.
+
+- [Before](https://github.com/pragyancreates/shoppi-android/actions/runs/51368351705)
+  `9fc1b56` APK build passed, SHA256 `90C1EF4DF10FE20B75DDCD193CAC230A5367A2B144818AFDF2E909F14D16AD70`.
+- [After](https://github.com/pragyancreates/shoppi-android/actions/runs/51368416421)
+  `c6c1586` integrated gate passed, SHA256 `D3F942D4452A10CFD2671D2C44766BA775215867BB6359BB94AA38FF67F7A6D8`.
+
+| Stage | Heap bytes before → after | SQL events before → after | WAL bytes before → after |
+|---|---:|---:|---:|
+| Import | 40,320,136 → 42,768,352 | 80,115 → 80,116 | 9,047,552 → 9,047,552 |
+| Repair | 38,044,120 → 36,838,616 | 219,262 → 119,488 | 8,825,072 → 8,825,072 |
+
+Baseline scale test passed (441.081 s). After: CloudImportRepositoryTest,
+SnapshotRepairRoomTest and ProductionMergeWriterRoomTest passed (38 tests,
+289.293 s including rollback and truncation). Different suite sizes; no
+timing comparison. Local raw logs `%TEMP%/opencode/sy08{before,after}/metrics.txt`
+and `sy08after/tests.txt`. Repair SQL events fell 45.5%; single heap samples
+cannot establish a memory improvement. Room still stages full snapshots,
+retains dirty keys proportional to distinct outstanding entities and reads
+other table types and live parent links individually. Delta uses live checks.
+
 ## 06 · SY01 · 2026-12-21
 
 Base `e776c5c2bb3c7b988b16f8c7cedd8b4c13fb5c1b`; tested
