@@ -1,0 +1,53 @@
+name: Personal test APK
+on:
+  push:
+    branches: [personal-test-68ce250]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
+      - name: Build, verify and encrypt personal release
+        env:
+          CLIENT_CONFIG: ${{ secrets.PERSONAL_68CE250_CLIENT }}
+          RECIPIENT: ${{ secrets.PERSONAL_68CE250_RECIPIENT }}
+        run: |
+          set -eu
+          umask 077
+          printf '%s\n' "$CLIENT_CONFIG" > local.properties
+          printf '%s\n' "$RECIPIENT" > "$RUNNER_TEMP/recipient.pem"
+          unset CLIENT_CONFIG RECIPIENT
+          grep -q '^SUPABASE_URL=https://' local.properties
+          grep -Eq '^SUPABASE_ANON_KEY=.{30,}' local.properties
+          sed -i 's/applicationId = "com.shoppi.app"/applicationId = "com.shoppi.app.personal"/' app/build.gradle.kts
+          export SHOPPI_RELEASE_STORE_FILE="$RUNNER_TEMP/test.p12"
+          export SHOPPI_RELEASE_KEY_ALIAS=personal
+          export SHOPPI_RELEASE_STORE_PASSWORD="$(openssl rand -hex 32)"
+          export SHOPPI_RELEASE_KEY_PASSWORD="$SHOPPI_RELEASE_STORE_PASSWORD"
+          keytool -genkeypair -keystore "$SHOPPI_RELEASE_STORE_FILE" -storepass:env SHOPPI_RELEASE_STORE_PASSWORD \
+            -alias personal -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=Shoppi Personal Test"
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2 --console=plain
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -q "package: name='com.shoppi.app.personal'" "$RUNNER_TEMP/badging"
+          if grep -q application-debuggable "$RUNNER_TEMP/badging"; then exit 1; fi
+          sha256sum "$apk" > digest.txt
+          openssl cms -encrypt -binary -aes256 -in "$apk" -outform DER -out personal.cms "$RUNNER_TEMP/recipient.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-personal
+          retention-days: 1
+          path: |
+            personal.cms
+            digest.txt
