@@ -686,7 +686,7 @@ class CategoryRepositoryTest {
 
     private class ThrowingCustomOutboxDao(
         private val delegate: SyncOutboxDao,
-    ) : SyncOutboxDao {
+    ) : SyncOutboxDao by delegate {
         override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
 
         override suspend fun insert(entry: SyncOutboxEntity) {

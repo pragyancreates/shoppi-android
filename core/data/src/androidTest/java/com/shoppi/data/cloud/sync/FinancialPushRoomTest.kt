@@ -221,6 +221,20 @@ class FinancialPushRoomTest {
     )
 
     @Test
+    fun tiedTimestampsAcrossPageBoundaryStillReachDueParty() = runBlocking {
+        val outbox = db.syncOutboxDao()
+        db.withTransaction {
+            repeat(500) { outbox.insert(op("voucher", "inert-$it")) }
+            outbox.insert(op("party", "p1"))
+        }
+        val gw = FakeSyncGateway()
+        gw.enqueue("upsertMaster", applied())
+        assertThat(engine(gw).runPushOnly().acked).isEqualTo(1)
+        assertThat(gw.calls.single().arg("table")).isEqualTo("parties")
+        assertThat(outbox.countPending()).isEqualTo(500)
+    }
+
+    @Test
     fun invoiceCreateOverRealRoomOrdersPartyAdjustedItemThenRpcAndSupersedes() = runBlocking {
         db.stockItemDao().insert(item(7_000L))
         db.invoiceDao().insert(invoice()); db.invoiceLineDao().insertAll(listOf(line()))

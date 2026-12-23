@@ -716,7 +716,7 @@ class PurchaseOrderWriteTest {
         // lands after header+line inserts executed, so zero PO rows below
         // prove rollback, not merely absence of writes.
         val failingOnSecond = OutboxWriter({
-            object : SyncOutboxDao {
+            object : SyncOutboxDao by realOutbox {
                 override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
 
                 override suspend fun insert(entry: SyncOutboxEntity) {

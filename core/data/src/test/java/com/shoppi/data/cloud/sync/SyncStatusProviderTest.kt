@@ -21,6 +21,8 @@ class SyncStatusProviderTest {
     }
     private val ops = mutableListOf<SyncOutboxEntity>()
     private val outboxDao = object : SyncOutboxDao {
+        override suspend fun scanPage(after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?) =
+            fakePage(after, through, now, limit, type, company)
         override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
 
         override suspend fun insert(entry: SyncOutboxEntity) { ops += entry }

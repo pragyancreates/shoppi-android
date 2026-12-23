@@ -47,6 +47,8 @@ class SyncEngineMasterTest {
     // ---------- fakes ----------
 
     private class FakeOutboxDao : SyncOutboxDao {
+        override suspend fun scanPage(after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?) =
+            fakePage(after, through, now, limit, type, company)
         val rows = mutableListOf<SyncOutboxEntity>()
         var throwOnGates = false
 
@@ -337,6 +339,35 @@ class SyncEngineMasterTest {
     )
 
     private fun obj(text: String): JsonObject = Json.parseToJsonElement(text) as JsonObject
+
+    @Test fun lateTombstoneSurvivesSparseReplayAndLocalDeferral(): Unit = runBlocking {
+        val state = FakeStateDao()
+        val outbox = FakeOutboxDao()
+        val log = mutableListOf(SyncChange(102L, "categories", "first", "DELETE"))
+        val starts = mutableListOf<Long>()
+        val gateway = object : ChangeLogPullTest.StubGateway() {
+            override suspend fun fetchChangeLog(c: String, a: Long, l: Int): List<SyncChange> {
+                starts += a
+                return log.filter { it.seq > a }.sortedBy { it.seq }.take(l)
+            }
+        }
+        val deletes = mutableListOf<String>()
+        val writer = object : MergeWriter by NoopMergeWriter {
+            override suspend fun delete(table: String, entityId: String) { deletes += entityId }
+        }
+        suspend fun pull(cursor: Long) =
+            ChangeLogPull.pullDelta(gateway, outbox, writer, state, linkId, cursor, 100L)
+        assertThat(pull(100).cursorSeq).isEqualTo(102L)
+        log += SyncChange(101L, "categories", "late", "DELETE")
+        log += SyncChange(9001L, "categories", "far", "DELETE")
+        outbox.insert(op("category", "late"))
+        assertThat(pull(102).cursorSeq).isEqualTo(102L)
+        outbox.rows.clear()
+        assertThat(pull(102).cursorSeq).isEqualTo(9001L)
+        assertThat(pull(9001).cursorSeq).isEqualTo(9001L)
+        assertThat(starts).containsExactly(0L, 0L, 0L, 8501L).inOrder()
+        assertThat(deletes).containsExactly("first", "late", "far")
+    }
 
     @Test fun deltaRechecksEditsBeforeApply() = pullRace(snapshot = false)
 
@@ -1021,19 +1052,19 @@ class SyncEngineMasterTest {
                 SyncStateEntity(SyncStateKeys.SYNC_SNAPSHOT_VERIFIED_AT, now.toString(), now)
         }
         val gw = HandGateway().also {
-            it.maxSeq = 100L
-            it.minSeq = 100L // head advertised: delta from head, no repair needed
+            it.maxSeq = 1100L
+            it.minSeq = 1100L
         }
 
         val result = engine(outbox, state, gw, Reader(), hasRows = { true })
             .runSyncPass(SyncTrigger.MANUAL)
 
-        // Cursor seeded to the head; no bulk replay from seq 0.
-        assertThat(state.rows[SyncStateKeys.SYNC_CURSOR_SEQ]?.value).isEqualTo("100")
-        assertThat(result.cursorSeq).isEqualTo(100L)
+        // Seed to the head, then request only its 500-sequence overlap.
+        assertThat(state.rows[SyncStateKeys.SYNC_CURSOR_SEQ]?.value).isEqualTo("1100")
+        assertThat(result.cursorSeq).isEqualTo(1100L)
         assertThat(gw.calls.filter { it.method == "fetchChangeLog" && it.arg("after") == "0" }).isEmpty()
         assertThat(gw.calls.filter { it.method == "fetchChangeLog" }.map { it.arg("after") })
-            .containsExactly("100")
+            .containsExactly("600")
         // Guard is inert when the store is empty (fresh import of an empty company).
         val emptyState = FakeStateDao().also { it.link() }
         val emptyGw = HandGateway().also { it.maxSeq = 0L }

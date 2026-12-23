@@ -52,6 +52,8 @@ class FinancialPushTest {
     }
 
     private class Outbox : SyncOutboxDao {
+        override suspend fun scanPage(after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?) =
+            fakePage(after, through, now, limit, type, company)
         val rows = mutableListOf<SyncOutboxEntity>()
         var seq = 0
         override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
@@ -335,6 +337,52 @@ class FinancialPushTest {
     )
 
     // ---------- tests ----------
+    @Test fun `501 sales restore opening stock before the first upload and converge`(): Unit = runBlocking {
+        val outbox = Outbox()
+        val reader = Reader()
+        val gateway = Gateway()
+        reader.items["i1"] = item(stockMilli = 7_000L)
+        outbox.rows += op("stock_item", "i1", base = 1L)
+        outbox.rows += op("stock_movement", "foreign", stamp = "elsewhere")
+        repeat(501) { index ->
+            val id = "sale-$index"
+            reader.invoices[id] = invoice(id, "INV-$index")
+            reader.lines[id] = listOf(line("line-$index", id, qty = 1_000L))
+            val movement = movement("move-$index", "i1", "sale", -1_000L, "invoice", id)
+            outbox.rows += op("invoice", id)
+            outbox.rows += op("stock_movement", movement.id, payload = movementPayload(movement))
+        }
+        gateway.script("upsertMaster", applied())
+        gateway.script("createInvoiceV2", *Array(501) { applied() })
+        val engine = engine(outbox, State().also { it.link() }, gateway, reader, Writer())
+        assertThat(engine.runPushOnly().acked).isEqualTo(1003)
+        val opening = obj(gateway.calls.first().arg("row")!!)["current_stock"]
+        assertThat(opening).isEqualTo(JsonPrimitive("508.000"))
+        val sales = gateway.calls.filter { it.method == "createInvoiceV2" }
+        assertThat(sales.map { it.arg("clientId") }.toSet()).hasSize(501)
+        val sold = sales.sumOf {
+            val lines = Json.parseToJsonElement(it.arg("items")!!) as JsonArray
+            ((lines.single() as JsonObject)["quantity"] as JsonPrimitive).content.toBigDecimal()
+        }
+        assertThat((opening as JsonPrimitive).content.toBigDecimal() - sold).isEqualTo("7.000".toBigDecimal())
+        assertThat(outbox.rows.single().entityId).isEqualTo("foreign")
+        assertThat(engine.runPushOnly().acked).isEqualTo(0)
+    }
+
+    @Test fun `500 inert vouchers do not hide a retry behind them`(): Unit = runBlocking {
+        val outbox = Outbox()
+        repeat(500) { outbox.rows += op("voucher", "inert-$it") }
+        outbox.rows += op("party", "later").copy(status = "FAILED", nextAttemptAt = now + 1)
+        outbox.rows += op("party", "p1").copy(status = "FAILED", nextAttemptAt = now)
+        val gateway = Gateway().apply { script("upsertMaster", applied()) }
+        val reader = Reader().apply { parties["p1"] = party() }
+        val report = engine(outbox, State().also { it.link() }, gateway, reader, Writer()).runPushOnly()
+        assertThat(report.acked).isEqualTo(1)
+        assertThat(gateway.calls.single().arg("table")).isEqualTo("parties")
+        assertThat(outbox.rows).hasSize(501)
+        assertThat(outbox.rows.last().entityId).isEqualTo("later")
+    }
+
     @Test
     fun `invoice create pushes party then adjusted item before RPC and supersedes movement and voucher`(): Unit = runBlocking {
         val outbox = Outbox(); val state = State().also { it.link() }; val gw = Gateway(); val reader = Reader(); val writer = Writer()

@@ -1011,7 +1011,7 @@ class PurchaseOrderReceiveTest {
 
         val realOutbox = db.syncOutboxDao()
         val failingOnFirst = OutboxWriter({
-            object : SyncOutboxDao {
+            object : SyncOutboxDao by realOutbox {
                 override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
 
                 override suspend fun insert(entry: SyncOutboxEntity) {

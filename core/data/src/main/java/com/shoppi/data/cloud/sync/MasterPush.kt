@@ -72,7 +72,7 @@ internal class MasterPush(
                     // tx replays the keyed/conditional upsert (dedupe) and
                     // resyncs then — never a guessed +1 version.
                     versionWriter.inTransaction {
-                        outboxDao.ack(group.ops.map { it.opId }) // always non-empty
+                        group.ops.map { it.opId }.chunked(SyncEngine.DUE_LIMIT).forEach { outboxDao.ack(it) }
                         result.serverVersion?.let {
                             versionWriter.updateRowVersion(group.entityType, group.entityId, it)
                         }

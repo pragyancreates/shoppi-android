@@ -1,12 +1,52 @@
 package com.shoppi.database.dao
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.Query
 import com.shoppi.database.entity.SyncOutboxEntity
 
+data class OutboxRow(val position: Long, val ceiling: Long, @Embedded val entry: SyncOutboxEntity)
+
+/** Keep insertion order and stop at the first page's high-water mark even during new edits. */
+suspend fun SyncOutboxDao.scanOutbox(
+    now: Long,
+    pageSize: Int,
+    type: String? = null,
+    company: String? = null,
+): List<SyncOutboxEntity> {
+    val result = mutableListOf<SyncOutboxEntity>()
+    var after = 0L
+    var through = Long.MAX_VALUE
+    while (after < through) {
+        val page = scanPage(after, through, now, pageSize, type, company)
+        page.mapTo(result) { it.entry }
+        if (page.size < pageSize) break
+        through = minOf(through, page.first().ceiling)
+        after = page.last().position
+    }
+    return result
+}
+
 @Dao
 interface SyncOutboxDao {
+
+    // Due scans retain foreign rows for deferred counts. Dependency scans include
+    // backoff and conflict rows, with link filtering before the page limit.
+    @Query(
+        """
+        SELECT rowid AS position, (SELECT MAX(rowid) FROM sync_outbox) AS ceiling, *
+        FROM sync_outbox
+        WHERE rowid > :after AND rowid <= :through AND (
+            (:type IS NULL AND (status = 'PENDING' OR (status = 'FAILED' AND next_attempt_at <= :now)))
+            OR (entity_type = :type AND company_id = :company AND status IN ('PENDING','FAILED','CONFLICT'))
+        )
+        ORDER BY rowid LIMIT :limit
+        """,
+    )
+    suspend fun scanPage(
+        after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?,
+    ): List<OutboxRow>
 
     @Insert
     suspend fun insertAll(rows: List<SyncOutboxEntity>)
