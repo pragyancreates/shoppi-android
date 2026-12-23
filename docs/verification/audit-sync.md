@@ -1,5 +1,62 @@
 # Sync correctness ledger
 
+## 51 · SY09 · Synthetic convergence
+
+Android `e964bdf` → `288a2d026dcb741f2807e18909e7a12ae8a2f1c3`;
+web `2533a26c11167bf1182f448e7d65c46a3e982e55` read-only. Owner approved
+testing with 50's budget comparison still open and restricted 51 to synthetic
+data. No product, appearance, motion or server changes.
+
+[First integrated run](https://github.com/pragyancreates/shoppi-android/actions/runs/51379703450)
+built both debug instrumentation APKs but failed resolving Robolectric
+`nativeruntime-dist-compat:1.0.20` (Maven 429).
+[Same-SHA retry](https://github.com/pragyancreates/shoppi-android/actions/runs/51381737865)
+passed JVM and `:app:check`. The JVM suite exercises receipt reversal,
+transport retry and suspended/archived push suppression. It does not read
+the Samsung database or independently measure its stock or pending count.
+
+Samsung J810G `5db0e007`, first build APK SHA256:
+data `42B2A5EA5DD34CB524BD0326F734F5AFC8F6B7B6BF316A2EB0895FA960F7FBD0`,
+database `B68F04F59C8E1555771595052E38C56AB076D75F19B99249AE0AFD4AFCBD5469`.
+Fresh uninstall/install and AndroidJUnitRunner, one module at a time.
+First data attempt aborted: host timeout at 600 s, last captured test 76/671;
+logcat showed the runner continuing in BackupInspectTest before targeted stop.
+Second data attempt: 90-minute host capture ended at 645/671 (wrapper exit 1).
+Device PID 12363 continued through `run finished: 671 tests, 0 failed, 0 ignored`
+at 23:41:50 IST (`tail.log`). The logcat reader exited 1 on closing the pipe.
+Excluded from T4 because the instrumentation exit and `OK` line were lost.
+Third data attempt aborted at owner request during test 43/671 (`data.log`).
+Targeted force-stop produced `Process crashed`, wrapper exit 1. Verified
+device instrumentation and host runner idle. T4 incomplete.
+Database exit 0, `OK (74 tests)` in `database.log` (138.128 s).
+Local logs under `%TEMP%\opencode\51379703450`. Correctness only; no performance samples.
+
+The device suite covers admin-only import and rejection of a non-admin
+signer, edits with intervening inventory changes, receipt restamping and
+allocation replacement, PO creation and receiving, invoice renumbering
+after partial payment, interrupted relink rollback and same-company push
+recovery. These are separate fixtures. Only the sale below carries all
+checkpoints across a Room restart.
+
+`Wave5ConvergenceRoomTest` compares persisted Room state to scripted gateway
+responses. Before: paid invoice `inv1` 10,000 paise, local sales voucher,
+9,000 milli stock, three pending ops. Expected after each pass, immediately
+after Room reopen and after another pass: `srv-v1` for 10,000 paise,
+one deterministic movement −1,000 milli, stock 8,000 milli, cursor 12,
+zero pending and conflicts, one create RPC. Reopen reconstructs the database
+and engine within the same process. The fixture supplies a stock snapshot;
+it does not implement server-side accounting.
+
+**Receipt deviation (M23 Dv4):** a payment can update `amount_paid` on a
+synced invoice and cause a first-push edit conflict. Historical recovery
+was Discard upload then Sync now. A successful sales voucher assertion
+does not demonstrate receipt recovery or resolve this deviation.
+
+**Skipped:** live admin/inventor sessions, server authorization, independent
+server reads, actual web edits/deletes, network interruption, process kill
+and configured/unconfigured release smokes. Synthetic role checks and
+scripted retries do not establish these M23 legs.
+
 ## 50 · SY08 · 2026-12-23 — partial
 
 Owner authorized measurement and conflict batching before 02/03 close.
