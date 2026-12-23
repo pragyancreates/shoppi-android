@@ -3,7 +3,7 @@ name: JVM tests
 
 on:
   push:
-    branches: [ticket/05-crash-safe-restore, integration/05-crash-safe-restore]
+    branches: [ticket/05-crash-safe-restore, integration/05-crash-safe-restore, ticket-40-stream-csv]
     paths-ignore: ['docs/**']
   workflow_dispatch:
     inputs:
@@ -48,6 +48,12 @@ jobs:
 
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
+
+      - name: CSV measurement
+        if: github.ref_name == 'ticket-40-stream-csv'
+        run: |
+          ./gradlew :feature:catalog:testDebugUnitTest --tests '*CatalogCsvImportTest' --max-workers=2 --console=plain
+          grep -r CSV_HEAP feature/catalog/build/test-results
 
       - name: Run model and Android debug JVM suites
         if: ${{ !inputs.data_apk && !inputs.buyer_apks && !inputs.invoice_apk }}

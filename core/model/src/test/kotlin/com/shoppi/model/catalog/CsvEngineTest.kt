@@ -11,6 +11,24 @@ import java.time.LocalDate
  * with the formula-injection guard.
  */
 class CsvEngineTest {
+    @Test fun streamsLogicalRecordsWithoutReadingTheTail() {
+        val source = sequence {
+            yield("\r\n\uFEFFName,Qty\r\n\"a\"\"b\nc\",2\n")
+            error("read beyond requested record")
+        }
+        val reader = object : java.io.Reader() {
+            val chunks = source.iterator()
+            override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+                val chunk = chunks.next()
+                chunk.toCharArray(buffer, offset)
+                return chunk.length
+            }
+            override fun close() = Unit
+        }
+        assertEquals(listOf(listOf("Name", "Qty"), listOf("a\"b\nc", "2")),
+            CsvEngine.rows(reader).take(2).toList())
+    }
+
     @Test fun streamMatchesLegacyBytesAndConsumesOneRowAtATime() {
         val row = listOf("₹", "a,\"b\"\nc", "=SUM(A1)", "-1", "0.01", "")
         for (bom in listOf(false, true)) {

@@ -24,6 +24,24 @@ import java.io.ByteArrayInputStream
  * unmapped/blank Reorder Point -> settings default (null input).
  */
 class CatalogCsvImportTest {
+    @Test fun fiveMiBClassPreviewHeap() {
+        val csv = ("Name,Quantity,Ignored\n" + ("Widget,2," + "x".repeat(250) + "\n").repeat(20000)).toByteArray()
+        val runtime = Runtime.getRuntime()
+        fun used(): Long {
+            System.gc()
+            return runtime.totalMemory() - runtime.freeMemory()
+        }
+        val before = used()
+        val state = loadCatalogCsvText(CatalogCsvWizardState(), "items.csv", csv.decodeToString())
+        val preview = state.copy(validated = validateCsvRows(
+            mapCsvRows(state.headers, state.rows, state.mapping),
+            existingSkus = emptyList(), knownCategories = emptyList(),
+        ))
+        println("CSV_HEAP bytes=${csv.size} retained=${used() - before}")
+        assertThat(preview.validated).hasSize(20000)
+        assertThat(preview.rows).hasSize(20000)
+    }
+
 
     @Test
     fun streamAcceptsLimitAndStopsAfterOneOverflowByte() = runTest {
