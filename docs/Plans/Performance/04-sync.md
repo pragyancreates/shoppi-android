@@ -42,8 +42,8 @@ See [06 · serialization](../../../.scratch/master-plan/issues/06-serialize-conc
 
 ## SY07 · Make scheduling and feedback truthful · 9, 10
 
-- [ ] Inspect SyncScheduling, SyncWorker, SyncStatus and SettingsViewModel.
-- [ ] Handle delayed network validation and coalesce triggers. Support API 26–30 scheduling without missing foreground information. Track attempts, successful outcomes and partial failure separately. Observe completion in Settings.
+- [x] Inspect SyncScheduling, SyncWorker, SyncStatus and SettingsViewModel.
+- [x] Handle delayed network validation and coalesce triggers. Support API 26–30 scheduling without missing foreground information. Track attempts, successful outcomes and partial failure separately. Observe completion in Settings. [Ticket 49 evidence and remaining checks](../../verification/audit-sync.md#49--sy07--2026-12-23)
 - [ ] Verify API 30 and 31+, network validation changes, no work, failed push with successful pull and first-tap refresh. Confirm the dashboard and Settings reflect the same restored company.
 
 ## SY08 · Bound sync memory · 11

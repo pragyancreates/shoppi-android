@@ -187,3 +187,21 @@ COUNT/EXISTS. Memory behind a deferred cursor remains a SY08 concern.
 [Hosted debug APKs](https://github.com/pragyancreates/shoppi-android/actions/runs/51360112745)
 passed. SHA-256 app `d87a996aa3d6a83f46ce36edb80d4be74c3deb707d096978c13401dfd13e83f9`,
 test `2a39dd42160a7443257469c253bd6f3555241389ff3f9e62f4deb704269f2509`.
+
+Merged `ab299924216116c7a42744d71b24ace5e1b2ba79` on master.
+[Post-merge integrated gate](https://github.com/pragyancreates/shoppi-android/actions/runs/51362177155)
+passed (JVM suites, app check, data/database instrumentation builds).
+Same synthetic drain fixture: 62,143,861 ns, 500 calls, one coverage scan.
+
+Samsung J810G `5db0e007`, API 29, fresh hosted debug installs after competing
+instrumentation finished, serial AndroidJUnitRunner:
+
+- `ba3e8be`: SyncWorkerTest 6/6 (6.736 s), including actual manual request
+  `expedited=false`, CONNECTED, periodic battery constraint and KEEP coalescing.
+  AppGraphSyncWiringTest 4/4 (28.038 s); configured-only paths can early-return.
+- `ab29992`: data APK SHA-256 `9429b8ece7381ffe91bb9e84c81df578ea6105c9630c6d924da662c45b58c49b`.
+  PullMergeRoomTest 12/12 (4.325 s), then `com.shoppi.data.cloud.sync` 53/53
+  (25.731 s, includes those 12). Synthetic gateways, no live cloud.
+
+These results cover the ticket 49 merge. A separate ticket 53 merge advanced
+master during verification. No results above are attributed to that later SHA.
