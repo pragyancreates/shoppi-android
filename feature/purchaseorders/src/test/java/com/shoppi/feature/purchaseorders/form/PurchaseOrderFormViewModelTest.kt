@@ -655,6 +655,9 @@ class PurchaseOrderFormViewModelTest {
         assertThat(viewModel.searchItems("Wid")).isEqualTo(fake.searchResults.take(8))
         viewModel.resolveTypedCode("missing")
         assertThat(fake.snapshotLoads).isEqualTo(1)
+        viewModel.openCreate()
+        viewModel.searchItems("Widget")
+        assertThat(fake.snapshotLoads).isEqualTo(2)
     }
 
     @Test

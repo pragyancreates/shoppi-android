@@ -290,7 +290,7 @@ class PurchaseOrderFormViewModel internal constructor(
 
     /** Start a fresh create session (web open effect: empty form). */
     fun openCreate() {
-        lowStockJob?.cancel()
+        resetPicker()
         _uiState.value = PurchaseOrderFormUiState(
             formState = emptyPurchaseOrderFormState(),
             mode = FormMode.Create,
@@ -300,7 +300,7 @@ class PurchaseOrderFormViewModel internal constructor(
 
     /** Start an edit session seeded from the loaded [order]. */
     fun openEdit(order: PurchaseOrder) {
-        lowStockJob?.cancel()
+        resetPicker()
         fetchedSupplierNames[order.supplierId] = order.supplierName
         _uiState.value = PurchaseOrderFormUiState(
             formState = purchaseOrderToFormState(order),
@@ -424,14 +424,27 @@ class PurchaseOrderFormViewModel internal constructor(
 
     // ---------- item picker ----------
 
-    private val pickerLock = Mutex()
-    private var picker: (suspend (String) -> List<StockItemEntity>)? = null
+    private class PickerSession {
+        val lock = Mutex()
+        var search: (suspend (String) -> List<StockItemEntity>)? = null
+    }
+
+    private var picker = PickerSession()
+
+    private fun resetPicker() {
+        lowStockJob?.cancel()
+        catalogById.clear()
+        picker = PickerSession()
+    }
 
     private suspend fun lookup(query: String = ""): List<StockItemEntity> {
-        val search = pickerLock.withLock {
-            picker ?: loadPicker(companyId).also { picker = it }
+        val session = picker
+        val search = session.lock.withLock {
+            session.search ?: loadPicker(companyId).also { session.search = it }
         }
-        return search(query)
+        val results = search(query)
+        if (session !== picker) throw CancellationException("PO form closed")
+        return results
     }
 
     /** Picker search: visible items for [query], capped at the web's top 8. */
