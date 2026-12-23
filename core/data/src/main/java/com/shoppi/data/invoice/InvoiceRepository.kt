@@ -655,8 +655,8 @@ class InvoiceRepository(
             // stock; row_version bumps once per item per transaction.
             val pendingOps = outboxWriter.batch()
             stockMovementDaoTx.insertAll(movements)
-                        val finalItems = mutableListOf<StockItemEntity>()
-                        for (itemId in decrementedItemIds) {
+            val finalItems = mutableListOf<StockItemEntity>()
+            for (itemId in decrementedItemIds) {
                 val original = itemsById[itemId]!!
                 val finalItem = original.copy(
                     currentStockMilli = workingStock[itemId]!!,
@@ -921,8 +921,8 @@ class InvoiceRepository(
             }
             val pendingOps = outboxWriter.batch()
             stockMovementDaoTx.insertAll(movements)
-                        val finalItems = mutableListOf<StockItemEntity>()
-                        for ((itemId, original) in restoredItems) {
+            val finalItems = mutableListOf<StockItemEntity>()
+            for ((itemId, original) in restoredItems) {
                 val finalItem = original.copy(
                     currentStockMilli = workingStock[itemId]!!,
                     updatedAt = now,

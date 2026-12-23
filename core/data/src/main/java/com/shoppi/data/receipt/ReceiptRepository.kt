@@ -413,10 +413,10 @@ class ReceiptRepository(
             val workingVersion = originals.mapValues { it.value.rowVersion }.toMutableMap()
             val pendingOps = outboxWriter.batch()
             val updates = mutableListOf<InvoiceEntity>()
-                        val linesByInvoice = chunks.flatMap { db.invoiceLineDao().listForInvoices(companyId, it) }
-                                        .groupBy { it.invoiceId }
-                                    val serialsByInvoice = chunks.flatMap { db.invoiceSerialDao().listForInvoices(companyId, it) }
-                                        .groupBy { it.invoiceId }
+            val linesByInvoice = chunks.flatMap { db.invoiceLineDao().listForInvoices(companyId, it) }
+                .groupBy { it.invoiceId }
+            val serialsByInvoice = chunks.flatMap { db.invoiceSerialDao().listForInvoices(companyId, it) }
+                .groupBy { it.invoiceId }
             for (allocation in invoiceAllocations) {
                 val invoiceId = allocation.invoiceId ?: continue
                 val original = originals.getValue(invoiceId)

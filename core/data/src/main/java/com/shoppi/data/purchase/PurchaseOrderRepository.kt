@@ -295,8 +295,8 @@ class PurchaseOrderRepository(
             val seenLineIds = LinkedHashSet<String>()
             val pendingOps = outboxWriter.batch()
             val inserts = mutableListOf<PurchaseOrderItemEntity>()
-                        val updates = mutableListOf<PurchaseOrderItemEntity>()
-                        for (prep in prepared) {
+            val updates = mutableListOf<PurchaseOrderItemEntity>()
+            for (prep in prepared) {
                 val suppliedId = prep.input.id?.trim()?.takeIf { it.isNotEmpty() }
                 val existingActive = suppliedId?.let { workingById[it] }
                 if (existingActive != null) {
