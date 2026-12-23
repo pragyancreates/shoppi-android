@@ -73,7 +73,7 @@ class SettingsViewModelSyncTest {
         syncNow = { syncNowCalls += 1 },
         retryOp = { retryCalls += it },
         discardUpload = { discardCalls += it },
-        resolveVersionConflict = { resolveCalls += it },
+        resolveVersionConflict = { resolveCalls += it; true },
         openInvoiceRenumber = { renumberCalls += it },
     )
 

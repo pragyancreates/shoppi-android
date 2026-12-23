@@ -774,6 +774,12 @@ class AppGraph(
                 healNullStampedOutbox = { relinkedCompanyId ->
                     syncOutboxDao.stampNullCompany(relinkedCompanyId)
                 },
+                activeRelinkUser = { profile ->
+                    localUserDao.findByCloudUserId(profile.authUserId)?.let { user ->
+                        user.isActive && user.companyId == profile.companyId && user.role == profile.role
+                    } == true
+                },
+                relinkTransaction = { block -> database.withTransaction { block() } },
             )
             cloudDownloader = CloudDownloader(gateway)
             // Link truth is read per call so a sign-out/relink cannot leave a
@@ -949,7 +955,7 @@ class AppGraph(
         },
         retryOp = { opId -> syncEngine.retryOp(opId).let { } },
         discardUpload = { opId -> syncEngine.discardConflict(opId).let { } },
-        resolveVersionConflict = { opId -> syncEngine.resolveVersionConflict(opId).let { } },
+        resolveVersionConflict = { opId -> syncEngine.resolveVersionConflict(opId) },
         openInvoiceRenumber = { invoiceId -> syncRenumberHandler?.invoke(invoiceId).let { } },    )
 
 

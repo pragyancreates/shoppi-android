@@ -155,7 +155,7 @@ class Wave5ConvergenceRoomTest {
         db.syncOutboxDao().insert(op("invoice", "inv1").copy(status = "CONFLICT", error = "collision"))
         db.syncOutboxDao().insert(op("voucher", localVoucherId))
         db.syncOutboxDao().insert(op("stock_movement", movementId, payload = payload))
-        db.syncOutboxDao().insert(op("stock_item", "i1"))
+        db.syncOutboxDao().insert(op("stock_item", "i1", payload = """{"stockSource":"invoice:inv1"}"""))
 
         val gw = FakeSyncGateway()
         val removed = engine(gw).discardUpload("invoice", "inv1")

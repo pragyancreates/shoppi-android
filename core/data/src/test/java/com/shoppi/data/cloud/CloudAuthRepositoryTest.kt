@@ -38,6 +38,7 @@ class CloudAuthRepositoryTest {
         Triple(
             CloudAuthRepository(
                 gateway, store, clock, config, canRelinkLocalStore, healNullStampedOutbox,
+                activeRelinkUser = { true }, relinkTransaction = { it() },
             ),
             gateway,
             store,
@@ -301,6 +302,37 @@ class CloudAuthRepositoryTest {
     }
 
     @Test
+    fun `interrupted healing leaves no link or status after reopening`(): Unit = runBlocking {
+        val dao = FakeSyncStateDao()
+        val store = CloudSessionStore(dao, clock)
+        store.forKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID).save(company.id)
+        val (repo) = repository(store = store, canRelinkLocalStore = { true },
+            healNullStampedOutbox = { error("interrupted") })
+        assertThat(repo.signIn("alice@example.com", "pw")).isEqualTo(CloudAuthOutcome.NetworkError)
+        val reopened = CloudSessionStore(dao, clock)
+        assertThat(reopened.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID).load()).isNull()
+        assertThat(reopened.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS).load()).isNull()
+    }
+
+    @Test
+    fun `only active same company inventors may restore a link`(): Unit = runBlocking {
+        for (active in listOf(false, true)) {
+            val store = CloudSessionStore(FakeSyncStateDao(), clock)
+            store.forKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID).save(company.id)
+            val inventor = profile.copy(role = "inventor")
+            var healed = false
+            val repo = CloudAuthRepository(FakeGateway(profileResult = inventor), store, clock,
+                CloudConfig("https://example.invalid", "dummy-key"), { true }, { healed = true },
+                activeRelinkUser = { active }, relinkTransaction = { it() })
+            val result = repo.signIn("alice@example.com", "pw")
+            assertThat(healed).isEqualTo(active)
+            assertThat(repo.linkedCloudCompanyId()).isEqualTo(if (active) company.id else null)
+            if (active) assertThat(result).isEqualTo(CloudAuthOutcome.SignedIn(inventor, company, true))
+            else assertThat(result).isEqualTo(CloudAuthOutcome.NoProfile)
+        }
+    }
+
+    @Test
     fun `relink heals null-stamped outbox for the relinked company only once`(): Unit = runBlocking {
         val store = CloudSessionStore(FakeSyncStateDao(), clock)
         store.forKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID).save("company-1")
@@ -386,6 +418,8 @@ class CloudAuthRepositoryTest {
             // Last-linked company differs from detected company.
             val mismatched = freshStore()
             mismatched.forKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID).save("other-company")
+            mismatched.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID).save("other-company")
+            mismatched.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS).save("active")
             val (repo1, g1) = repository(
                 store = mismatched,
                 canRelinkLocalStore = { true },
@@ -393,6 +427,7 @@ class CloudAuthRepositoryTest {
             assertThat(repo1.signIn("alice@example.com", "pw"))
                 .isEqualTo(CloudAuthOutcome.SignedIn(profile, company))
             assertThat(repo1.linkedCloudCompanyId()).isNull()
+            assertThat(mismatched.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS).load()).isNull()
             assertThat(g1.companyByIdCalls).isEqualTo(0)
 
             // Same last-linked company but local store guard rejects (different local store).

@@ -2,6 +2,7 @@ package com.shoppi.data.cloud.sync
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -109,6 +110,28 @@ class CloudRelinkRoomTest {
     }
 
     @Test
+    fun interruptedRelinkRollsBackHealingAndPublication(): Unit = runBlocking {
+        db.openHelper.writableDatabase.execSQL("UPDATE sync_outbox SET company_id = NULL")
+        val auth = CloudAuthRepository(
+            relinkGateway(), CloudSessionStore(db.syncStateDao(), clock), clock,
+            CloudConfig("https://example.invalid", "dummy-key"),
+            canRelinkLocalStore = { it == link },
+            healNullStampedOutbox = { db.syncOutboxDao().stampNullCompany(it) },
+            activeRelinkUser = { true },
+            relinkTransaction = { block ->
+                db.withTransaction {
+                    block()
+                    error("interrupted before commit")
+                }
+            },
+        )
+        assertThat(auth.signIn("owner@example.invalid", "pw")).isEqualTo(CloudAuthOutcome.NetworkError)
+        assertThat(db.syncOutboxDao().pendingForEntity("stock_item", "i1").single().companyId).isNull()
+        assertThat(db.syncStateDao().getByKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID)).isNull()
+        assertThat(db.syncStateDao().getByKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS)).isNull()
+    }
+
+    @Test
     fun sameCompanySignInRestoresLinkKeysKeepsCursorAndPendingEditPushes() = runBlocking {
         val gateway = relinkGateway()
         val auth = CloudAuthRepository(
@@ -119,6 +142,8 @@ class CloudRelinkRoomTest {
             canRelinkLocalStore = { detected ->
                 db.companyDao().getFirstLiveCompany()?.id == detected
             },
+            activeRelinkUser = { true },
+            relinkTransaction = { block -> db.withTransaction { block() } },
         )
 
         val outcome = auth.signIn("owner@example.invalid", "pw")
@@ -182,6 +207,8 @@ class CloudRelinkRoomTest {
             healNullStampedOutbox = { companyId ->
                 db.syncOutboxDao().stampNullCompany(companyId)
             },
+            activeRelinkUser = { true },
+            relinkTransaction = { block -> db.withTransaction { block() } },
         )
 
         val outcome = auth.signIn("owner@example.invalid", "pw")

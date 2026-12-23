@@ -205,10 +205,11 @@ fun SyncConfirmDialog(
     val useCloud = confirm.kind == SyncPendingConfirmKind.USE_CLOUD
     ShoppiConfirmDialog(
         title = if (useCloud) "Use the cloud copy?" else "Discard upload?",
-        message =
-            "The changes on this tablet will be thrown away and the cloud copy will be used " +
-                "instead. If the record was deleted on this tablet and the cloud refused the " +
-                "deletion, it will come back on the next sync.",
+        message = when {
+            confirm.retry -> "Couldn’t apply the cloud copy. Check your connection and any pending edits, then try again."
+            useCloud -> "Replace this record with the cloud copy, or remove it if the cloud confirms it was deleted?"
+            else -> "Discard this upload and its related changes? A record deleted on this tablet may come back on the next sync."
+        },
         confirmText = if (useCloud) "Use cloud copy" else "Discard upload",
         destructive = true,
         onConfirm = { onEvent(SettingsEvent.SyncConfirmConfirmed) },
