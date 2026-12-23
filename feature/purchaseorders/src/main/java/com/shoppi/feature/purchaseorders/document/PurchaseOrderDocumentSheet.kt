@@ -762,8 +762,9 @@ fun PurchaseOrderPreviewSheet(
                 val fileName = purchaseOrderPdfFileName(doc.poNumber)
                 val file = withContext(Dispatchers.IO) {
                     val cacheFile = purchaseOrderCacheFile(context, fileName)
-                    cacheFile.outputStream().use { output ->
+                    com.shoppi.data.documents.writeShareFile(cacheFile) { output, signal ->
                         PurchaseOrderPdfRenderer.writePdfTo(
+                            cancellationSignal = signal,
                             context = context,
                             document = doc,
                             plan = pl,
@@ -771,7 +772,6 @@ fun PurchaseOrderPreviewSheet(
                             pageIndices = pl.pages.indices.toList(),
                         )
                     }
-                    cacheFile
                 }
                 val contentUri = FileProvider.getUriForFile(
                     context,

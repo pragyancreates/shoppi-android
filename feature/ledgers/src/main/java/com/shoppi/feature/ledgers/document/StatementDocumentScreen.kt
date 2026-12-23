@@ -218,8 +218,9 @@ fun StatementDocumentScreen(
             try {
                 val file = withContext(Dispatchers.IO) {
                     val cacheFile = statementCacheFile(context, statementPdfFileName(doc))
-                    cacheFile.outputStream().use { output ->
+                    com.shoppi.data.documents.writeShareFile(cacheFile) { output, signal ->
                         StatementPdfRenderer.writePdfTo(
+                            cancellationSignal = signal,
                             context = context,
                             document = doc,
                             plan = pl,
@@ -227,7 +228,6 @@ fun StatementDocumentScreen(
                             pageIndices = pl.indices.toList(),
                         )
                     }
-                    cacheFile
                 }
                 context.startActivity(
                     Intent.createChooser(

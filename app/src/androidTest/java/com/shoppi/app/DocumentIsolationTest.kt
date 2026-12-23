@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.shoppi.data.documents.newShareFile
+import com.shoppi.data.documents.writeShareFile
 import com.shoppi.feature.catalog.print.LabelItem
 import com.shoppi.feature.catalog.print.LabelPrintAdapter
 import java.io.File
@@ -17,6 +18,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -25,7 +27,7 @@ class DocumentIsolationTest {
     private val labels = List(100) { LabelItem("Item $it", "SKU$it", null) }
 
     /** Interactive Samsung check: pass -e spoolPages 1 or 100 and save in the system UI. */
-    @Test fun saveViaSystemSpooler() {
+    @Test fun openSystemSpooler() {
         val count = InstrumentationRegistry.getArguments().getString("spoolPages")?.toInt()
         org.junit.Assume.assumeTrue(count != null)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -41,7 +43,17 @@ class DocumentIsolationTest {
             while (!job.isCompleted && !job.isFailed && !job.isCancelled &&
                 android.os.SystemClock.elapsedRealtime() < deadline
             ) android.os.SystemClock.sleep(500)
-            assertTrue(job.isCompleted)
+            // Save as PDF can discard the printer job after exporting. Check the file separately.
+            assertTrue(job.isCompleted || job.isCancelled)
+        }
+    }
+
+    @Test fun verifySavedPdf() {
+        val expected = InstrumentationRegistry.getArguments().getString("expectedPages")?.toInt()
+        org.junit.Assume.assumeTrue(expected != null)
+        val file = File(context.cacheDir, "saved-38.pdf")
+        PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use {
+            assertEquals(expected, it.pageCount)
         }
     }
 
@@ -50,7 +62,11 @@ class DocumentIsolationTest {
         try {
             val exports = listOf("customer A", "customer B").map { customer ->
                 pool.submit<File> {
-                    newShareFile(context, "statements", "Statement_Asha.pdf").apply { writeText(customer) }
+                    runBlocking {
+                        writeShareFile(newShareFile(context, "statements", "Statement_Asha.pdf")) { out, _ ->
+                            out.write(customer.toByteArray())
+                        }
+                    }
                 }
             }
             val files = exports.map { it.get(10, TimeUnit.SECONDS) }
@@ -66,8 +82,13 @@ class DocumentIsolationTest {
         }
     }
 
-    private fun write(fd: ParcelFileDescriptor, pages: Array<PageRange>, during: (CancellationSignal) -> Unit = {}): Throwable? {
-        val adapter = LabelPrintAdapter(context, labels)
+    private fun write(
+        fd: ParcelFileDescriptor,
+        pages: Array<PageRange>,
+        items: List<LabelItem> = labels,
+        during: (CancellationSignal) -> Unit = {},
+    ): Throwable? {
+        val adapter = LabelPrintAdapter(context, items)
         val signal = CancellationSignal()
         val done = CountDownLatch(1)
         val calls = AtomicInteger()
@@ -106,7 +127,8 @@ class DocumentIsolationTest {
         val (reader, writer) = ParcelFileDescriptor.createPipe()
         val all = arrayOf(PageRange.ALL_PAGES)
         ParcelFileDescriptor.AutoCloseInputStream(reader).use { input ->
-            val error = write(writer, all) { signal ->
+            // Exceed the phone's pipe capacity even with compressed label content.
+            val error = write(writer, all, List(400) { labels[it % labels.size] }) { signal ->
                 val poll = android.system.StructPollfd().apply {
                     fd = reader.fileDescriptor
                     events = android.system.OsConstants.POLLIN.toShort()
