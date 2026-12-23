@@ -1013,11 +1013,13 @@ class FinancialPushTest {
         outbox.rows.add(op("voucher", VoucherIds.voucherIdForSales("inv1"), id = "op-voucher"))
         outbox.rows.add(op("stock_movement", move.id, id = "op-move", payload = movementPayload(move)))
         outbox.rows.add(op("stock_item", "i1", id = "op-item"))
+        val price = op("stock_item", "i1", id = "price", payload = """{"selling_price":200}""").copy(createdAt = 2)
+        outbox.rows.add(price)
 
         val removed = engine(outbox, state, gw, reader, writer).discardUpload("invoice", "inv1")
 
         assertThat(removed).isEqualTo(4)
-        assertThat(outbox.rows).isEmpty()
+        assertThat(outbox.rows).containsExactly(price)
     }
 
     @Test
