@@ -1050,19 +1050,19 @@ class SyncEngineMasterTest {
                 SyncStateEntity(SyncStateKeys.SYNC_SNAPSHOT_VERIFIED_AT, now.toString(), now)
         }
         val gw = HandGateway().also {
-            it.maxSeq = 100L
-            it.minSeq = 100L // head advertised: delta from head, no repair needed
+            it.maxSeq = 1100L
+            it.minSeq = 1100L
         }
 
         val result = engine(outbox, state, gw, Reader(), hasRows = { true })
             .runSyncPass(SyncTrigger.MANUAL)
 
-        // Cursor seeded to the head; no bulk replay from seq 0.
-        assertThat(state.rows[SyncStateKeys.SYNC_CURSOR_SEQ]?.value).isEqualTo("100")
-        assertThat(result.cursorSeq).isEqualTo(100L)
+        // Seed to the head, then request only its 500-sequence overlap.
+        assertThat(state.rows[SyncStateKeys.SYNC_CURSOR_SEQ]?.value).isEqualTo("1100")
+        assertThat(result.cursorSeq).isEqualTo(1100L)
         assertThat(gw.calls.filter { it.method == "fetchChangeLog" && it.arg("after") == "0" }).isEmpty()
         assertThat(gw.calls.filter { it.method == "fetchChangeLog" }.map { it.arg("after") })
-            .containsExactly("100")
+            .containsExactly("600")
         // Guard is inert when the store is empty (fresh import of an empty company).
         val emptyState = FakeStateDao().also { it.link() }
         val emptyGw = HandGateway().also { it.maxSeq = 0L }

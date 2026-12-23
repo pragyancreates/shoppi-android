@@ -208,7 +208,7 @@ class PullMergeRoomTest {
 
         assertThat(db.partyDao().getById("p2")).isNotNull()
         assertThat(db.syncStateDao().getByKey(SyncStateKeys.SYNC_CURSOR_SEQ)?.value).isEqualTo("3")
-        // p3 was applied twice (overlap replay) but stays a single row.
+        // The overlap includes p3 again; its prior application survives replay.
         assertThat(db.partyDao().getById("p3")?.name).isEqualTo("Party-p3")
         assertThat(db.partyDao().countLiveByCompany(link)).isEqualTo(3)
     }

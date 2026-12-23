@@ -73,8 +73,7 @@ class CloudImportRepository(
      * M23 T8 post-import cursor bootstrap. Invoked EXACTLY ONCE after a
      * successful commit (both FIRST_RUN and SETTINGS_REPLACE share this single
      * site). Production :app supplies a real gateway-backed lambda; a hook
-     * failure never fails a committed import (the next pass's first-pass guard
-     * heals the cursor). Tests may supply a fake.
+     * failure leaves the captured head and marker committed with the store.
      */
     private val afterCommit: suspend (companyId: String, capturedHeadSeq: Long?) -> Unit = { _, _ -> },
 ) {
@@ -91,7 +90,7 @@ class CloudImportRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Committed import stands; the next pass's first-pass guard heals.
+                // The legacy guard is needed only for imports without a captured head.
             }
         }
         return result
