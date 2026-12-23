@@ -44,9 +44,13 @@ class Wave5ConvergenceRoomTest {
     private val now = 1_800_000_000_000L
     private val link = "c1"
 
+    private val ctx get() = ApplicationProvider.getApplicationContext<Context>()
+    private val file = "convergence-${UUID.randomUUID()}.db"
+    private fun open() = Room.databaseBuilder(ctx, ShoppiDatabase::class.java, file)
+        .allowMainThreadQueries().build()
+
     @Before fun setUp() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        db = Room.inMemoryDatabaseBuilder(ctx, ShoppiDatabase::class.java).allowMainThreadQueries().build()
+        db = open()
         runBlocking {
             db.companyDao().insert(company())
             db.categoryDao().insert(CategoryEntity("cat1", link, "General", "general", 1L, 1L, 1L, null))
@@ -57,7 +61,10 @@ class Wave5ConvergenceRoomTest {
         }
     }
 
-    @After fun tearDown() { db.close() }
+    @After fun tearDown() {
+        db.close()
+        ctx.deleteDatabase(file)
+    }
 
     private fun engine(gw: FakeSyncGateway) = SyncEngine(
         outboxDao = db.syncOutboxDao(), syncStateDao = db.syncStateDao(), gateway = gw,
@@ -104,6 +111,7 @@ class Wave5ConvergenceRoomTest {
         gw.enqueue("createInvoiceV2", RpcOutcome.Applied(obj("""{"success":true,"invoice_id":"inv1","voucher_id":"srv-v1"}""")))
         gw.rowsFor = { table, _ -> if (table == "vouchers") listOf(serverVoucherRow("srv-v1")) else emptyList() }
 
+        assertThat(db.syncOutboxDao().countPending()).isEqualTo(3)
         val push = engine(gw).runPushOnly()
 
         assertThat(push.acked).isEqualTo(3)
@@ -119,9 +127,14 @@ class Wave5ConvergenceRoomTest {
         gw.changeLog = listOf(
             SyncChange(10L, "vouchers", "srv-v1", "UPDATE"),
             SyncChange(11L, "stock_movements", serverMovementId, "INSERT"),
+            SyncChange(12L, "stock_items", "i1", "UPDATE"),
         )
+        gw.maxSeq = gw.changeLog.last().seq
         gw.rowsFor = { table, _ ->
             when (table) {
+                "stock_items" -> listOf(obj(
+                    """{"id":"i1","company_id":"$link","sku":"SKU-i1","name":"Widget","category_id":"cat1","current_stock":"8.000","reorder_point":"1.000","cost_price":"100.00","selling_price":"150.00","gst_rate":"18","unit":"pcs","is_stock_tracked":true,"row_version":2}""",
+                ))
                 "vouchers" -> listOf(serverVoucherRow("srv-v1"))
                 "stock_movements" -> listOf(obj(
                     """{"id":"$serverMovementId","company_id":"$link","item_id":"i1","movement_type":"sale","quantity_delta":"-1.000","reference_type":"invoice","reference_id":"inv1","client_ref":"$movementId","created_at":"2026-01-15T00:00:00Z"}""",
@@ -131,13 +144,37 @@ class Wave5ConvergenceRoomTest {
         }
         val pass = engine(gw).runSyncPass(SyncTrigger.PERIODIC)
 
-        assertThat(pass.pullApplied).isEqualTo(2)
+        assertThat(pass.pullApplied).isEqualTo(3)
         assertThat(db.voucherDao().countLiveByCompany(link)).isEqualTo(1)
         assertThat(db.voucherDao().getById(link, "srv-v1")).isNotNull()
         assertThat(db.stockMovementDao().countLiveByCompany(link)).isEqualTo(1)
         assertThat(db.stockMovementDao().getById(movementId)).isNotNull()
         assertThat(db.stockMovementDao().getById(serverMovementId)).isNull()
         assertThat(db.stockMovementDao().listByCompany(link).single().id).isEqualTo(movementId)
+
+        suspend fun verifySnapshot() {
+            val sale = db.invoiceDao().getById(link, "inv1")!!
+            assertThat(sale.voucherId).isEqualTo("srv-v1")
+            assertThat(sale.grandTotalPaise).isEqualTo(10_000L)
+            assertThat(db.voucherDao().countLiveByCompany(link)).isEqualTo(1)
+            assertThat(db.voucherDao().getById(link, "srv-v1")!!.totalAmountPaise).isEqualTo(10_000L)
+            val movement = db.stockMovementDao().listByCompany(link).single()
+            assertThat(movement.id).isEqualTo(movementId)
+            assertThat(movement.quantityDeltaMilli).isEqualTo(-1_000L)
+            assertThat(db.stockItemDao().getById("i1")!!.currentStockMilli).isEqualTo(8_000L)
+            assertThat(db.syncStateDao().getByKey("sync_cursor_seq")?.value).isEqualTo(gw.maxSeq.toString())
+            assertThat(db.syncOutboxDao().countPending()).isEqualTo(0)
+            assertThat(db.syncOutboxDao().conflicts()).isEmpty()
+            assertThat(gw.calls.count { it.method == "createInvoiceV2" }).isEqualTo(1)
+        }
+        verifySnapshot()
+        engine(gw).runSyncPass(SyncTrigger.PERIODIC)
+        verifySnapshot()
+        db.close()
+        db = open()
+        verifySnapshot()
+        engine(gw).runSyncPass(SyncTrigger.PERIODIC)
+        verifySnapshot()
     }
 
     @Test
