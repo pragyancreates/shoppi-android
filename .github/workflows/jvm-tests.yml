@@ -123,7 +123,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: data-tests
-          retention-days: 1
           path: core/data/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
           retention-days: 1
