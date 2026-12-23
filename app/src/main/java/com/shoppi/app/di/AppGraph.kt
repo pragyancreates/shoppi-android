@@ -944,15 +944,7 @@ class AppGraph(
         // M23 T9: every sync seam is a graph accessor (CloudViewModel precedent).
         syncStatus = { syncStatusProvider.snapshot() },
         syncConflicts = { syncStatusProvider.conflicts() },
-        syncNow = {
-            syncUiScope.launch {
-                try {
-                    SyncScheduling.enqueueNow(appContext, SyncTrigger.MANUAL).let { }
-                } catch (_: Exception) {
-                    // Best-effort enqueue; the next trigger retries.
-                }
-            }.let { }
-        },
+        syncNow = { SyncScheduling.manualAndAwait(appContext) },
         retryOp = { opId -> syncEngine.retryOp(opId).let { } },
         discardUpload = { opId -> syncEngine.discardConflict(opId).let { } },
         resolveVersionConflict = { opId -> syncEngine.resolveVersionConflict(opId) },

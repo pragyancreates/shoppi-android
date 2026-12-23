@@ -15,6 +15,8 @@ object SyncStateKeys {
     const val SYNC_APPLIED_SEQS = "sync_applied_seqs"
     const val SYNC_LAST_PULL_AT = "sync_last_pull_at"
     const val SYNC_LAST_PUSH_AT = "sync_last_push_at"
+    const val SYNC_LAST_ATTEMPT = "sync_last_attempt"
+    const val SYNC_LAST_SUCCESS = "sync_last_success"
     const val SYNC_LAST_RESULT = "sync_last_result"
     const val SYNC_LAST_ERROR = "sync_last_error"
     const val SYNC_SNAPSHOT_VERIFIED_AT = "sync_snapshot_verified_at"

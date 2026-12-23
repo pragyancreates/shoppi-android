@@ -207,6 +207,7 @@ data class SettingsUiState(
 data class SettingsSyncState(
     val linkedCompanyName: String? = null,
     val lastSyncedLabel: String = "Not synced yet",
+    val lastAttemptLabel: String? = null,
     val lastResultLabel: String? = null,
     val pendingCount: Int = 0,
     val conflictCount: Int = 0,
@@ -248,14 +249,17 @@ fun syncRowActions(row: SyncReportRow): List<SyncRowAction> =
 internal fun syncTimeLabel(epochMillis: Long): String =
     Instant.ofEpochMilli(epochMillis)
         .atZone(ZoneId.systemDefault())
-        .toLocalDate()
-        .format(DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT))
+        .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT))
 
 internal const val SYNC_STATUS_ERROR_MESSAGE = "Couldn't check sync status"
 
 /** Engine result codes -> honest user copy (pinned by SettingsViewModelSyncTest). */
 internal fun syncResultCopy(raw: String?): String? = when (raw) {
     "OK" -> "Last sync finished"
+    "RUNNING" -> "Sync started"
+    "PUSH_FAILED" -> "Couldn't upload all changes — will retry"
+    "PARTIAL" -> "Some changes still need to sync"
+    "TIMEOUT", "SYNC_ERROR" -> "Sync interrupted — will retry"
     "PULL_FAILED" -> "Couldn't download the latest changes — will retry"
     "REPAIR_INCOMPLETE" -> "Full check incomplete — will retry"
     "COVERAGE_ERROR", "PULL_ERROR" ->

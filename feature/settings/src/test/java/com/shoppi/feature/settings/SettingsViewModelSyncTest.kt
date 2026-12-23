@@ -92,7 +92,7 @@ class SettingsViewModelSyncTest {
         assertThat(sync.pendingCount).isEqualTo(3)
         assertThat(sync.conflictCount).isEqualTo(2)
         assertThat(sync.suspended).isTrue()
-        assertThat(sync.lastSyncedLabel).isEqualTo("2026-12-17")
+        assertThat(sync.lastSyncedLabel).isEqualTo(syncTimeLabel(1797508800000L))
         assertThat(sync.lastResultLabel).isEqualTo("Couldn't download the latest changes — will retry")
     }
 

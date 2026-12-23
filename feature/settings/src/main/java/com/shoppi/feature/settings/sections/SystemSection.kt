@@ -343,6 +343,10 @@ private fun ShoppiCloudSyncBlock(
                 modifier = Modifier.testTag("syncLastSyncedRow"),
                 valueTestTag = "syncLastSyncedValue",
             )
+            sync.lastAttemptLabel?.let {
+                SystemRow(label = "Last attempt", value = it, modifier = Modifier.testTag("syncLastAttemptRow"),
+                    valueTestTag = "syncLastAttemptValue")
+            }
             sync.lastResultLabel?.let { label ->
                 Text(
                     text = label,

@@ -244,7 +244,7 @@ internal class FinancialPush(
         // snapshot is a consequence, never a prerequisite for that RPC.
         suspend fun invoiceOutstanding(id: String): Boolean =
             outboxDao.pendingForEntity(TYPE_INVOICE, id).any { stamped(it) && it.source("receiptSource") == null } ||
-                outboxDao.conflicts().any { stamped(it) && it.entityType == TYPE_INVOICE && it.entityId == id }
+                outboxDao.hasConflict(TYPE_INVOICE, id, linkCompanyId)
 
         /** I1: PO create still outstanding (not acked this pass). */
         suspend fun poCreateOutstanding(poId: String): Boolean {

@@ -45,6 +45,7 @@ data class SyncPassResult(
     val cursorSeq: Long,
     /** Task 7: true when the pass performed a complete snapshot repair. */
     val repairPerformed: Boolean = false,
+    val retry: Boolean = false,
 )
 
 /**
@@ -97,7 +98,44 @@ class SyncEngine(
     private fun linkedGateway(company: String) = LinkedGateway(gateway) { currentLinkCompanyId() == company }
 
     suspend fun runSyncPass(trigger: SyncTrigger): SyncPassResult =
-        StoreSync.run(database) { pass(trigger) }
+        StoreSync.run(database) {
+            if (currentLinkCompanyId() == null) return@run SyncPassResult(EMPTY_REPORT, cursorSeq = getCursor())
+            val start = clock.nowMillis()
+            mergeWriter.inTransaction {
+                syncStateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_ATTEMPT, start.toString(), start))
+                stamp("RUNNING")
+            }
+            try {
+                kotlinx.coroutines.withTimeoutOrNull(120_000L) { pass(trigger) } ?: run {
+                    stamp("TIMEOUT")
+                    SyncPassResult(EMPTY_REPORT, cursorSeq = getCursor(), retry = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                stamp("SYNC_ERROR")
+                throw e
+            }
+        }
+
+    private suspend fun finish(pass: SyncPassResult, error: String? = null): SyncPassResult {
+        val push = pass.push
+        val result = when {
+            error != null -> error
+            push.failed > 0 -> "PUSH_FAILED"
+            push.pausedSuspended || push.conflicts > 0 || pass.pulledDeferred > 0 ||
+                outboxDao.countPending() > 0 || outboxDao.countConflicts() > 0 -> "PARTIAL"
+            else -> "OK"
+        }
+        mergeWriter.inTransaction {
+            stamp(result)
+            if (result == "OK") {
+                val now = clock.nowMillis()
+                syncStateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_SUCCESS, now.toString(), now))
+            }
+        }
+        return pass.copy(retry = error != null || push.failed > 0)
+    }
 
     private suspend fun pass(trigger: SyncTrigger): SyncPassResult {
         // Wave #5: explicit bootstrapped marker replaces the cursor==0 legacy
@@ -109,7 +147,7 @@ class SyncEngine(
         val push = pushDue()
         // A contained coverage probe failure means the push phase could not
         // establish what is covered: do not pull and do not touch the gateway.
-        if (push.coverageFailed) return SyncPassResult(push, 0, 0, beforeCursor)
+        if (push.coverageFailed) return SyncPassResult(push, 0, 0, beforeCursor, retry = true)
         // Ineligible (no session/link) = whole pass empty.
         val link = currentLinkCompanyId()
             ?: return SyncPassResult(push, 0, 0, beforeCursor)
@@ -125,19 +163,18 @@ class SyncEngine(
                 ).repair()
                 // F5: only an incomplete repair is a failure; success stamps the
                 // normal result and an incomplete pass keeps the STORED cursor.
-                stamp(if (repair.incomplete) "REPAIR_INCOMPLETE" else "OK")
-                SyncPassResult(
+                finish(SyncPassResult(
                     push, repair.upserted, repair.deferred,
                     if (repair.incomplete) beforeCursor else repair.cursorSeq,
                     !repair.incomplete,
-                )
+                ), if (repair.incomplete) "REPAIR_INCOMPLETE" else null)
             } else {
                 val delta = ChangeLogPull.pullDelta(
                     gateway, outboxDao, mergeWriter, syncStateDao, link, beforeCursor, now,
                 )
                 // F5: a contained pull-apply failure must not be reported as OK.
-                stamp(if (delta.failed) "PULL_FAILED" else "OK")
-                SyncPassResult(push, delta.applied, delta.deferred, delta.cursorSeq)
+                finish(SyncPassResult(push, delta.applied, delta.deferred, delta.cursorSeq),
+                    if (delta.failed) "PULL_FAILED" else null)
             }
         } catch (e: CancellationException) {
             throw e
@@ -146,7 +183,7 @@ class SyncEngine(
             // beyond already-committed per-entity prefix batches.
             syncStateDao.put(SyncStateEntity(SyncStateKeys.SYNC_LAST_ERROR, "pull", now))
             stamp("PULL_ERROR")
-            SyncPassResult(push, 0, 0, getCursor())
+            SyncPassResult(push, 0, 0, getCursor(), retry = true)
         }
     }
 
@@ -207,7 +244,7 @@ class SyncEngine(
         // Wave #5: stamp SYNC_LAST_PUSH_AT on every successful linked push pass
         // (SyncStatus last-sync uses max(pull, push)).
         val pushNow = clock.nowMillis()
-        syncStateDao.put(
+        if (totalFailed == 0 && totalConflicts == 0 && totalAcked > 0) syncStateDao.put(
             SyncStateEntity(SyncStateKeys.SYNC_LAST_PUSH_AT, pushNow.toString(), pushNow),
         )
         return PushReport(

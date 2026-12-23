@@ -47,6 +47,9 @@ class SyncEngineMasterTest {
     // ---------- fakes ----------
 
     private class FakeOutboxDao : SyncOutboxDao {
+        override suspend fun countConflicts() = conflicts().size
+        override suspend fun hasConflict(type: String, id: String, company: String?) =
+            conflicts().any { it.entityType == type && it.entityId == id && (company == null || it.companyId == company) }
         override suspend fun scanPage(after: Long, through: Long, now: Long, limit: Int, type: String?, company: String?) =
             fakePage(after, through, now, limit, type, company)
         val rows = mutableListOf<SyncOutboxEntity>()

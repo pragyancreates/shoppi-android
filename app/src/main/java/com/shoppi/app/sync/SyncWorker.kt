@@ -23,12 +23,13 @@ class SyncWorker(
             SyncTrigger.valueOf(inputData.getString(SyncScheduling.KEY_TRIGGER) ?: SyncTrigger.PERIODIC.name)
         }.getOrDefault(SyncTrigger.PERIODIC)
         try {
-            provider.withEngine { it.runSyncPass(trigger) }
-            Result.success()
+            var retry = false
+            provider.withEngine { retry = it.runSyncPass(trigger).retry }
+            if (retry) Result.retry() else Result.success()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            Result.success()
+            Result.retry()
         }
     }
 
