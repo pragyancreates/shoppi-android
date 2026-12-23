@@ -48,9 +48,9 @@ Use the [runtime tickets](../../../.scratch/master-plan/map.md#12-34-runtime) an
 
 ## PF08 · Bound document preview work
 
-- [ ] Inspect five preview loops, document ViewModels, layout plans and D9 zoom behavior.
-- [ ] Move heavy planning off Main. Render visible pages with bounded lookahead. Keep page selection, pan, reset, paper geometry and scroll position stable.
-- [ ] Verify 1/20/100 pages including rotation, zoom and cancellation. Compare first page time, retained views, native memory and raster output.
+- [x] Inspect five preview loops, document ViewModels, layout plans and D9 zoom behavior.
+- [x] Move heavy planning off Main. Render visible pages with bounded lookahead. Keep page selection, pan, reset, paper geometry and scroll position stable.
+- [x] Verify 1/20/100 pages including rotation, zoom and cancellation. [Measurements and comparison limits](../../verification/audit-release.md#qa04--pf08--ticket-36--preview-verification).
 
 ## PF09 · Reduce inbox and search overhead
 
