@@ -3,9 +3,14 @@ package com.shoppi.designsystem.components
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -15,11 +20,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -129,15 +136,18 @@ internal val DocumentPreviewPaperColor = Color.White
 internal val DocumentPreviewInkColor = Color.Black
 
 /** Host-owned zoom/pan state so a test can drive zoom without gestures. */
-class ShoppiDocumentZoomState internal constructor() {
-    var zoom by mutableFloatStateOf(resetDocumentZoom())
+class ShoppiDocumentZoomState internal constructor(
+    initialZoom: Float = resetDocumentZoom(),
+    initialPanX: Float = 0f,
+) {
+    var zoom by mutableFloatStateOf(initialZoom)
         private set
-    var pan by mutableStateOf(Offset.Zero)
+    var pan by mutableStateOf(Offset(initialPanX, 0f))
         private set
 
-    internal fun onTransform(zoomChange: Float, panChange: Offset) {
+    internal fun onTransform(zoomChange: Float, panChange: Offset, viewportPx: Float) {
         zoom = clampDocumentZoom(zoom * zoomChange)
-        pan += panChange
+        pan = Offset((pan.x + panChange.x).coerceIn(-viewportPx * (zoom - 1f), 0f), 0f)
     }
 
     fun applyZoom(value: Float) {
@@ -150,9 +160,14 @@ class ShoppiDocumentZoomState internal constructor() {
     }
 }
 
+private val documentZoomSaver = listSaver<ShoppiDocumentZoomState, Float>(
+    save = { listOf(it.zoom, it.pan.x) },
+    restore = { ShoppiDocumentZoomState(it[0], it[1]) },
+)
+
 @Composable
 fun rememberShoppiDocumentZoomState(): ShoppiDocumentZoomState =
-    remember { ShoppiDocumentZoomState() }
+    rememberSaveable(saver = documentZoomSaver) { ShoppiDocumentZoomState() }
 
 /**
  * Explicit reset affordance for a zoomed preview. Hosts with a scrolling
@@ -186,8 +201,8 @@ fun ShoppiDocumentResetButton(
  * involved: this composable never touches a renderer.
  *
  * [contentWidth] and [contentHeight] are the canonical (pre-transform) size
- * of the paper. The outer box reports the *scrolled* size so a host's
- * `verticalScroll` does not leave a blank area under a scaled-down page.
+ * of one page. The list owns vertical movement and bounded prefetch;
+ * horizontal pan is shared across pages in physical pixels.
  *
  * Pinch and drag use M3's [transformable]; double-tap and an explicit reset
  * button both call [ShoppiDocumentZoomState.reset]. Gesture combination is
@@ -202,69 +217,79 @@ fun ShoppiDocumentPreview(
     zoomState: ShoppiDocumentZoomState = rememberShoppiDocumentZoomState(),
     description: String = "Document preview",
     showResetChrome: Boolean = true,
-    content: @Composable () -> Unit,
+    pageCount: Int = 1,
+    content: @Composable (Int) -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier) {
         val fitScale = documentFitScale(maxWidth, contentWidth)
         val effective = documentEffectiveScale(fitScale, zoomState.zoom)
-        val displayWidth = contentWidth * effective
+        val viewportPx = with(LocalDensity.current) { maxWidth.toPx() }
         val displayHeight = contentHeight * effective
+        val gap = 16.dp * effective
+        val stride = with(LocalDensity.current) { displayHeight.roundToPx() + gap.roundToPx() }
+        val pages = rememberLazyListState()
+        var previousStride by rememberSaveable { mutableIntStateOf(stride) }
+        // LazyListState stores a pixel offset. Keep the same fraction of the
+        // leading sheet above the viewport when zoom or available width changes.
+        if (previousStride != stride && stride > 0) {
+            val index = pages.firstVisibleItemIndex
+            val offset = pages.firstVisibleItemScrollOffset * (stride.toFloat() / previousStride.coerceAtLeast(1))
+            SideEffect {
+                pages.requestScrollToItem(index, offset.roundToInt())
+                previousStride = stride
+            }
+        }
 
         val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-            zoomState.onTransform(zoomChange, panChange)
+            zoomState.onTransform(zoomChange, panChange, viewportPx)
         }
-        Box(
+        LazyColumn(
+            state = pages,
+            verticalArrangement = Arrangement.spacedBy(gap),
             modifier = Modifier
-                .size(displayWidth, displayHeight)
                 .clipToBounds()
                 .testTag(DocumentPreviewTestTag)
                 .semantics {
                     contentDescription =
                         "$description. Pinch to zoom, drag to pan, double-tap to reset."
                 }
-                .transformable(state = transformState)
-                .pointerInput(Unit) {
+                .transformable(
+                    state = transformState,
+                    canPan = { delta ->
+                        zoomState.zoom > 1f && kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)
+                    },
+                )
+                .pointerInput(zoomState) {
                     detectTapGestures(onDoubleTap = { zoomState.reset() })
                 },
-            contentAlignment = Alignment.TopStart,
         ) {
-            Box(
-                modifier = Modifier
-                    // requiredSize ignores the host's max constraints so the
-                    // paper always lays out at canonical size; the layer
-                    // transform below is the only thing that scales it.
-                    .requiredSize(contentWidth, contentHeight)
-                    .scale(effective)
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        val clamped = clampDocumentPan(zoomState.pan, displayWidth, displayHeight)
-                        translationX = clamped.x
-                        translationY = clamped.y
-                    },
-            ) {
+            items(pageCount) { index ->
                 Surface(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .size(maxWidth, displayHeight)
+                        .clipToBounds()
+                        .wrapContentSize(Alignment.TopStart, unbounded = true)
+                        .requiredSize(contentWidth, contentHeight)
+                        .graphicsLayer {
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            scaleX = effective
+                            scaleY = effective
+                            translationX = zoomState.pan.x.coerceIn(-viewportPx * (zoomState.zoom - 1f), 0f)
+                        }
                         .testTag(DocumentPreviewPaperTestTag),
                     color = DocumentPreviewPaperColor,
                     contentColor = DocumentPreviewInkColor,
                     shadowElevation = 1.dp,
                 ) {
-                    content()
+                    content(index)
                 }
             }
-
-            // Explicit reset affordance: honest fallback for hosts where the
-            // double-tap gesture is unreliable. Scrolling hosts disable this
-            // in-content copy and render it as fixed chrome instead (D10).
-            if (showResetChrome) {
-                ShoppiDocumentResetButton(
-                    zoomState = zoomState,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
-                )
-            }
+        }
+        if (showResetChrome) {
+            ShoppiDocumentResetButton(
+                zoomState = zoomState,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            )
         }
     }
 }

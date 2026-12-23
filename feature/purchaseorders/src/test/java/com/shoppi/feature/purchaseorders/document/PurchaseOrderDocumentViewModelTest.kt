@@ -122,6 +122,7 @@ class PurchaseOrderDocumentViewModelTest {
         loadDetail: suspend (String, String) -> PurchaseOrder?,
         loadCompany: suspend (String) -> CompanyEntity? = { company() },
     ) = PurchaseOrderDocumentViewModel(
+        planningDispatcher = dispatcher,
         companyId = "company-1",
         loadDetail = loadDetail,
         loadCompany = loadCompany,

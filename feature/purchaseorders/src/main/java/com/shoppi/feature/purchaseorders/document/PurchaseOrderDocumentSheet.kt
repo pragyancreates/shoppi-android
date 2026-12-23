@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -174,27 +172,20 @@ fun PurchaseOrderDocumentSheet(
             PurchaseOrderLayout.TITLE_HEIGHT_PT -
             PurchaseOrderLayout.TABLE_HEADER_HEIGHT_PT).toFloat(),
     )
-    val pageCount = plan.pages.size.coerceAtLeast(1)
-    val contentHeight = PurchaseOrderLayout.PAGE_HEIGHT_PT.dp * pageCount + 16.dp * (pageCount - 1)
     ShoppiDocumentPreview(
         contentWidth = PurchaseOrderLayout.PAGE_WIDTH_PT.dp,
-        contentHeight = contentHeight,
+        contentHeight = PurchaseOrderLayout.PAGE_HEIGHT_PT.dp,
+        pageCount = plan.pages.size,
         modifier = modifier.fillMaxWidth(),
         description = "Purchase order document preview",
         zoomState = zoomState,
         showResetChrome = showResetChrome,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            plan.pages.forEach { page ->
-                PurchaseOrderDocumentPage(
-                    document, page, plannedMetaHeightPt, plan.totalsHeightPt,
-                    plan.notesHeightPt, ptDp, ptSp,
-                )
-            }
-        }
+    ) { index ->
+        val page = plan.pages[index]
+        PurchaseOrderDocumentPage(
+            document, page, plannedMetaHeightPt, plan.totalsHeightPt,
+            plan.notesHeightPt, ptDp, ptSp,
+        )
     }
 }
 
@@ -942,7 +933,6 @@ fun PurchaseOrderPreviewSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
                                 .padding(top = ShoppiSpacing.medium),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {

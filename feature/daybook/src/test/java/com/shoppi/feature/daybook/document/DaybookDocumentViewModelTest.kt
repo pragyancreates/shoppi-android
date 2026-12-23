@@ -80,6 +80,7 @@ class DaybookDocumentViewModelTest {
     private fun viewModel(
         loadCompany: suspend (String) -> DaybookCompanyInfo?,
     ) = DaybookDocumentViewModel(
+        planningDispatcher = dispatcher,
         companyId = "company-1",
         loadCompany = loadCompany,
         todayProvider = { LocalDate.of(2026, 12, 14) },

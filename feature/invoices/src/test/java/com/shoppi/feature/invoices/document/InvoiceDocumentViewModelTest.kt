@@ -89,9 +89,35 @@ class InvoiceDocumentViewModelTest {
         ),
     )
 
+    @Test fun retryCancelsPendingReadAndPublishesOnlyTheNewPlan() {
+        var reads = 0
+        var cancelled = false
+        val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
+            companyId = "company-1",
+            invoiceId = "inv-1",
+            loadDetail = { _, _ ->
+                if (++reads == 1) {
+                    try {
+                        kotlinx.coroutines.awaitCancellation()
+                    } finally {
+                        cancelled = true
+                    }
+                }
+                fixtureDetail()
+            },
+        )
+        dispatcher.scheduler.runCurrent()
+        vm.retry()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(cancelled).isTrue()
+        assertThat(vm.uiState.value.plan?.pages).hasSize(1)
+    }
+
     @Test fun loadSuccessBuildsDocumentAndPlan() {
         var loadCalls = 0
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "inv-1",
             loadDetail = { _, _ ->
@@ -116,6 +142,7 @@ class InvoiceDocumentViewModelTest {
 
     @Test fun loadMissingInvoiceIsNotFound() {
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "missing",
             loadDetail = { _, _ -> null },
@@ -133,6 +160,7 @@ class InvoiceDocumentViewModelTest {
         var failLoad = true
         var loadCalls = 0
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "inv-1",
             loadDetail = { _, _ ->
@@ -173,6 +201,7 @@ class InvoiceDocumentViewModelTest {
             ),
         )
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "inv-1",
             loadDetail = { _, _ -> overflowDetail },
@@ -189,6 +218,7 @@ class InvoiceDocumentViewModelTest {
     @Test fun loadReloadsDocument() {
         var loadCalls = 0
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "inv-1",
             loadDetail = { _, _ ->

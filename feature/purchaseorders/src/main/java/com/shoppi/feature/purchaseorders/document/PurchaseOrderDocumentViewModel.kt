@@ -16,6 +16,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -85,6 +89,7 @@ class PurchaseOrderDocumentViewModel internal constructor(
     private val loadDetail: suspend (companyId: String, poId: String) -> PurchaseOrder?,
     private val loadCompany: suspend (companyId: String) -> CompanyEntity?,
     private val clock: Clock,
+    private val planningDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     constructor(
@@ -134,12 +139,15 @@ class PurchaseOrderDocumentViewModel internal constructor(
                     Instant.ofEpochMilli(clock.nowMillis())
                         .atZone(ZoneId.systemDefault()),
                 )
-                val document = purchaseOrderDocument(
-                    detail = detail,
-                    company = company,
-                    generatedDisplay = generatedDisplay,
-                )
-                val plan = PurchaseOrderLayoutPlan.compute(document)
+                val (document, plan) = withContext(planningDispatcher) {
+                    val document = purchaseOrderDocument(
+                        detail = detail,
+                        company = company,
+                        generatedDisplay = generatedDisplay,
+                    )
+                    ensureActive()
+                    document to PurchaseOrderLayoutPlan.compute(document)
+                }
                 if (myGeneration != generation) return@launch
                 _uiState.update {
                     if (myGeneration != generation) {

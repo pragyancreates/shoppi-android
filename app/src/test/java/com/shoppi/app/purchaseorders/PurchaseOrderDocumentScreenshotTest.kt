@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollToIndex
+import com.shoppi.designsystem.components.DocumentPreviewTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Dp
@@ -199,10 +201,12 @@ class PurchaseOrderDocumentScreenshotTest {
         // Later pages have canonical semantics bounds. Check that they are
         // composed and use the capture below to verify their visual framing.
         plan.pages.forEach { page ->
+            compose.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(page.pageNumber - 1)
             compose.onNodeWithTag("purchaseOrderDocumentPage-${page.pageNumber}")
                 .assertExists()
         }
         compose.waitForIdle()
+        compose.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(0)
         compose.onRoot().captureRoboImage("src/test/roborazzi/" + file)
     }
 

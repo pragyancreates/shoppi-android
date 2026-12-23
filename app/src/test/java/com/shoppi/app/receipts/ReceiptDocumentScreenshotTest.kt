@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
@@ -22,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollToIndex
+import com.shoppi.designsystem.components.DocumentPreviewTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -137,7 +137,7 @@ class ReceiptDocumentScreenshotTest {
                 zoomState = rememberShoppiDocumentZoomState()
                 Column(Modifier.widthIn(max = paneWidth.value).fillMaxWidth()) {
                     ShoppiDocumentResetButton(zoomState)
-                    Box(Modifier.verticalScroll(rememberScrollState())) {
+                    Box {
                         ReceiptDocumentSheet(
                             document = document,
                             plan = plan,
@@ -163,7 +163,8 @@ class ReceiptDocumentScreenshotTest {
         compose.onNodeWithTag(DocumentPreviewResetTag).assertIsDisplayed().performClick()
         compose.runOnIdle { assertThat(zoomState.zoom).isEqualTo(1f) }
         compose.onNodeWithTag(DocumentPreviewResetTag).assertDoesNotExist()
-        compose.onNodeWithTag(DocumentPreviewPaperTestTag).assertExists()
+        compose.onAllNodesWithTag(DocumentPreviewPaperTestTag).fetchSemanticsNodes().let { assertThat(it).isNotEmpty() }
+        compose.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(1)
         compose.onNodeWithTag("receiptDocumentPage-2").assertExists()
     }
 
@@ -202,8 +203,10 @@ class ReceiptDocumentScreenshotTest {
         compose.onNodeWithTag("receiptDocumentPage-1").assertIsDisplayed()
         if (expectedPages == 2) {
             // Later pages have canonical semantics bounds. The capture checks framing.
+            compose.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(1)
             compose.onNodeWithTag("receiptDocumentPage-2").assertExists()
         }
+        compose.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(0)
         compose.onNodeWithTag("receiptDocumentAmount").assertExists()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/roborazzi/" + file)

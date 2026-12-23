@@ -136,3 +136,54 @@ or a failing provider can leave a partial destination. No automatic replay.
   This used a test registry and file URI, before the final Analytics guard.
   No live provider, OS process kill, physical disk exhaustion, frame, SQL,
   heap or GC measurements. No performance claim.
+
+## QA04 / PF08 · ticket 36 · preview verification
+
+Android base `b364459`, web `2533a26c11167bf1182f448e7d65c46a3e982e55`
+(`statement-model.ts:128–130`). Android uses the existing open-invoice SQL
+inside the statement snapshot. All receipt allocations remain available.
+The daybook preview reads 256 rows per query in a Room transaction so a
+concurrent edit cannot shift the range. Offset scans and transaction duration
+can grow with history. The complete inputs and layout plans remain in memory.
+The lazy list limits composed sheets; planning runs on Default and checks
+cancellation between building and pagination.
+
+Samsung J810G `5db0e007`, API 29, 720×1480, 60 Hz, font 1.1, fresh debug
+installs, default compilation. AndroidJUnitRunner logs under `.scratch/36/`.
+
+- [Before `20a7477`](https://github.com/pragyancreates/shoppi-android/actions/runs/51267671684)
+  the open-only ledger assertions failed twice. [After `df9d8d9`](https://github.com/pragyancreates/shoppi-android/actions/runs/51270500076)
+  `LedgerDetailHistoryTest` passed 5/5; `DaybookRepositoryTest` passed the
+  257-row same-date batch boundary comparison with the full export.
+  Data APK `24007dbdf6c7aef9125a23750e0eabca6afc2ea452957b060d929e7a3a0fff40`.
+- [Before `3e140cc`](https://github.com/pragyancreates/shoppi-android/actions/runs/51267873352)
+  the bounded test host failed first-page visibility at 20 and 100 sheets.
+  The old production screen also had an outer scroll container, so these
+  failures do not establish production latency. [First lazy build `4c8c85d`](https://github.com/pragyancreates/shoppi-android/actions/runs/51268728949)
+  passed the raster check but lost last-page visibility after zoom and restore.
+  [Offset fix `39d12ba`](https://github.com/pragyancreates/shoppi-android/actions/runs/51270890801)
+  passed both long cases. `DocumentRasterTest` confirmed 595×842 A4 and
+  420×595 receipt geometry for 10 PDFs. All 19 PNGs matched the `ad58734`
+  archive by on-device SHA-256 (`raster-offset-sha.log`).
+
+[Final APKs](https://github.com/pragyancreates/shoppi-android/actions/runs/51271116755)
+and [JVM suite](https://github.com/pragyancreates/shoppi-android/actions/runs/51271644706)
+passed on `325a045e07756a5692daef5a069a81c9d561d18c` (test-only change
+after `39d12ba`). App/test SHA-256:
+`0a7716f4e56546ebe292ba9416dc553609975933210bd610a5327b5bc7524971`,
+`ec475b068846af36416029c7d253fdeaa54e8757fe8f6bbb50c5c3ba5e28af27`.
+All four `DocumentWindowTest` methods passed, including end navigation,
+zoom, horizontal pan, restoration, reset and activity rotation on page 10.
+The invoice retry test covers cancellation of an outstanding read.
+
+| Planned sheets | First displayed assertion (ms) | Java bytes | Native bytes | Paper nodes |
+|---:|---:|---:|---:|---:|
+| 1 | 3694 | 8217216 | 13264336 | 1 |
+| 20 | 4515 | 9764200 | 13069400 | 2 |
+| 100 | 4542 | 9780760 | 13200392 | 2 |
+
+One invocation per size, repeated planned invoice page, light theme, default
+motion, no warmups (`metrics.log`). Timing includes Compose test synchronization
+from setContent and excludes database and planning work. Heap samples are
+instantaneous, without forced GC. Paper counts are visible semantics nodes.
+No retained-object, frame, SQL timing, speedup or cross-device conclusion.

@@ -12,6 +12,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 private const val LOAD_ERROR_MESSAGE = "Could not load the daybook. Please try again."
@@ -77,6 +81,7 @@ class DaybookDocumentViewModel internal constructor(
     private val companyId: String,
     private val loadCompany: suspend (companyId: String) -> DaybookCompanyInfo?,
     private val todayProvider: () -> LocalDate,
+    private val planningDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     constructor(
@@ -154,17 +159,20 @@ class DaybookDocumentViewModel internal constructor(
                 val entries = fetchEntries()
                 val company = loadCompany(companyId)
                     ?: throw IllegalStateException("Company not found for daybook document.")
-                val document = DaybookDocumentBuilder.build(
-                    companyName = company.name,
-                    companyAddressLines = company.addressLines,
-                    companyGstin = company.gstin,
-                    companyPhone = company.phone,
-                    entries = entries,
-                    fromIso = fromIso,
-                    toIso = toIso,
-                    today = todayProvider(),
-                )
-                val plan = DaybookLayoutPlan.plan(document)
+                val (document, plan) = withContext(planningDispatcher) {
+                    val document = DaybookDocumentBuilder.build(
+                        companyName = company.name,
+                        companyAddressLines = company.addressLines,
+                        companyGstin = company.gstin,
+                        companyPhone = company.phone,
+                        entries = entries,
+                        fromIso = fromIso,
+                        toIso = toIso,
+                        today = todayProvider(),
+                    )
+                    ensureActive()
+                    document to DaybookLayoutPlan.plan(document)
+                }
                 if (myGeneration != generation) return@launch
                 _uiState.update {
                     if (myGeneration != generation) {

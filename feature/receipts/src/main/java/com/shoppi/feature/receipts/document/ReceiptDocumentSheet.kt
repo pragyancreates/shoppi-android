@@ -215,24 +215,17 @@ fun ReceiptDocumentSheet(
     val ptDp = canonical.ptDp
     val ptSp = canonical.ptSp
     // D9: canonical real-sp content; fit/zoom is a UI transform only.
-    val pageCount = plan.pages.size.coerceAtLeast(1)
-    val contentHeight = ReceiptLayout.PAGE_HEIGHT_PT.dp * pageCount + 16.dp * (pageCount - 1)
     ShoppiDocumentPreview(
         contentWidth = ReceiptLayout.PAGE_WIDTH_PT.dp,
-        contentHeight = contentHeight,
+        contentHeight = ReceiptLayout.PAGE_HEIGHT_PT.dp,
+        pageCount = plan.pages.size,
         modifier = modifier.fillMaxWidth(),
         description = "Receipt document preview",
         zoomState = zoomState,
         showResetChrome = showResetChrome,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            plan.pages.forEach { page ->
-                ReceiptDocumentPage(document, plan, page, ptDp, ptSp)
-            }
-        }
+    ) { index ->
+        val page = plan.pages[index]
+        ReceiptDocumentPage(document, plan, page, ptDp, ptSp)
     }
 }
 

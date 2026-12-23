@@ -95,6 +95,7 @@ class StatementDocumentViewModelTest {
         loadData: suspend (String, String) -> StatementData?,
         loadCompany: suspend (String) -> StatementCompanyHeader? = { fixtureCompany() },
     ) = StatementDocumentViewModel(
+        planningDispatcher = dispatcher,
         companyId = "company-1",
         todayProvider = { LocalDate.of(2026, 12, 13) },
         loadStatementData = loadData,

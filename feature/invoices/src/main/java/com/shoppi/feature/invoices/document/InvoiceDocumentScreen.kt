@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,7 +103,7 @@ fun InvoiceDocumentScreen(
     val currentDocument by rememberUpdatedState(document)
     val currentPlan by rememberUpdatedState(plan)
     // D10: host-owned so the reset button can live in fixed chrome outside
-    // the verticalScroll (visible on every page of a multi-page document).
+    // the page list (visible on every page of a multi-page document).
     val zoomState = rememberShoppiDocumentZoomState()
 
     val writeSavedPdf: suspend (InvoiceDocument, InvoiceLayoutPlan, Uri) -> Unit =
@@ -377,7 +375,6 @@ fun InvoiceDocumentScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
                                 .padding(ShoppiSpacing.medium),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {

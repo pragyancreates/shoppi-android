@@ -120,7 +120,7 @@ fun DaybookNavHost(
     fun loadPreview(capturedQuery: DaybookQuery) {
         previewFileName = daybookPdfFileName(capturedQuery.fromIso, capturedQuery.toIso)
         previewViewModel.loadFromEntries(
-            fetchEntries = { daybookRepository.allFiltered(companyId, capturedQuery) },
+            fetchEntries = { daybookRepository.previewEntries(companyId, capturedQuery) },
             fromIso = capturedQuery.fromIso,
             toIso = capturedQuery.toIso,
         )

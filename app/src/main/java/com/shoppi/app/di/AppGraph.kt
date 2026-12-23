@@ -676,7 +676,7 @@ class AppGraph(
         // Built here (M15 Task 7) so the daybook host consumes one
         // graph-scoped instance over the graph database's voucher
         // DAO (ledger repository single-construction precedent).
-        daybookRepository = DaybookRepository(database.voucherDao())
+        daybookRepository = DaybookRepository(database.voucherDao(), transactionRunner)
         // Built here (M16 Task 6) so the purchase-orders host
         // consumes one graph-scoped instance over the graph
         // database's four PO DAOs (invoiceRepository wiring

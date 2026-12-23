@@ -284,7 +284,7 @@ class LedgerDetailHistoryTest {
             .containsExactly("0-inv-old", "a-inv-1").inOrder()
         val statement = ledgerRepository().statementData(SEED_ID, "cust-h")!!
         assertThat(statement.invoices.map { it.id })
-            .containsExactly("0-inv-old", "a-inv-1", "c-inv-2").inOrder()
+            .containsExactly("0-inv-old", "a-inv-1").inOrder()
     }
 
     @Test
@@ -331,7 +331,7 @@ class LedgerDetailHistoryTest {
     }
 
     @Test
-    fun statementDataAfterReceiptCoversOldestInvoiceKeepsPaidSourceAndTypedAllocations(): Unit = runBlocking {
+    fun statementDataAfterReceiptDropsPaidInvoiceButKeepsTypedAllocations(): Unit = runBlocking {
         // Hand computation (paise):
         // opening gross 300_000. Invoices:
         //   inv-oldest 2026-01-05 grand 100_000 paid 0
@@ -340,8 +340,7 @@ class LedgerDetailHistoryTest {
         // Receipt 450_000 allocates oldest-first: opening 300_000 (clears opening),
         //   inv-oldest 100_000 (fully covers it), inv-newer 50_000 -> paid 100_000.
         // Post-receipt: openingDue=0; invoiceDebt = newer due 100_000 (oldest 0);
-        //   totalDebtPaise=100_000. Statement sources still carry BOTH app invoices
-        //   (fully-paid oldest with paid==grand; builder drops it later) and the
+        //   totalDebtPaise=100_000. Statement sources carry only the newer invoice and the
         //   single receipt with typed allocations in rowid order.
         db.companyDao().insert(seedCompany(SEED_ID))
         db.partyDao().insert(
@@ -379,14 +378,8 @@ class LedgerDetailHistoryTest {
         assertThat(data.totalDebtPaise)
             .isEqualTo(partyRepository().customerById(SEED_ID, "cust-s")!!.totalDebtPaise)
 
-        // App invoices only, ALL (incl. fully-paid oldest), tally absent.
-        assertThat(data.invoices.map { it.id }).containsExactly("inv-oldest", "inv-newer").inOrder()
-        val oldest = data.invoices[0]
-        assertThat(oldest.invoiceNo).isEqualTo("INV/20260105/001")
-        assertThat(oldest.dateIso).isEqualTo("2026-01-05")
-        assertThat(oldest.grandTotalPaise).isEqualTo(100_000L)
-        assertThat(oldest.paidPaise).isEqualTo(100_000L)
-        val newer = data.invoices[1]
+        assertThat(data.invoices.map { it.id }).containsExactly("inv-newer")
+        val newer = data.invoices.single()
         assertThat(newer.invoiceNo).isEqualTo("INV/20260110/002")
         assertThat(newer.dateIso).isEqualTo("2026-01-10")
         assertThat(newer.grandTotalPaise).isEqualTo(200_000L)
