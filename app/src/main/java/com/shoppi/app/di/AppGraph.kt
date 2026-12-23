@@ -774,6 +774,12 @@ class AppGraph(
                 healNullStampedOutbox = { relinkedCompanyId ->
                     syncOutboxDao.stampNullCompany(relinkedCompanyId)
                 },
+                activeRelinkUser = { profile ->
+                    localUserDao.findByCloudUserId(profile.authUserId)?.let { user ->
+                        user.isActive && user.companyId == profile.companyId && user.role == profile.role
+                    } == true
+                },
+                relinkTransaction = { block -> database.withTransaction { block() } },
             )
             cloudDownloader = CloudDownloader(gateway)
             // Link truth is read per call so a sign-out/relink cannot leave a

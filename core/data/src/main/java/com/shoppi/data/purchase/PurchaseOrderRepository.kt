@@ -804,7 +804,7 @@ class PurchaseOrderRepository(
                     entityType = ENTITY_TYPE_STOCK_ITEM,
                     entityId = finalItem.id,
                     opType = OP_UPSERT,
-                    payloadJson = stockItemOutboxPayload(finalItem),
+                    payloadJson = stockItemOutboxPayload(finalItem, "purchase_order_receipt:$receiptId"),
                     baseRowVersion = originalItem.rowVersion,
                 )
             }

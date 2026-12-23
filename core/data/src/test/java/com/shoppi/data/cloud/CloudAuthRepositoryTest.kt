@@ -301,6 +301,37 @@ class CloudAuthRepositoryTest {
     }
 
     @Test
+    fun `interrupted healing leaves no link or status after reopening`(): Unit = runBlocking {
+        val dao = FakeSyncStateDao()
+        val store = CloudSessionStore(dao, clock)
+        store.forKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID).save(company.id)
+        val (repo) = repository(store = store, canRelinkLocalStore = { true },
+            healNullStampedOutbox = { error("interrupted") })
+        assertThat(repo.signIn("alice@example.com", "pw")).isEqualTo(CloudAuthOutcome.NetworkError)
+        val reopened = CloudSessionStore(dao, clock)
+        assertThat(reopened.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID).load()).isNull()
+        assertThat(reopened.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS).load()).isNull()
+    }
+
+    @Test
+    fun `only active same company inventors may restore a link`(): Unit = runBlocking {
+        for (active in listOf(false, true)) {
+            val store = CloudSessionStore(FakeSyncStateDao(), clock)
+            store.forKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID).save(company.id)
+            val inventor = profile.copy(role = "inventor")
+            var healed = false
+            val repo = CloudAuthRepository(FakeGateway(profileResult = inventor), store, clock,
+                CloudConfig("https://example.invalid", "dummy-key"), { true }, { healed = true },
+                activeRelinkUser = { active })
+            val result = repo.signIn("alice@example.com", "pw")
+            assertThat(healed).isEqualTo(active)
+            assertThat(repo.linkedCloudCompanyId()).isEqualTo(if (active) company.id else null)
+            if (active) assertThat(result).isEqualTo(CloudAuthOutcome.SignedIn(inventor, company, true))
+            else assertThat(result).isEqualTo(CloudAuthOutcome.NoProfile)
+        }
+    }
+
+    @Test
     fun `relink heals null-stamped outbox for the relinked company only once`(): Unit = runBlocking {
         val store = CloudSessionStore(FakeSyncStateDao(), clock)
         store.forKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID).save("company-1")

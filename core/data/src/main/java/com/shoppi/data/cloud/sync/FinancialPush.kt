@@ -748,57 +748,37 @@ internal class FinancialPush(
      * - invoice: deterministic/adopted voucher op, sale movement ops (payload
      *   reference scan + deterministic ids), covered stock_item ops.
      * - receipt: deterministic/adopted voucher op (no movement/stock effects).
-     * - purchase_order: child item/receipt/receipt-item ops, their voucher ops,
-     *   PO-receive movement ops, covered item ops.
+     * - purchase_order: order lines only. Deliveries are independent aggregates.
      * - purchase_order_receipt: voucher op, child receipt-item ops, receive
      *   movement ops, covered item ops.
      * Unknown types fall back to the exact-entity ops only.
      */
-    suspend fun discardSideEffectOpIds(entityType: String, entityId: String): Set<String> {
+    suspend fun discardSideEffectOpIds(entityType: String, entityId: String, selected: String?): Set<String> {
         val ids = LinkedHashSet<String>()
         suspend fun addFor(type: String, id: String) {
-            outboxDao.pendingForEntity(type, id).forEach { ids += it.opId }
-            outboxDao.conflicts()
-                .filter { it.entityType == type && it.entityId == id }
+            outboxDao.allNonTerminalForType(type, Int.MAX_VALUE)
+                .filter { stamped(it) && it.entityId == id }
+                .filter { selected == null || type != entityType || it.opId == selected }
                 .forEach { ids += it.opId }
         }
         suspend fun addVoucher(idsToAdd: Collection<String>) {
             idsToAdd.filter { it.isNotBlank() }.forEach { addFor(TYPE_VOUCHER, it) }
         }
-        suspend fun addItems(itemIds: Collection<String>) {
-            itemIds.filter { it.isNotBlank() }.toSet().forEach { addFor(TYPE_ITEM, it) }
+        // A shared item id (or timestamp) cannot identify an aggregate's stock write.
+        if (entityType == TYPE_INVOICE || entityType == TYPE_PO_RECEIPT) {
+            for (op in outboxDao.allNonTerminalForType(TYPE_ITEM, Int.MAX_VALUE).filter(::stamped)) {
+                val source = runCatching { (Json.parseToJsonElement(op.payloadJson) as? JsonObject)?.text("stockSource") }
+                    .getOrNull()
+                if (source == "$entityType:$entityId") ids += op.opId
+            }
         }
-        // All non-terminal movement rows (covered via parseMove: shared with coverage).
-        val movementOps = outboxDao.allNonTerminalForType(TYPE_MOVEMENT, Int.MAX_VALUE)
-        suspend fun addMovementOps(refType: String, refId: String, computedIds: Collection<String>) {
-            val computed = computedIds.toSet()
-            movementOps.filter { op ->
-                val fact = parseMove(op)
-                (fact.refId == refId && when (refType) {
-                    "invoice" -> fact.kind == MoveKind.INVOICE
-                    "purchase_order" -> fact.kind == MoveKind.PO_RECEIVE
-                    else -> false
-                }) || op.entityId in computed
-            }.forEach { ids += it.opId }
-            computed.forEach { addFor(TYPE_MOVEMENT, it) }
-        }
-        suspend fun addPoReceiptSideEffects(receiptId: String, poId: String?) {
+        suspend fun addPoReceiptSideEffects(receiptId: String) {
             addFor(TYPE_PO_RECEIPT, receiptId)
             val receipt = reader.poReceipt(receiptId)
             addVoucher(listOfNotNull(receipt?.voucherId))
             val lines = reader.poReceiptItems(receiptId)
             lines.forEach { addFor(TYPE_PO_RECEIPT_ITEM, it.id) }
-            val poItems = poId?.let { reader.poItems(it) }.orEmpty()
-            val poItemById = poItems.associateBy { it.id }
-            val coveredItemIds = lines.mapNotNull { line ->
-                poItemById[line.purchaseOrderItemId]?.itemId
-            } + poItems.mapNotNull { it.itemId }
-            addItems(coveredItemIds)
-            val ref = poId ?: receipt?.purchaseOrderId ?: ""
-            addMovementOps(
-                "purchase_order", ref,
-                lines.map { MovementIds.receiveMovementId(receiptId, it.id) },
-            )
+            lines.forEach { addFor(TYPE_MOVEMENT, MovementIds.receiveMovementId(receiptId, it.id)) }
         }
 
         when (entityType) {
@@ -810,11 +790,13 @@ internal class FinancialPush(
                 )
                 addVoucher(voucherIds)
                 val lines = reader.invoiceLines(entityId)
-                addItems(lines.mapNotNull { it.itemId })
-                addMovementOps(
-                    "invoice", entityId,
-                    lines.map { MovementIds.saleMovementId(entityId, it.id) },
-                )
+                val computed = lines.map { MovementIds.saleMovementId(entityId, it.id) }.toSet()
+                for (op in outboxDao.allNonTerminalForType(TYPE_MOVEMENT, Int.MAX_VALUE).filter(::stamped)) {
+                    val fact = parseMove(op)
+                    if (op.entityId in computed || (fact.kind == MoveKind.INVOICE && fact.refId == entityId)) {
+                        ids += op.opId
+                    }
+                }
             }
             TYPE_RECEIPT -> {
                 addFor(TYPE_RECEIPT, entityId)
@@ -826,30 +808,11 @@ internal class FinancialPush(
                     ),
                 )
             }
-            TYPE_PO_RECEIPT -> addPoReceiptSideEffects(entityId, null)
+            TYPE_PO_RECEIPT -> addPoReceiptSideEffects(entityId)
             TYPE_PO -> {
                 addFor(TYPE_PO, entityId)
                 val poItems = reader.poItems(entityId)
                 poItems.forEach { addFor(TYPE_PO_ITEM, it.id) }
-                val poItemById = poItems.associateBy { it.id }
-                val receiptIds = outboxDao.allNonTerminalForType(TYPE_PO_RECEIPT, Int.MAX_VALUE)
-                    .map { it.entityId }
-                    .distinct()
-                    .filter { rid -> reader.poReceipt(rid)?.purchaseOrderId == entityId }
-                receiptIds.forEach { rid ->
-                    addFor(TYPE_PO_RECEIPT, rid)
-                    val receipt = reader.poReceipt(rid)
-                    addVoucher(listOfNotNull(receipt?.voucherId))
-                    val lines = reader.poReceiptItems(rid)
-                    lines.forEach { addFor(TYPE_PO_RECEIPT_ITEM, it.id) }
-                    lines.mapNotNull { poItemById[it.purchaseOrderItemId]?.itemId }
-                        .let { addItems(it) }
-                }
-                addItems(poItems.mapNotNull { it.itemId })
-                val computed = receiptIds.flatMap { rid ->
-                    reader.poReceiptItems(rid).map { MovementIds.receiveMovementId(rid, it.id) }
-                }
-                addMovementOps("purchase_order", entityId, computed)
             }
             else -> addFor(entityType, entityId)
         }
