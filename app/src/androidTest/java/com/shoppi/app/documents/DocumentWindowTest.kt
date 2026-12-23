@@ -47,6 +47,7 @@ class DocumentWindowTest {
         compose.onNodeWithTag("documentPage-$count").assertIsDisplayed()
         compose.onNodeWithTag("documentPage-1").assertDoesNotExist()
         compose.runOnIdle { zoom.applyZoom(2f) }
+        compose.onNodeWithTag("documentPage-$count").assertIsDisplayed()
         compose.onNodeWithTag(DocumentPreviewTestTag).performTouchInput { swipeLeft() }
         compose.runOnIdle { check(zoom.pan.x < 0f) }
         restoration.emulateSavedInstanceStateRestore()

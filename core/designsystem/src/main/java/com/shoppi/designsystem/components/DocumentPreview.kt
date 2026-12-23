@@ -6,6 +6,10 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -221,12 +225,27 @@ fun ShoppiDocumentPreview(
         val effective = documentEffectiveScale(fitScale, zoomState.zoom)
         val viewportPx = with(LocalDensity.current) { maxWidth.toPx() }
         val displayHeight = contentHeight * effective
+        val gap = 16.dp * effective
+        val stride = with(LocalDensity.current) { displayHeight.roundToPx() + gap.roundToPx() }
+        val pages = rememberLazyListState()
+        var previousStride by rememberSaveable { mutableIntStateOf(stride) }
+        // LazyListState stores a pixel offset. Keep the same fraction of the
+        // leading sheet above the viewport when zoom or available width changes.
+        if (previousStride != stride && stride > 0) {
+            val index = pages.firstVisibleItemIndex
+            val offset = pages.firstVisibleItemScrollOffset * (stride.toFloat() / previousStride.coerceAtLeast(1))
+            SideEffect {
+                pages.requestScrollToItem(index, offset.roundToInt())
+                previousStride = stride
+            }
+        }
 
         val transformState = rememberTransformableState { zoomChange, panChange, _ ->
             zoomState.onTransform(zoomChange, panChange, viewportPx)
         }
         LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(16.dp * effective),
+            state = pages,
+            verticalArrangement = Arrangement.spacedBy(gap),
             modifier = Modifier
                 .clipToBounds()
                 .testTag(DocumentPreviewTestTag)
