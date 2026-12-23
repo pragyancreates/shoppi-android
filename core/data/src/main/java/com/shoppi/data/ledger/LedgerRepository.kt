@@ -231,7 +231,7 @@ class LedgerRepository(
      * the stored party row; openingDue/openingDate/openingNote/
      * totalDebtPaise come from the delegated summary (authoritative
      * Dv9 input). Invoices are party-linked live source='app' rows
-     * of every payment state incl. fully paid (the builder filters);
+     * with a positive remaining balance;
      * receipts are all live party receipts with allocations grouped
      * per receipt in rowid order, allocation_type mapped to
      * [DebtKind] (opening else invoice, ReceiptRepository precedent).
@@ -244,23 +244,21 @@ class LedgerRepository(
                 liveCustomer(companyId, partyId) ?: return@inTransaction null,
                 partyRepository.customerById(companyId, partyId) ?: return@inTransaction null,
                 receiptAllocationDao.listForParty(companyId, partyId),
-                invoiceDao.listForPartyHistory(companyId, partyId),
+                invoiceDao.listDueForParty(companyId, partyId),
                 receiptDao.listForParty(companyId, partyId),
             )
         } ?: return null
         val (party, summary) = snapshot
         val allocationsByReceiptId = snapshot.allocations.groupBy { it.receiptId }
-        val invoices = snapshot.invoices
-            .filter { it.source == SOURCE_APP }
-            .map { invoice ->
-                StatementInvoiceSource(
-                    id = invoice.id,
-                    invoiceNo = invoice.invoiceNo,
-                    dateIso = invoice.invoiceDate,
-                    grandTotalPaise = invoice.grandTotalPaise,
-                    paidPaise = invoice.amountPaidPaise,
-                )
-            }
+        val invoices = snapshot.invoices.map { invoice ->
+            StatementInvoiceSource(
+                id = invoice.id,
+                invoiceNo = invoice.invoiceNo,
+                dateIso = invoice.invoiceDate,
+                grandTotalPaise = invoice.grandTotalPaise,
+                paidPaise = invoice.amountPaidPaise,
+            )
+        }
         val receipts = snapshot.receipts.map { receipt ->
             StatementReceiptSource(
                 id = receipt.id,

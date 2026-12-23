@@ -182,24 +182,17 @@ fun InvoiceDocumentSheet(
     // D9: the paper is composed at real sp resolution (no 5sp/fontScale-1
     // pinning). Fit-width and zoom are a UI-layer transform owned by
     // ShoppiDocumentPreview; no PDF/print metric is touched here.
-    val pageCount = plan.pages.size.coerceAtLeast(1)
-    val contentHeight = InvoiceLayout.PAGE_HEIGHT_PT.dp * pageCount + 16.dp * (pageCount - 1)
     ShoppiDocumentPreview(
         contentWidth = InvoiceLayout.PAGE_WIDTH_PT.dp,
-        contentHeight = contentHeight,
+        contentHeight = InvoiceLayout.PAGE_HEIGHT_PT.dp,
+        pageCount = plan.pages.size,
         modifier = modifier.fillMaxWidth(),
         description = "Tax invoice document preview",
         zoomState = zoomState,
         showResetChrome = showResetChrome,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            plan.pages.forEach { page ->
-                InvoiceDocumentPage(document, page, ptDp, ptSp)
-            }
-        }
+    ) { index ->
+        val page = plan.pages[index]
+        InvoiceDocumentPage(document, page, ptDp, ptSp)
     }
 }
 

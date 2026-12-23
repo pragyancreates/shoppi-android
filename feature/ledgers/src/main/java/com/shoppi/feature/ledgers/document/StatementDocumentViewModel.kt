@@ -13,6 +13,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 private const val LOAD_ERROR_MESSAGE = "Could not load this statement. Please try again."
@@ -72,6 +76,7 @@ class StatementDocumentViewModel internal constructor(
     private val todayProvider: () -> LocalDate,
     private val loadStatementData: suspend (companyId: String, partyId: String) -> StatementData?,
     private val loadCompany: suspend (companyId: String) -> StatementCompanyHeader?,
+    private val planningDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     constructor(
@@ -125,7 +130,7 @@ class StatementDocumentViewModel internal constructor(
         _uiState.update { it.copy(loading = true, loadError = null, refreshWarning = null) }
         loadJob = viewModelScope.launch {
             try {
-                val data = loadStatementData(companyId, partyId)
+                val data = withContext(planningDispatcher) { loadStatementData(companyId, partyId) }
                 if (generation != loadGeneration) return@launch
                 if (data == null) {
                     _uiState.update {
@@ -150,12 +155,16 @@ class StatementDocumentViewModel internal constructor(
                 if (generation != loadGeneration) return@launch
                 val header = company
                     ?: throw IllegalStateException("Company not found for statement document.")
-                val document = buildStatement(
-                    data = data,
-                    company = header,
-                    asOfIso = todayProvider().toString(),
-                )
-                val plan = planStatementPages(document)
+                val (document, plan) = withContext(planningDispatcher) {
+                    val document = buildStatement(
+                        data = data,
+                        company = header,
+                        asOfIso = todayProvider().toString(),
+                    )
+                    ensureActive()
+                    document to planStatementPages(document)
+                }
+                if (generation != loadGeneration) return@launch
                 _uiState.update {
                     it.copy(
                         loading = false,

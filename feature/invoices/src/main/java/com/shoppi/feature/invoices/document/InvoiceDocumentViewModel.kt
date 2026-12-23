@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 private const val LOAD_ERROR_MESSAGE = "Could not load this invoice. Please try again."
 
@@ -41,6 +45,7 @@ class InvoiceDocumentViewModel internal constructor(
     private val companyId: String,
     private val invoiceId: String,
     private val loadDetail: suspend (companyId: String, invoiceId: String) -> InvoiceDetail?,
+    private val planningDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     constructor(
@@ -56,16 +61,20 @@ class InvoiceDocumentViewModel internal constructor(
     private val _uiState = MutableStateFlow(InvoiceDocumentUiState())
     val uiState: StateFlow<InvoiceDocumentUiState> = _uiState.asStateFlow()
 
+    private var loadJob: kotlinx.coroutines.Job? = null
+
     init {
         load()
     }
 
     /** (Re)load the snapshot read and rebuild document + plan. */
     fun load() {
+        loadJob?.cancel()
         _uiState.update { it.copy(loading = true, loadError = null) }
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
                 val detail = loadDetail(companyId, invoiceId)
+                ensureActive()
                 if (detail == null) {
                     _uiState.update {
                         it.copy(
@@ -81,8 +90,11 @@ class InvoiceDocumentViewModel internal constructor(
                 // Builder + plan stay inside the try: a formatting or
                 // pagination failure must surface as loadError, never
                 // escape the coroutine (loading forever / crash).
-                val document = buildInvoiceDocument(detail)
-                val plan = planInvoicePages(document)
+                val (document, plan) = withContext(planningDispatcher) {
+                    val document = buildInvoiceDocument(detail)
+                    ensureActive()
+                    document to planInvoicePages(document)
+                }
                 _uiState.update {
                     it.copy(
                         loading = false,
@@ -95,6 +107,7 @@ class InvoiceDocumentViewModel internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ensureActive()
                 _uiState.update {
                     it.copy(
                         loading = false,

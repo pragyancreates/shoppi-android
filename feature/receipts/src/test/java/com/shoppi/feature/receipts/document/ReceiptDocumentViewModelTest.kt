@@ -58,6 +58,7 @@ class ReceiptDocumentViewModelTest {
         var loadCalls = 0
         var companyCalls = 0
         val vm = ReceiptDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             receiptId = "rcpt-1",
             loadDetail = { _, _ ->
@@ -95,6 +96,7 @@ class ReceiptDocumentViewModelTest {
 
     @Test fun loadMissingReceiptIsNotFound() {
         val vm = ReceiptDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             receiptId = "missing",
             loadDetail = { _, _ -> null },
@@ -113,6 +115,7 @@ class ReceiptDocumentViewModelTest {
         var failLoad = true
         var loadCalls = 0
         val vm = ReceiptDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             receiptId = "rcpt-1",
             loadDetail = { _, _ ->
@@ -145,6 +148,7 @@ class ReceiptDocumentViewModelTest {
         // (M12 builder-in-try pattern): a company-read failure must
         // land in loadError, never escape the coroutine.
         val vm = ReceiptDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             receiptId = "rcpt-1",
             loadDetail = { _, _ -> fixtureDetail() },
@@ -161,6 +165,7 @@ class ReceiptDocumentViewModelTest {
 
     @Test fun missingCompanySurfacesLoadError() {
         val vm = ReceiptDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             receiptId = "rcpt-1",
             loadDetail = { _, _ -> fixtureDetail() },
@@ -176,6 +181,7 @@ class ReceiptDocumentViewModelTest {
 
     @Test fun cancellationPropagatesAndLeavesLoadingState() {
         val vm = ReceiptDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             receiptId = "rcpt-1",
             loadDetail = { _, _ -> throw CancellationException("cancelled") },
@@ -195,6 +201,7 @@ class ReceiptDocumentViewModelTest {
     @Test fun loadReloadsDocument() {
         var loadCalls = 0
         val vm = ReceiptDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             receiptId = "rcpt-1",
             loadDetail = { _, _ ->

@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import com.shoppi.designsystem.components.*
 import com.shoppi.designsystem.theme.ShoppiTheme
 import com.shoppi.feature.invoices.document.*
@@ -26,8 +27,9 @@ class DocumentWindowTest {
             base.pages.single().copy(pageNumber = it + 1, pageCount = count)
         })
         lateinit var zoom: ShoppiDocumentZoomState
+        val restoration = StateRestorationTester(compose)
         val start = SystemClock.elapsedRealtime()
-        compose.setContent {
+        restoration.setContent {
             ShoppiTheme(darkTheme = false) {
                 zoom = rememberShoppiDocumentZoomState()
                 InvoiceDocumentSheet(document, plan, zoomState = zoom)
@@ -47,6 +49,9 @@ class DocumentWindowTest {
         compose.runOnIdle { zoom.applyZoom(2f) }
         compose.onNodeWithTag(DocumentPreviewTestTag).performTouchInput { swipeLeft() }
         compose.runOnIdle { check(zoom.pan.x < 0f) }
+        restoration.emulateSavedInstanceStateRestore()
+        compose.runOnIdle { check(zoom.zoom == 2f && zoom.pan.x < 0f) }
+        compose.onNodeWithTag("documentPage-$count").assertIsDisplayed()
         compose.onNodeWithTag(DocumentPreviewResetTag).performClick()
         compose.runOnIdle { check(zoom.zoom == 1f && zoom.pan == androidx.compose.ui.geometry.Offset.Zero) }
     }

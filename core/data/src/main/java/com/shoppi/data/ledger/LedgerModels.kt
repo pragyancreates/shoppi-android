@@ -85,8 +85,8 @@ data class LedgerAllocationRef(
 /**
  * Statement-of-account source data (M14 spec section 4/Dv9): party
  * fields, the delegated summary's opening/total debt (authoritative
- * builder input), all party-linked app invoices (incl. fully paid —
- * the builder filters), and live party receipts with typed
+ * builder input), open party-linked app invoices,
+ * and live party receipts with typed
  * allocations grouped per receipt.
  */
 data class StatementData(

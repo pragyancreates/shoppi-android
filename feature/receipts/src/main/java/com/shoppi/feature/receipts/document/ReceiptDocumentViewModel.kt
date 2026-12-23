@@ -12,6 +12,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 private const val LOAD_ERROR_MESSAGE = "Could not load this receipt. Please try again."
 
@@ -64,6 +68,7 @@ class ReceiptDocumentViewModel internal constructor(
     private val receiptId: String,
     private val loadDetail: suspend (companyId: String, receiptId: String) -> ReceiptDetail?,
     private val loadCompany: suspend (companyId: String) -> ReceiptCompanyInfo?,
+    private val planningDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     constructor(
@@ -94,16 +99,20 @@ class ReceiptDocumentViewModel internal constructor(
     private val _uiState = MutableStateFlow(ReceiptDocumentUiState())
     val uiState: StateFlow<ReceiptDocumentUiState> = _uiState.asStateFlow()
 
+    private var loadJob: kotlinx.coroutines.Job? = null
+
     init {
         load()
     }
 
     /** (Re)load the snapshot reads and rebuild document + plan. */
     fun load() {
+        loadJob?.cancel()
         _uiState.update { it.copy(loading = true, loadError = null) }
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
                 val detail = loadDetail(companyId, receiptId)
+                ensureActive()
                 if (detail == null) {
                     _uiState.update {
                         it.copy(
@@ -121,15 +130,18 @@ class ReceiptDocumentViewModel internal constructor(
                 // surface as loadError, never escape (M12 pattern).
                 val company = loadCompany(companyId)
                     ?: throw IllegalStateException("Company not found for receipt document.")
-                val document = ReceiptDocumentBuilder.build(
-                    detail = detail,
-                    companyName = company.name,
-                    companyAddressLines = company.addressLines,
-                    companyGstin = company.gstin,
-                    companyPhone = company.phone,
-                    companyEmail = company.email,
-                )
-                val plan = ReceiptLayoutPlan.calculate(document)
+                val (document, plan) = withContext(planningDispatcher) {
+                    val document = ReceiptDocumentBuilder.build(
+                        detail = detail,
+                        companyName = company.name,
+                        companyAddressLines = company.addressLines,
+                        companyGstin = company.gstin,
+                        companyPhone = company.phone,
+                        companyEmail = company.email,
+                    )
+                    ensureActive()
+                    document to ReceiptLayoutPlan.calculate(document)
+                }
                 _uiState.update {
                     it.copy(
                         loading = false,
@@ -142,6 +154,7 @@ class ReceiptDocumentViewModel internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ensureActive()
                 _uiState.update {
                     it.copy(
                         loading = false,

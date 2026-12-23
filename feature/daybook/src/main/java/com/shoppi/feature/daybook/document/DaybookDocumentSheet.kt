@@ -151,24 +151,17 @@ fun DaybookDocumentSheet(
             DaybookLayout.TITLE_HEIGHT_PT -
             DaybookLayout.TABLE_HEADER_HEIGHT_PT,
     )
-    val pageCount = plan.pages.size.coerceAtLeast(1)
-    val contentHeight = DaybookLayout.PAGE_HEIGHT_PT.dp * pageCount + 16.dp * (pageCount - 1)
     ShoppiDocumentPreview(
         contentWidth = DaybookLayout.PAGE_WIDTH_PT.dp,
-        contentHeight = contentHeight,
+        contentHeight = DaybookLayout.PAGE_HEIGHT_PT.dp,
+        pageCount = plan.pages.size,
         modifier = modifier.fillMaxWidth(),
         description = "Daybook document preview",
         zoomState = zoomState,
         showResetChrome = showResetChrome,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            plan.pages.forEach { page ->
-                DaybookDocumentPage(document, page, plannedMetaHeightPt, ptDp, ptSp)
-            }
-        }
+    ) { index ->
+        val page = plan.pages[index]
+        DaybookDocumentPage(document, page, plannedMetaHeightPt, ptDp, ptSp)
     }
 }
 

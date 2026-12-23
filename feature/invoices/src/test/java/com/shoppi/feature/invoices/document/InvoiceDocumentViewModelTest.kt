@@ -93,6 +93,7 @@ class InvoiceDocumentViewModelTest {
         var reads = 0
         var cancelled = false
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "inv-1",
             loadDetail = { _, _ ->
@@ -116,6 +117,7 @@ class InvoiceDocumentViewModelTest {
     @Test fun loadSuccessBuildsDocumentAndPlan() {
         var loadCalls = 0
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "inv-1",
             loadDetail = { _, _ ->
@@ -140,6 +142,7 @@ class InvoiceDocumentViewModelTest {
 
     @Test fun loadMissingInvoiceIsNotFound() {
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "missing",
             loadDetail = { _, _ -> null },
@@ -157,6 +160,7 @@ class InvoiceDocumentViewModelTest {
         var failLoad = true
         var loadCalls = 0
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "inv-1",
             loadDetail = { _, _ ->
@@ -197,6 +201,7 @@ class InvoiceDocumentViewModelTest {
             ),
         )
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "inv-1",
             loadDetail = { _, _ -> overflowDetail },
@@ -213,6 +218,7 @@ class InvoiceDocumentViewModelTest {
     @Test fun loadReloadsDocument() {
         var loadCalls = 0
         val vm = InvoiceDocumentViewModel(
+            planningDispatcher = dispatcher,
             companyId = "company-1",
             invoiceId = "inv-1",
             loadDetail = { _, _ ->

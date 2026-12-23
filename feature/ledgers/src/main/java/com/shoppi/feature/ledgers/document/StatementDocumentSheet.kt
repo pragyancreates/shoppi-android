@@ -108,24 +108,17 @@ fun StatementDocumentSheet(
     val ptDp = canonical.ptDp
     val ptSp = canonical.ptSp
     // D9: canonical real-sp content; fit/zoom is a UI transform only.
-    val pageCount = plan.size.coerceAtLeast(1)
-    val contentHeight = StatementLayout.PAGE_HEIGHT_PT.dp * pageCount + 16.dp * (pageCount - 1)
     ShoppiDocumentPreview(
         contentWidth = StatementLayout.PAGE_WIDTH_PT.dp,
-        contentHeight = contentHeight,
+        contentHeight = StatementLayout.PAGE_HEIGHT_PT.dp,
+        pageCount = plan.size,
         modifier = modifier.fillMaxWidth(),
         description = "Statement document preview",
         zoomState = zoomState,
         showResetChrome = showResetChrome,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            plan.forEach { page ->
-                StatementDocumentPage(document, page, ptDp, ptSp)
-            }
-        }
+    ) { index ->
+        val page = plan[index]
+        StatementDocumentPage(document, page, ptDp, ptSp)
     }
 }
 
