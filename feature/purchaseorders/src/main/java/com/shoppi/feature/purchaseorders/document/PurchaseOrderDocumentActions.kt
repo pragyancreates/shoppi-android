@@ -37,10 +37,8 @@ import java.io.File
 internal fun purchaseOrderPdfFileName(poNumber: String): String =
     "purchase-order-" + safeFilePart(poNumber, "PurchaseOrder") + ".pdf"
 
-/** Share cache file: `cacheDir/purchase-orders/{fileName}` (created, overwritten by the caller). */
 internal fun purchaseOrderCacheFile(context: Context, fileName: String): File {
-    val dir = File(context.cacheDir, "purchase-orders").apply { mkdirs() }
-    return File(dir, fileName)
+    return com.shoppi.data.documents.newShareFile(context, "purchase-orders", fileName)
 }
 
 /**

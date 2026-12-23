@@ -86,7 +86,7 @@ class ReceiptShareActionsTest {
     fun cacheFileIsUnderReceiptsDirWithPdfName() {
         val context: Context = ApplicationProvider.getApplicationContext()
         val file = receiptCacheFile(context, bareDocument("RCPT/20261213/001"))
-        assertThat(file.parentFile?.canonicalPath)
+        assertThat(file.parentFile?.parentFile?.canonicalPath)
             .isEqualTo(File(context.cacheDir, "receipts").canonicalPath)
         assertThat(file.parentFile?.isDirectory).isTrue()
         assertThat(file.name).isEqualTo("Receipt_RCPT_20261213_001.pdf")
@@ -148,6 +148,6 @@ class ReceiptShareActionsTest {
         val uri = FileProvider.getUriForFile(app, authority, appCacheFile)
         assertThat(uri.scheme).isEqualTo("content")
         assertThat(uri.authority).isEqualTo("com.shoppi.app.fileprovider")
-        assertThat(uri.path).endsWith("/receipts/Receipt_RCPT_20261213_001.pdf")
+        assertThat(uri.path).endsWith("/Receipt_RCPT_20261213_001.pdf")
     }
 }

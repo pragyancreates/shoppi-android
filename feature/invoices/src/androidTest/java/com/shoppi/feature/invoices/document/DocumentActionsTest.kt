@@ -154,7 +154,7 @@ class DocumentActionsTest {
     fun cacheFileIsUnderInvoicesDirWithPdfName() {
         val context: Context = ApplicationProvider.getApplicationContext()
         val file = invoiceCacheFile(context, bareDocument("INV/2026/001"))
-        assertThat(file.parentFile?.canonicalPath)
+        assertThat(file.parentFile?.parentFile?.canonicalPath)
             .isEqualTo(File(context.cacheDir, "invoices").canonicalPath)
         assertThat(file.parentFile?.isDirectory).isTrue()
         assertThat(file.name).isEqualTo("Invoice_INV_2026_001.pdf")
@@ -221,7 +221,7 @@ class DocumentActionsTest {
         val uri = FileProvider.getUriForFile(app, authority, appCacheFile)
         assertThat(uri.scheme).isEqualTo("content")
         assertThat(uri.authority).isEqualTo("com.shoppi.app.fileprovider")
-        assertThat(uri.path).endsWith("/invoices/Invoice_INV_2026_001.pdf")
+        assertThat(uri.path).endsWith("/Invoice_INV_2026_001.pdf")
     }
 
     @Test

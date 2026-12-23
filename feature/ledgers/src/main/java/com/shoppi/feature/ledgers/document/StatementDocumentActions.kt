@@ -62,10 +62,8 @@ internal fun statementPdfFileName(document: StatementDocument): String =
         safeFilePart(document.customer.name, statementFallbackPart(document)) +
         "_" + document.asOfIso + ".pdf"
 
-/** Share cache file: `cacheDir/statements/{fileName}` (created, overwritten by the caller). */
 internal fun statementCacheFile(context: Context, fileName: String): File {
-    val dir = File(context.cacheDir, "statements").apply { mkdirs() }
-    return File(dir, fileName)
+    return com.shoppi.data.documents.newShareFile(context, "statements", fileName)
 }
 
 /**

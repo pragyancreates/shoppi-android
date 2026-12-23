@@ -113,7 +113,7 @@ class PurchaseOrderShareActionsTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val fileName = purchaseOrderPdfFileName("PO/7")
         val file = purchaseOrderCacheFile(context, fileName)
-        assertThat(file.parentFile?.canonicalPath)
+        assertThat(file.parentFile?.parentFile?.canonicalPath)
             .isEqualTo(File(context.cacheDir, "purchase-orders").canonicalPath)
         assertThat(file.parentFile?.isDirectory).isTrue()
         assertThat(file.name).isEqualTo("purchase-order-PO_7.pdf")
@@ -171,6 +171,6 @@ class PurchaseOrderShareActionsTest {
         val uri = FileProvider.getUriForFile(app, authority, appCacheFile)
         assertThat(uri.scheme).isEqualTo("content")
         assertThat(uri.authority).isEqualTo("com.shoppi.app.fileprovider")
-        assertThat(uri.path).endsWith("/purchase-orders/purchase-order-PO_7.pdf")
+        assertThat(uri.path).endsWith("/purchase-order-PO_7.pdf")
     }
 }

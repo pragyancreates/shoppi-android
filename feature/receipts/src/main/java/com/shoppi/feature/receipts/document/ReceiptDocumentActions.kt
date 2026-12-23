@@ -25,10 +25,8 @@ import java.io.File
 internal fun receiptPdfFileName(receiptNo: String): String =
     "Receipt_" + safeFilePart(receiptNo, "Receipt") + ".pdf"
 
-/** Share cache file: `cacheDir/receipts/{receiptPdfFileName}` (created, overwritten by the caller). */
 internal fun receiptCacheFile(context: Context, document: ReceiptDocument): File {
-    val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
-    return File(dir, receiptPdfFileName(document.receiptNo))
+    return com.shoppi.data.documents.newShareFile(context, "receipts", receiptPdfFileName(document.receiptNo))
 }
 
 /**

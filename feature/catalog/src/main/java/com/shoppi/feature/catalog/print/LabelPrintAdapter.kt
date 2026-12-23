@@ -3,18 +3,13 @@ package com.shoppi.feature.catalog.print
 import android.content.Context
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
-import android.os.Bundle
 import android.os.CancellationSignal
-import android.os.OperationCanceledException
-import android.os.ParcelFileDescriptor
-import android.print.PageRange
 import android.print.PrintAttributes
-import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import com.shoppi.data.documents.CachedPrintAdapter
 import com.shoppi.database.entity.StockItemEntity
 import com.shoppi.model.catalog.Code128B
-import java.io.FileOutputStream
 import java.io.OutputStream
 
 /**
@@ -41,7 +36,7 @@ data class LabelItem(
  * framework callback constructors are package-private to
  * `android.print`, so tests cannot subclass them outside that package).
  */
-class LabelPrintAdapter(private val items: List<LabelItem>) : PrintDocumentAdapter() {
+class LabelPrintAdapter(context: Context, private val items: List<LabelItem>) : CachedPrintAdapter(context) {
 
     init {
         require(items.isNotEmpty()) { "At least one label is required to print." }
@@ -50,44 +45,8 @@ class LabelPrintAdapter(private val items: List<LabelItem>) : PrintDocumentAdapt
         }
     }
 
-    override fun onLayout(
-        oldAttributes: PrintAttributes?,
-        newAttributes: PrintAttributes?,
-        cancellationSignal: CancellationSignal?,
-        callback: LayoutResultCallback,
-        extras: Bundle?,
-    ) {
-        if (cancellationSignal?.isCanceled == true) {
-            callback.onLayoutCancelled()
-            return
-        }
-        callback.onLayoutFinished(buildDocumentInfo(), newAttributes != oldAttributes)
-    }
-
-    override fun onWrite(
-        pages: Array<PageRange>,
-        destination: ParcelFileDescriptor,
-        cancellationSignal: CancellationSignal?,
-        callback: WriteResultCallback,
-    ) {
-        try {
-            cancellationSignal?.throwIfCanceled()
-            val indices = resolvePageIndices(pages)
-            // The framework owns destination's fd: wrap it only to write
-            // and flush; never close the stream (that would close the fd
-            // the print spooler still expects to read and close itself).
-            val output = FileOutputStream(destination.fileDescriptor)
-            writePdfTo(output, indices, cancellationSignal)
-            callback.onWriteFinished(pages)
-        } catch (e: OperationCanceledException) {
-            callback.onWriteCancelled()
-        } catch (e: Exception) {
-            callback.onWriteFailed(e.message)
-        }
-    }
-
     /** Document info reported at layout: page count == label count. */
-    fun buildDocumentInfo(): PrintDocumentInfo =
+    override fun buildDocumentInfo(): PrintDocumentInfo =
         PrintDocumentInfo.Builder(PRINT_JOB_NAME)
             .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
             .setPageCount(items.size)
@@ -97,7 +56,7 @@ class LabelPrintAdapter(private val items: List<LabelItem>) : PrintDocumentAdapt
      * Writes a PDF with one 180x72pt label page per requested index.
      * Does not close [output]; the caller owns the stream.
      */
-    fun writePdfTo(output: OutputStream, pageIndices: List<Int>, cancellationSignal: CancellationSignal? = null) {
+    override fun writePdfTo(output: OutputStream, pageIndices: List<Int>, cancellationSignal: CancellationSignal?) {
         require(pageIndices.all { it in items.indices }) { "Requested label page out of range." }
         val document = PdfDocument()
         try {
@@ -124,19 +83,6 @@ class LabelPrintAdapter(private val items: List<LabelItem>) : PrintDocumentAdapt
         } finally {
             document.close()
         }
-    }
-
-    private fun resolvePageIndices(pages: Array<PageRange>): List<Int> {
-        if (pages.isEmpty() || pages.any { it == PageRange.ALL_PAGES }) {
-            return items.indices.toList()
-        }
-        return pages.flatMap { range ->
-            (maxOf(range.start, 0)..minOf(range.end, items.lastIndex)).toList()
-        }
-    }
-
-    override fun onFinish() {
-        // Nothing to release: each write builds and closes its document.
     }
 
     companion object {
@@ -173,7 +119,7 @@ class LabelPrintAdapter(private val items: List<LabelItem>) : PrintDocumentAdapt
             if (items.isEmpty()) return
             val printManager = context.getSystemService(PrintManager::class.java)
                 ?: throw IllegalStateException("No print manager is available on this device.")
-            printManager.print(PRINT_JOB_NAME, LabelPrintAdapter(items), labelPrintAttributes())
+            printManager.print(PRINT_JOB_NAME, LabelPrintAdapter(context, items.toList()), labelPrintAttributes())
         }
     }
 }
