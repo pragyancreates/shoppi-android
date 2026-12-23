@@ -132,6 +132,33 @@ class BusinessWriteTest {
     }
 
     @Test
+    fun editTotalsIncludeNewAndUpdatedLinesAndExcludeRemovedLines() = runBlocking {
+        db.partyDao().insert(party("supplier", "Seller").copy(partyType = "supplier"))
+        val orders = PurchaseOrderRepository(
+            TransactionRunner { db }, db.purchaseOrderDao(), db.purchaseOrderItemDao(),
+            db.purchaseOrderReceiptDao(), db.purchaseOrderReceiptItemDao(), db.partyDao(),
+            db.stockItemDao(), db.stockMovementDao(), db.voucherDao(),
+            OutboxWriter({ db.syncOutboxDao() }, clock), clock,
+        )
+        val header = PurchaseOrderHeaderInput("supplier", null, null)
+        val line = PurchaseOrderLineInput(null, "item-1", 1000L, 1000L)
+        val created = orders.createPurchaseOrder(
+            SEED_ID, Role.ADMIN, PurchaseOrderCreateInput(header, listOf(line, line), "edit"),
+        ) as PurchaseOrderResult.Created
+        val id = created.poId
+        val retained = db.purchaseOrderItemDao().listByPo(SEED_ID, id, activeOnly = true).first()
+        val edits = listOf(
+            line.copy(id = retained.id, quantityOrderedMilli = 3000L),
+            line.copy(id = "new", unitCostPaise = 500L),
+        )
+        val result = orders.updatePurchaseOrder(
+            SEED_ID, Role.ADMIN, PurchaseOrderUpdateInput(id, header, edits),
+        ) as PurchaseOrderResult.Updated
+        assertThat(result.totalCostPaise).isEqualTo(3500L)
+        assertThat(db.purchaseOrderDao().getById(SEED_ID, id)!!.totalCostPaise).isEqualTo(3500L)
+    }
+
+    @Test
     fun receiveAggregatesStockButKeepsMovements() = runBlocking {
         db.partyDao().insert(party("supplier", "Seller").copy(partyType = "supplier"))
         val orders = PurchaseOrderRepository(
