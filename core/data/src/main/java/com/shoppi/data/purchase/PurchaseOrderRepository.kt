@@ -374,6 +374,9 @@ class PurchaseOrderRepository(
                 )
             }
 
+            purchaseOrderItemDaoTx.insertAll(inserts)
+            purchaseOrderItemDaoTx.updateAll(updates)
+
             // Header total = sum of STORED active line totals, re-read
             // after the writes (mig 00046:419-423).
             val totalCostPaise = purchaseOrderItemDaoTx
@@ -388,8 +391,6 @@ class PurchaseOrderRepository(
                 updatedAt = now,
                 rowVersion = po.rowVersion + 1,
             )
-            purchaseOrderItemDaoTx.insertAll(inserts)
-            purchaseOrderItemDaoTx.updateAll(updates)
             purchaseOrderDaoTx.update(updatedPo)
             pendingOps.record(
                 entityType = ENTITY_TYPE_PURCHASE_ORDER,
