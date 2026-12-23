@@ -89,8 +89,8 @@
 # values in com.google.firebase.components meta-data inside the merged
 # manifest, so R8 sees no code reference and may strip them. Keep the four
 # enumerated surfaces only — no blanket com.google.mlkit.** keep. Barcode
-# decoding is the bundled on-device model; removing INTERNET/
-# ACCESS_NETWORK_STATE affects DataTransport telemetry upload, not decoding.
+# decoding uses the bundled on-device model. Release retains network
+# permissions for cloud sign-in, import and M23 two-way sync.
 -keep class com.google.mlkit.vision.barcode.internal.BarcodeRegistrar { *; }
 -keep class com.google.mlkit.vision.common.internal.VisionCommonRegistrar { *; }
 -keep class com.google.mlkit.common.internal.CommonComponentRegistrar { *; }

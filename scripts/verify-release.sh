@@ -28,7 +28,10 @@ cert=$(keytool -exportcert -keystore "$SHOPPI_RELEASE_STORE_FILE" -alias fixture
   -storepass:env SHOPPI_RELEASE_STORE_PASSWORD | sha256sum | cut -d' ' -f1)
 for suffix in Release ''; do
   echo "Checking signed assemble$suffix and bundle$suffix"
-  build ":app:assemble$suffix" ":app:bundle$suffix" || { echo 'Signed build failed'; exit 1; }
+  build ":app:assemble$suffix" ":app:bundle$suffix" || {
+    grep -E '^> Task :[a-zA-Z0-9:]+ FAILED$' "$tmp/log" || true
+    echo 'Signed build failed'; exit 1
+  }
   apk=app/build/outputs/apk/release/app-release.apk
   aab=app/build/outputs/bundle/release/app-release.aab
   apksigner verify --print-certs "$apk" >"$tmp/apk"

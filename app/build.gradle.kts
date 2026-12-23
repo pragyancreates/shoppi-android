@@ -1,5 +1,6 @@
 import org.gradle.api.tasks.testing.Test
 import java.util.Properties
+import java.util.concurrent.Callable
 
 // M22 T1: cloud config is read defensively from the gitignored root
 // local.properties. Missing file/keys yield empty strings (fail-closed).
@@ -35,30 +36,17 @@ val hasReleaseSigning = listOf(
     releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword
 ).all { it != null }
 
-// Only require credentials when a release build/bundle task is actually requested,
-// so local debug and benchmark builds keep working without any secrets.
-val releaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
-    val simple = taskName.substringAfterLast(":")
-    (simple.startsWith("assemble") || simple.startsWith("bundle") ||
-        simple.startsWith("install") || simple.startsWith("publish")) &&
-        simple.contains("Release", ignoreCase = true)
-}
-
-if (releaseTaskRequested && !hasReleaseSigning) {
-    throw GradleException(
-        "Release signing credentials missing. Provide SHOPPI_RELEASE_STORE_FILE, " +
-            "SHOPPI_RELEASE_STORE_PASSWORD, SHOPPI_RELEASE_KEY_ALIAS and " +
-            "SHOPPI_RELEASE_KEY_PASSWORD as Gradle properties (-P) or environment " +
-            "variables to build a release variant. Debug and benchmark builds do " +
-            "not require release signing credentials."
-    )
-}
-
-if (hasReleaseSigning && !file(releaseStoreFile!!).exists()) {
-    throw GradleException(
-        "Release signing keystore not found at: $releaseStoreFile. Check " +
-            "SHOPPI_RELEASE_STORE_FILE."
-    )
+// Guard the producers, including when selected through aggregates or abbreviations.
+// Fail while resolving dependencies, before any output can be built or restored.
+// Keeping this lazy allows unrelated tasks (including manifest inspection).
+if (!hasReleaseSigning || !file(releaseStoreFile!!).isFile) {
+    tasks.configureEach {
+        if (name in setOf("packageRelease", "packageReleaseBundle", "signReleaseBundle")) {
+            dependsOn(Callable<Any> {
+                throw GradleException("Release signing credentials missing or keystore unavailable.")
+            })
+        }
+    }
 }
 
 android {
