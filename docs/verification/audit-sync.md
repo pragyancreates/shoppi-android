@@ -99,5 +99,13 @@ latest tombstone in a complete change-log page after the cursor. A missing or
 full page, newer pending edit or unsupported entity keeps the upload retryable.
 Settings uses the existing dialog with updated wording; layout and motion are
 unchanged. No screenshots, performance measurements or live Supabase runs.
-Samsung J810G `5db0e007`: **deferred — pending device availability** at owner
-request. Run `CloudRelinkRoomTest` and `Wave5ConvergenceRoomTest` after release.
+
+**Samsung J810G `5db0e007`, 2026-12-23:** after owner release, freshly installed
+the `f887ce6` integrated gate's `data-debug-androidTest.apk` (SHA-256
+`5C3976EE0E96E6082C098197107FA5A7806965A48929597D1B684F09A6E7D92B`).
+Checked connection, wakefulness and idle state before each sequential run.
+Real Room with synthetic data and fake cloud gateways: `CloudRelinkRoomTest`
+3/3 passed (1.733 s), including interrupted transaction rollback;
+`Wave5ConvergenceRoomTest` 3/3 passed (14.304 s), including invoice discard
+and subsequent stock pull; `FinancialPushRoomTest` 7/7 passed (3.142 s).
+Runner idle afterward. Local logs: `.scratch/t48-phone-f887ce6/<class>.log`.
