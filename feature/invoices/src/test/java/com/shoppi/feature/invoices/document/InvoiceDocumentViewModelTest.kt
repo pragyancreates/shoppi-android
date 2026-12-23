@@ -89,6 +89,30 @@ class InvoiceDocumentViewModelTest {
         ),
     )
 
+    @Test fun retryCancelsPendingReadAndPublishesOnlyTheNewPlan() {
+        var reads = 0
+        var cancelled = false
+        val vm = InvoiceDocumentViewModel(
+            companyId = "company-1",
+            invoiceId = "inv-1",
+            loadDetail = { _, _ ->
+                if (++reads == 1) {
+                    try {
+                        kotlinx.coroutines.awaitCancellation()
+                    } finally {
+                        cancelled = true
+                    }
+                }
+                fixtureDetail()
+            },
+        )
+        dispatcher.scheduler.runCurrent()
+        vm.retry()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(cancelled).isTrue()
+        assertThat(vm.uiState.value.plan?.pages).hasSize(1)
+    }
+
     @Test fun loadSuccessBuildsDocumentAndPlan() {
         var loadCalls = 0
         val vm = InvoiceDocumentViewModel(
