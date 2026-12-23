@@ -94,15 +94,6 @@ interface PurchaseOrderDao {
     )
     suspend fun getByIdempotencyKey(companyId: String, key: String): PurchaseOrderEntity?
 
-    /** Numbering source for PO/n max-parse allocation (spec Dv2), live rows only. */
-    @Query(
-        """
-        SELECT po_number FROM purchase_orders
-        WHERE company_id = :companyId AND deleted_at IS NULL
-        """,
-    )
-    suspend fun listPoNumbers(companyId: String): List<String>
-
     @Query(
         """
         SELECT EXISTS(

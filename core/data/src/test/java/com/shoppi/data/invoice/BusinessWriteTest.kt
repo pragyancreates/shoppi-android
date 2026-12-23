@@ -5,6 +5,8 @@ import androidx.room.RoomDatabase
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.clock.Clock
 import com.shoppi.data.db.TransactionRunner
+import com.shoppi.data.purchase.*
+import com.shoppi.data.receipt.*
 import com.shoppi.data.sync.OutboxWriter
 import com.shoppi.database.ShoppiDatabase
 import com.shoppi.database.entity.*
@@ -86,6 +88,77 @@ class BusinessWriteTest {
     }
 
     @Test
+    fun allocationsAndReversalsKeepInvoiceSnapshots() = runBlocking {
+        val receipts = ReceiptRepository(
+            TransactionRunner { db }, db.receiptDao(), db.receiptAllocationDao(), db.invoiceDao(),
+            db.invoiceLineDao(), db.invoiceSerialDao(), db.partyDao(),
+            OutboxWriter({ db.syncOutboxDao() }, clock), clock,
+        )
+        val ids = mutableListOf<String>()
+        for (size in listOf(1, 10, 50, 200)) {
+            while (ids.size < size) {
+                val sale = repository.saveInvoice(SEED_ID, Role.ADMIN, saveInput(
+                    key = "sale-${ids.size}", buyer = buyer("Buyer"), amountPaidPaise = 0L,
+                    lines = listOf(line(serials = listOf("unit-${ids.size}"))),
+                )) as InvoiceResult.Success
+                ids.add(sale.invoiceId)
+            }
+            val partyId = db.invoiceDao().getById(SEED_ID, ids.first())!!.partyId!!
+            val initial = db.syncOutboxDao().countPending()
+            statements.clear()
+            val paid = receipts.createReceipt(
+                SEED_ID, Role.ADMIN, ReceiptCreateInput(partyId, "2026-01-15", size * 10_000L, "Cash", null, "r$size"),
+            ) as ReceiptCreateResult.Success
+            report("receipt", size)
+            assertThat(paid.result.allocations).hasSize(size)
+            assertThat(db.invoiceDao().getByIds(SEED_ID, ids).map { it.amountPaidPaise }.distinct())
+                .containsExactly(10_000L)
+            statements.clear()
+            val reversed = receipts.reverseReceipt(SEED_ID, Role.ADMIN, paid.result.receiptId)
+            report("reverse", size)
+            assertThat((reversed as ReverseReceiptResult.Success).restored).hasSize(size)
+            assertThat(db.invoiceDao().getByIds(SEED_ID, ids).map { it.amountPaidPaise }.distinct())
+                .containsExactly(0L)
+            assertThat(db.syncOutboxDao().countPending() - initial).isEqualTo(2 * (size + 2))
+        }
+    }
+
+    @Test
+    fun receiveAggregatesStockButKeepsMovements() = runBlocking {
+        db.partyDao().insert(party("supplier", "Seller").copy(partyType = "supplier"))
+        val orders = PurchaseOrderRepository(
+            TransactionRunner { db }, db.purchaseOrderDao(), db.purchaseOrderItemDao(),
+            db.purchaseOrderReceiptDao(), db.purchaseOrderReceiptItemDao(), db.partyDao(),
+            db.stockItemDao(), db.stockMovementDao(), db.voucherDao(),
+            OutboxWriter({ db.syncOutboxDao() }, clock), clock,
+        )
+        var stock = 500_000L
+        for (size in listOf(1, 10, 50, 200)) {
+            val header = PurchaseOrderHeaderInput("supplier", null, null)
+            val lines = List(size) { PurchaseOrderLineInput(null, "item-1", 1000L, 500L + it) }
+            statements.clear()
+            val created = orders.createPurchaseOrder(
+                SEED_ID, Role.ADMIN, PurchaseOrderCreateInput(header, lines, "po-$size"),
+            ) as PurchaseOrderResult.Created
+            report("order", size)
+            val active = db.purchaseOrderItemDao().listByPo(SEED_ID, created.poId, activeOnly = true)
+            val receive = active.map { PurchaseOrderReceiveLineInput(it.id, 1000L) }
+            val initial = db.syncOutboxDao().countPending()
+            statements.clear()
+            val received = orders.receivePurchaseOrder(
+                SEED_ID, Role.ADMIN, PurchaseOrderReceiveInput(created.poId, receive, "receive-$size", null),
+            )
+            report("receive", size)
+            assertThat(received).isInstanceOf(PurchaseOrderResult.Received::class.java)
+            stock += size * 1000L
+            val item = db.stockItemDao().getById("item-1")!!
+            assertThat(item.currentStockMilli).isEqualTo(stock)
+            assertThat(item.costPricePaise).isEqualTo(499L + size)
+            assertThat(db.syncOutboxDao().countPending() - initial).isEqualTo(3 * size + 4)
+        }
+    }
+
+    @Test
     fun lateOutboxAbortRollsBackStockAndDocument() = runBlocking {
         db.openHelper.writableDatabase.execSQL("""
             CREATE TRIGGER fail_op BEFORE INSERT ON sync_outbox WHEN NEW.entity_type = 'invoice'
@@ -132,7 +205,7 @@ class BusinessWriteTest {
             dao.insert(po.copy(id = no, poNumber = no))
         }
         assertThat(dao.maxPoSequence(SEED_ID)).isEqualTo(9)
-        dao.update(po.copy(poNumber = "PO/42"))
+        dao.updatePoNumber(SEED_ID, po.id, "PO/42")
         assertThat(dao.maxPoSequence(SEED_ID)).isEqualTo(42)
     }
 

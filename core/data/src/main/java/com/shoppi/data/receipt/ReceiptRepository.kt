@@ -446,8 +446,8 @@ class ReceiptRepository(
                 )
             }
 
-            // Hard delete (Dv2): the voucher snapshot goes out before the
             invoiceDaoTx.updateAll(updates)
+            // Hard delete (Dv2): the voucher snapshot goes out before the
             // receipt delete (pre-delete snapshot, spec Dv3), then
             // allocations first, receipt last; the DELETE outbox row
             // carries the snapshot above.
