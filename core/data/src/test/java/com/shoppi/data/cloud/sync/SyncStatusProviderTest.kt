@@ -21,6 +21,8 @@ class SyncStatusProviderTest {
     }
     private val ops = mutableListOf<SyncOutboxEntity>()
     private val outboxDao = object : SyncOutboxDao {
+        override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
+
         override suspend fun insert(entry: SyncOutboxEntity) { ops += entry }
         override suspend fun pending(limit: Int): List<SyncOutboxEntity> = ops.take(limit)
         override suspend fun updateStatus(opId: String, status: String, error: String?) = Unit

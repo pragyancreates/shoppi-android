@@ -35,6 +35,24 @@ data class ReceivedOrderSummary(
 @Dao
 interface PurchaseOrderDao {
 
+    // Same grammar as parsePurchaseOrderSequence: PO/digits with optional /Rdigits.
+    @Query("""
+        WITH numbers AS (
+            SELECT substr(po_number, 4) AS suffix FROM purchase_orders
+            WHERE company_id = :companyId AND deleted_at IS NULL AND po_number GLOB 'PO/*'
+        ), parts AS (
+            SELECT CASE WHEN instr(suffix, '/R') = 0 THEN suffix
+                        ELSE substr(suffix, 1, instr(suffix, '/R') - 1) END AS digits
+            FROM numbers WHERE instr(suffix, '/R') = 0 OR (
+                length(suffix) > instr(suffix, '/R') + 1 AND
+                substr(suffix, instr(suffix, '/R') + 2) NOT GLOB '*[^0-9]*'
+            )
+        )
+        SELECT COALESCE(MAX(CAST(digits AS INTEGER)), 0) FROM parts
+        WHERE digits <> '' AND digits NOT GLOB '*[^0-9]*' AND CAST(digits AS INTEGER) <= 2147483647
+    """)
+    suspend fun maxPoSequence(companyId: String): Int
+
     @Insert
     suspend fun insert(po: PurchaseOrderEntity)
 

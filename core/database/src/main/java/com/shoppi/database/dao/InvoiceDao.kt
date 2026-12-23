@@ -34,6 +34,26 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface InvoiceDao {
 
+    @Update
+    suspend fun updateAll(rows: List<InvoiceEntity>)
+
+    @Query("SELECT * FROM invoices WHERE company_id = :companyId AND id IN (:ids) AND deleted_at IS NULL")
+    suspend fun getByIds(companyId: String, ids: List<String>): List<InvoiceEntity>
+
+    // Walk only the occupied run, including across 999 -> 1000, in one statement.
+    @Query("""
+        WITH RECURSIVE candidates(n) AS (
+            SELECT :first
+            UNION ALL
+            SELECT n + 1 FROM candidates WHERE EXISTS (
+                SELECT 1 FROM invoices WHERE company_id = :companyId AND deleted_at IS NULL
+                AND invoice_no = :stem || printf('%03d', n)
+            )
+        )
+        SELECT MAX(n) FROM candidates
+    """)
+    suspend fun firstFreeSequence(companyId: String, stem: String, first: Int): Int
+
     @Insert
     suspend fun insert(invoice: InvoiceEntity)
 

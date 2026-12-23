@@ -40,7 +40,7 @@ import com.shoppi.model.purchase.PurchaseOrderReceipt
 import com.shoppi.model.purchase.PurchaseOrderReceiptLine
 import com.shoppi.model.purchase.PurchaseOrderStatus
 import com.shoppi.model.purchase.formatReceiptVoucherNumber
-import com.shoppi.model.purchase.nextPurchaseOrderNumber
+import com.shoppi.model.numbering.formatPurchaseOrderNumber
 import com.shoppi.model.purchase.MAX_PO_MILLI
 import com.shoppi.model.purchase.PO_LIMIT_ERROR
 import com.shoppi.model.purchase.checkedPurchaseLine
@@ -76,7 +76,7 @@ const val PURCHASE_ORDER_PAGE_SIZE = 20
  *   exceptions propagate and roll the whole transaction back.
  * - Create replays idempotency FIRST (before any payload
  *   revalidation, mig 00046:74-90 / spec Dv3); numbering is the
- *   client max-parse (`nextPurchaseOrderNumber`), equivalent
+ *   SQL max-parse over live rows, equivalent
  *   to the RPC's `^PO/[0-9]+$` max-parse (mig 00046:181-187)
  *   because stored numbers are only `PO/n`.
  * - Money is paise Long, quantities milli Long; line totals use
@@ -164,7 +164,7 @@ class PurchaseOrderRepository(
             val poId = UUID.randomUUID().toString()
             // Client max-parse == RPC max-parse for ^PO/[0-9]+$ inputs
             // (mig 00046:181-187): stored numbers are only PO/n.
-            val poNumber = nextPurchaseOrderNumber(purchaseOrderDaoTx.listPoNumbers(companyId))
+            val poNumber = formatPurchaseOrderNumber(purchaseOrderDaoTx.maxPoSequence(companyId) + 1)
             val totalCostPaise = prepared.sumOf { it.lineTotalPaise }
             val po = PurchaseOrderEntity(
                 id = poId,
@@ -211,7 +211,8 @@ class PurchaseOrderRepository(
             }
             purchaseOrderItemDaoTx.insertAll(lineEntities)
 
-            outboxWriter.record(
+            val pendingOps = outboxWriter.batch()
+            pendingOps.record(
                 entityType = ENTITY_TYPE_PURCHASE_ORDER,
                 entityId = po.id,
                 opType = OP_UPSERT,
@@ -219,7 +220,7 @@ class PurchaseOrderRepository(
                 baseRowVersion = null,
             )
             for (line in lineEntities) {
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE_PURCHASE_ORDER_ITEM,
                     entityId = line.id,
                     opType = OP_UPSERT,
@@ -227,6 +228,7 @@ class PurchaseOrderRepository(
                     baseRowVersion = null,
                 )
             }
+            pendingOps.flush()
             PurchaseOrderResult.Created(
                 poId = poId,
                 poNumber = poNumber,
@@ -291,7 +293,10 @@ class PurchaseOrderRepository(
             val now = clock.nowMillis()
             val workingById = activeById.toMutableMap()
             val seenLineIds = LinkedHashSet<String>()
-            for (prep in prepared) {
+            val pendingOps = outboxWriter.batch()
+            val inserts = mutableListOf<PurchaseOrderItemEntity>()
+                        val updates = mutableListOf<PurchaseOrderItemEntity>()
+                        for (prep in prepared) {
                 val suppliedId = prep.input.id?.trim()?.takeIf { it.isNotEmpty() }
                 val existingActive = suppliedId?.let { workingById[it] }
                 if (existingActive != null) {
@@ -306,8 +311,8 @@ class PurchaseOrderRepository(
                         updatedAt = now,
                         rowVersion = existingActive.rowVersion + 1,
                     )
-                    purchaseOrderItemDaoTx.update(updated)
-                    outboxWriter.record(
+                    updates.add(updated)
+                    pendingOps.record(
                         entityType = ENTITY_TYPE_PURCHASE_ORDER_ITEM,
                         entityId = updated.id,
                         opType = OP_UPSERT,
@@ -339,8 +344,8 @@ class PurchaseOrderRepository(
                         rowVersion = 1L,
                         deletedAt = null,
                     )
-                    purchaseOrderItemDaoTx.insertAll(listOf(newLine))
-                    outboxWriter.record(
+                    inserts.add(newLine)
+                    pendingOps.record(
                         entityType = ENTITY_TYPE_PURCHASE_ORDER_ITEM,
                         entityId = newLine.id,
                         opType = OP_UPSERT,
@@ -359,8 +364,8 @@ class PurchaseOrderRepository(
                     updatedAt = now,
                     rowVersion = active.rowVersion + 1,
                 )
-                purchaseOrderItemDaoTx.update(removed)
-                outboxWriter.record(
+                updates.add(removed)
+                pendingOps.record(
                     entityType = ENTITY_TYPE_PURCHASE_ORDER_ITEM,
                     entityId = removed.id,
                     opType = OP_UPSERT,
@@ -383,14 +388,17 @@ class PurchaseOrderRepository(
                 updatedAt = now,
                 rowVersion = po.rowVersion + 1,
             )
+            purchaseOrderItemDaoTx.insertAll(inserts)
+            purchaseOrderItemDaoTx.updateAll(updates)
             purchaseOrderDaoTx.update(updatedPo)
-            outboxWriter.record(
+            pendingOps.record(
                 entityType = ENTITY_TYPE_PURCHASE_ORDER,
                 entityId = updatedPo.id,
                 opType = OP_UPSERT,
                 payloadJson = PurchaseOrderPayloads.purchaseOrderPayload(updatedPo),
                 baseRowVersion = po.rowVersion,
             )
+            pendingOps.flush()
             PurchaseOrderResult.Updated(
                 poId = po.id,
                 poNumber = po.poNumber,
@@ -540,13 +548,15 @@ class PurchaseOrderRepository(
             }
             val prepared = mutableListOf<PreparedReceiveLine>()
             var totalAmountPaise = 0L
+            val poLines = aggregatedQty.keys.chunked(900)
+                .flatMap { purchaseOrderItemDaoTx.getByIds(companyId, it) }.associateBy { it.id }
             for ((lineId, quantityMilli) in aggregatedQty) {
                 if (lineId.isEmpty()) {
                     return@inTransaction PurchaseOrderResult.Failure(
                         PurchaseFailure.VALIDATION, "Purchase order line is required.",
                     )
                 }
-                val poLine = purchaseOrderItemDaoTx.getById(companyId, lineId)
+                val poLine = poLines[lineId]
                 if (poLine == null || poLine.purchaseOrderId != po.id || poLine.removedAt != null) {
                     return@inTransaction PurchaseOrderResult.Failure(
                         PurchaseFailure.LINE_NOT_FOUND, "Purchase order line not found.",
@@ -581,10 +591,12 @@ class PurchaseOrderRepository(
             // phase below must not be able to fail on validation,
             // because a Failure return inside the tx still commits.
             val itemById = LinkedHashMap<String, StockItemEntity>()
+            val liveItems = prepared.mapNotNull { it.poLine.itemId }.distinct().chunked(900)
+                .flatMap { stockItemDaoTx.getByIds(companyId, it) }.associateBy { it.id }
             for (prep in prepared) {
                 val itemId = prep.poLine.itemId ?: continue
                 if (itemId in itemById) continue
-                val item = stockItemDaoTx.getById(itemId)
+                val item = liveItems[itemId]
                 if (item == null || item.companyId != companyId || item.deletedAt != null) {
                     return@inTransaction PurchaseOrderResult.Failure(
                         PurchaseFailure.ITEM_NOT_FOUND, "Purchase order item not found.",
@@ -679,7 +691,6 @@ class PurchaseOrderRepository(
                     updatedAt = now,
                     rowVersion = prep.poLine.rowVersion + 1,
                 )
-                purchaseOrderItemDaoTx.update(updatedLine)
                 touchedLines.add(prep.poLine to updatedLine)
 
                 val itemId = prep.poLine.itemId ?: continue
@@ -712,7 +723,6 @@ class PurchaseOrderRepository(
                         rowVersion = 1L,
                         deletedAt = null,
                     )
-                    stockMovementDaoTx.insert(movement)
                     movements.add(movement)
                 }
             }
@@ -727,10 +737,12 @@ class PurchaseOrderRepository(
                     updatedAt = now,
                     rowVersion = original.rowVersion + 1,
                 )
-                stockItemDaoTx.update(finalItem)
                 finalItems.add(original to finalItem)
             }
 
+            purchaseOrderItemDaoTx.updateAll(touchedLines.map { it.second })
+            stockMovementDaoTx.insertAll(movements)
+            stockItemDaoTx.updateAll(finalItems.map { it.second })
             val activeAfter = purchaseOrderItemDaoTx.listByPo(companyId, po.id, activeOnly = true)
             val hasRemaining = activeAfter.any {
                 it.quantityReceivedMilli < it.quantityOrderedMilli
@@ -749,7 +761,8 @@ class PurchaseOrderRepository(
             val resultingStatus = PurchaseOrderStatus.fromWire(updatedPo.status)
 
             // Outbox in pinned order (spec Dv6 step 9).
-            outboxWriter.record(
+            val pendingOps = outboxWriter.batch()
+            pendingOps.record(
                 entityType = ENTITY_TYPE_VOUCHER,
                 entityId = voucher.id,
                 opType = OP_UPSERT,
@@ -758,7 +771,7 @@ class PurchaseOrderRepository(
                 ),
                 baseRowVersion = null,
             )
-            outboxWriter.record(
+            pendingOps.record(
                 entityType = ENTITY_TYPE_PURCHASE_ORDER_RECEIPT,
                 entityId = receipt.id,
                 opType = OP_UPSERT,
@@ -766,7 +779,7 @@ class PurchaseOrderRepository(
                 baseRowVersion = null,
             )
             for (receiptLine in receiptLines) {
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE_PURCHASE_ORDER_RECEIPT_ITEM,
                     entityId = receiptLine.id,
                     opType = OP_UPSERT,
@@ -775,7 +788,7 @@ class PurchaseOrderRepository(
                 )
             }
             for ((originalLine, updatedLine) in touchedLines) {
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE_PURCHASE_ORDER_ITEM,
                     entityId = updatedLine.id,
                     opType = OP_UPSERT,
@@ -783,7 +796,7 @@ class PurchaseOrderRepository(
                     baseRowVersion = originalLine.rowVersion,
                 )
             }
-            outboxWriter.record(
+            pendingOps.record(
                 entityType = ENTITY_TYPE_PURCHASE_ORDER,
                 entityId = updatedPo.id,
                 opType = OP_UPSERT,
@@ -791,7 +804,7 @@ class PurchaseOrderRepository(
                 baseRowVersion = po.rowVersion,
             )
             for (movement in movements) {
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE_MOVEMENT,
                     entityId = movement.id,
                     opType = OP_UPSERT,
@@ -800,7 +813,7 @@ class PurchaseOrderRepository(
                 )
             }
             for ((originalItem, finalItem) in finalItems) {
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE_STOCK_ITEM,
                     entityId = finalItem.id,
                     opType = OP_UPSERT,
@@ -809,6 +822,7 @@ class PurchaseOrderRepository(
                 )
             }
 
+            pendingOps.flush()
             PurchaseOrderResult.Received(
                 receiptId = receiptId,
                 receiptNumber = receiptNumber,
@@ -1063,6 +1077,8 @@ class PurchaseOrderRepository(
         }
         val prepared = mutableListOf<PreparedPoLine>()
         var subtotal = 0L
+        val liveItems = lines.map { it.itemId.trim() }.distinct().chunked(900)
+            .flatMap { stockItemDaoTx.getByIds(companyId, it) }.associateBy { it.id }
         for (line in lines) {
             if (line.itemId.isBlank()) {
                 return LinesOutcome.Err(
@@ -1088,7 +1104,7 @@ class PurchaseOrderRepository(
             }
             // getById excludes tombstones and includes archived rows
             // (mig 00046:157-165 has no status filter).
-            val item = stockItemDaoTx.getById(line.itemId.trim())
+            val item = liveItems[line.itemId.trim()]
             if (item == null || item.companyId != companyId || item.deletedAt != null) {
                 return LinesOutcome.Err(
                     PurchaseOrderResult.Failure(
@@ -1124,11 +1140,13 @@ class PurchaseOrderRepository(
         activeById: Map<String, PurchaseOrderItemEntity>,
         lines: List<PurchaseOrderLineInput>,
     ): PurchaseOrderResult.Failure? {
+        val knownIds = lines.mapNotNull { it.id?.trim() }.filter { it.isNotEmpty() && it !in activeById }
+            .distinct().chunked(900).flatMap { purchaseOrderItemDaoTx.getByIds(companyId, it) }
+            .mapTo(mutableSetOf()) { it.id }
         for (line in lines) {
             val suppliedId = line.id?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             if (suppliedId in activeById) continue
-            val existing = purchaseOrderItemDaoTx.getById(companyId, suppliedId)
-            if (existing != null) {
+            if (suppliedId in knownIds) {
                 return PurchaseOrderResult.Failure(
                     PurchaseFailure.LINE_NOT_FOUND, "Purchase order line not found.",
                 )

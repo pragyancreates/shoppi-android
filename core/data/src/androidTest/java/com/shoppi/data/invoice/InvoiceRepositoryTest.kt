@@ -804,6 +804,8 @@ class InvoiceRepositoryTest {
         val realPendingEntry = db.syncOutboxDao()
         val failingOnInvoice = OutboxWriter({
             object : SyncOutboxDao {
+                override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
+
                 override suspend fun insert(entry: SyncOutboxEntity) {
                     if (entry.entityType == "invoice") {
                         throw RuntimeException("outbox boom on invoice")

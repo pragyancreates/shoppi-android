@@ -180,12 +180,9 @@ class ReceiptRepository(
             val now = clock.nowMillis()
             val dateSegment = yyyymmdd(receiptDate)
             val sequenceDaoTx = db.numberSequenceDao()
-            var sequence = sequenceDaoTx.get(companyId, RECEIPT_PREFIX, dateSegment)?.lastSequence ?: 0
-            var candidate: String
-            do {
-                sequence++
-                candidate = formatReceiptNumber(receiptDate, sequence)
-            } while (receiptDaoTx.existsByReceiptNo(companyId, candidate))
+            val last = sequenceDaoTx.get(companyId, RECEIPT_PREFIX, dateSegment)?.lastSequence ?: 0
+            val sequence = receiptDaoTx.firstFreeSequence(companyId, "$RECEIPT_PREFIX/$dateSegment/", last + 1)
+            val candidate = formatReceiptNumber(receiptDate, sequence)
             sequenceDaoTx.upsert(
                 NumberSequenceEntity(
                     companyId = companyId, prefix = RECEIPT_PREFIX,
@@ -262,10 +259,12 @@ class ReceiptRepository(
             receiptAllocationDaoTx.insertAll(allocationEntities)
 
             // ---- invoice paid bumps (step 9) ----
+            val chunks = previews.mapNotNull { it.invoiceId }.distinct().chunked(900)
+            val invoices = chunks.flatMap { invoiceDaoTx.getByIds(companyId, it) }.associateBy { it.id }
             val bumped = mutableListOf<Pair<InvoiceEntity, InvoiceEntity>>()
             for (preview in previews) {
                 val invoiceId = preview.invoiceId ?: continue
-                val original = invoiceDaoTx.getById(companyId, invoiceId)
+                val original = invoices[invoiceId]
                     ?: error("Receipt allocation references missing invoice $invoiceId")
                 // Unreachable-by-construction invariant inside the
                 // single tx (spec step 9): the invoice cannot change
@@ -279,32 +278,33 @@ class ReceiptRepository(
                     updatedAt = now,
                     rowVersion = original.rowVersion + 1,
                 )
-                invoiceDaoTx.update(updated)
                 bumped += original to updated
             }
 
-            // ---- outbox (step 10) ----
-            outboxWriter.record(
+            invoiceDaoTx.updateAll(bumped.map { it.second })
+            val pendingOps = outboxWriter.batch()
+            pendingOps.record(
                 entityType = ENTITY_TYPE_VOUCHER,
                 entityId = voucher.id,
                 opType = OP_UPSERT,
                 payloadJson = VoucherPayloads.voucherPayload(voucher),
                 baseRowVersion = null,
             )
-            outboxWriter.record(
+            pendingOps.record(
                 entityType = ENTITY_TYPE_RECEIPT,
                 entityId = receiptId,
                 opType = OP_UPSERT,
                 payloadJson = ReceiptPayloads.receiptPayload(receiptEntity, allocationEntities),
                 baseRowVersion = null,
             )
-            val invoiceLineDaoTx = db.invoiceLineDao()
-            val invoiceSerialDaoTx = db.invoiceSerialDao()
+            val linesByInvoice = chunks.flatMap { db.invoiceLineDao().listForInvoices(companyId, it) }
+                .groupBy { it.invoiceId }
+            val serialsByInvoice = chunks.flatMap { db.invoiceSerialDao().listForInvoices(companyId, it) }
+                .groupBy { it.invoiceId }
             for ((original, updated) in bumped) {
-                val lines = invoiceLineDaoTx.listForInvoice(companyId, updated.id)
-                val serialsByLineId = invoiceSerialDaoTx.listForInvoice(companyId, updated.id)
-                    .groupBy { it.invoiceLineId }
-                outboxWriter.record(
+                val lines = linesByInvoice[updated.id].orEmpty()
+                val serialsByLineId = serialsByInvoice[updated.id].orEmpty().groupBy { it.invoiceLineId }
+                pendingOps.record(
                     entityType = ENTITY_TYPE_INVOICE,
                     entityId = updated.id,
                     opType = OP_UPSERT,
@@ -314,6 +314,7 @@ class ReceiptRepository(
             }
 
             // ---- success (step 11) ----
+            pendingOps.flush()
             ReceiptCreateResult.Success(
                 ReceiptResult(
                     receiptId = receiptId,
@@ -388,11 +389,13 @@ class ReceiptRepository(
                 )
 
             val invoiceAllocations = allocations.filter { it.invoiceId != null }
+            val chunks = invoiceAllocations.mapNotNull { it.invoiceId }.distinct().chunked(900)
+            val invoices = chunks.flatMap { invoiceDaoTx.getByIds(companyId, it) }.associateBy { it.id }
             val originals = LinkedHashMap<String, InvoiceEntity>()
             for (allocation in invoiceAllocations) {
                 val invoiceId = allocation.invoiceId ?: continue
                 if (invoiceId in originals) continue
-                val invoice = invoiceDaoTx.getById(companyId, invoiceId)
+                val invoice = invoices[invoiceId]
                     ?: return@inTransaction ReverseReceiptResult.Error(
                         ReceiptErrorCode.NOT_FOUND,
                         INVOICE_NOT_FOUND_FOR_ALLOCATION_MESSAGE,
@@ -408,8 +411,12 @@ class ReceiptRepository(
             // the web greatest(...) truncation defense).
             val workingPaid = originals.mapValues { it.value.amountPaidPaise }.toMutableMap()
             val workingVersion = originals.mapValues { it.value.rowVersion }.toMutableMap()
-            val invoiceLineDaoTx = db.invoiceLineDao()
-            val invoiceSerialDaoTx = db.invoiceSerialDao()
+            val pendingOps = outboxWriter.batch()
+            val updates = mutableListOf<InvoiceEntity>()
+                        val linesByInvoice = chunks.flatMap { db.invoiceLineDao().listForInvoices(companyId, it) }
+                                        .groupBy { it.invoiceId }
+                                    val serialsByInvoice = chunks.flatMap { db.invoiceSerialDao().listForInvoices(companyId, it) }
+                                        .groupBy { it.invoiceId }
             for (allocation in invoiceAllocations) {
                 val invoiceId = allocation.invoiceId ?: continue
                 val original = originals.getValue(invoiceId)
@@ -420,13 +427,12 @@ class ReceiptRepository(
                     updatedAt = now,
                     rowVersion = baseVersion + 1,
                 )
-                invoiceDaoTx.update(updated)
+                updates.add(updated)
                 workingPaid[invoiceId] = restoredPaid
                 workingVersion[invoiceId] = updated.rowVersion
-                val lines = invoiceLineDaoTx.listForInvoice(companyId, invoiceId)
-                val serialsByLineId = invoiceSerialDaoTx.listForInvoice(companyId, invoiceId)
-                    .groupBy { it.invoiceLineId }
-                outboxWriter.record(
+                val lines = linesByInvoice[invoiceId].orEmpty()
+                val serialsByLineId = serialsByInvoice[invoiceId].orEmpty().groupBy { it.invoiceLineId }
+                pendingOps.record(
                     entityType = ENTITY_TYPE_INVOICE,
                     entityId = invoiceId,
                     opType = OP_UPSERT,
@@ -441,12 +447,13 @@ class ReceiptRepository(
             }
 
             // Hard delete (Dv2): the voucher snapshot goes out before the
+            invoiceDaoTx.updateAll(updates)
             // receipt delete (pre-delete snapshot, spec Dv3), then
             // allocations first, receipt last; the DELETE outbox row
             // carries the snapshot above.
             if (voucher != null) {
                 voucherDaoTx.deleteById(companyId, voucher.id)
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE_VOUCHER,
                     entityId = voucher.id,
                     opType = OP_DELETE,
@@ -456,13 +463,14 @@ class ReceiptRepository(
             }
             receiptAllocationDaoTx.deleteForReceipt(companyId, receiptId)
             receiptDaoTx.deleteById(companyId, receiptId)
-            outboxWriter.record(
+            pendingOps.record(
                 entityType = ENTITY_TYPE_RECEIPT,
                 entityId = receiptId,
                 opType = OP_DELETE,
                 payloadJson = deletePayload,
                 baseRowVersion = receipt.rowVersion,
             )
+            pendingOps.flush()
             ReverseReceiptResult.Success(restored)
         }
     }

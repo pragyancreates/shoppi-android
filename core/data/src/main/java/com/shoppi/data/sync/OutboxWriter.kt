@@ -24,8 +24,23 @@ class OutboxWriter(
         payloadJson: String,
         baseRowVersion: Long? = null,
     ) {
-        syncOutboxDao().insert(
-            SyncOutboxEntity(
+        batch().apply { record(entityType, entityId, opType, payloadJson, baseRowVersion) }.flush()
+    }
+
+    /** Owned by a single transaction; flush before returning success. */
+    suspend fun batch() = Batch(companyIdProvider?.invoke())
+
+    inner class Batch internal constructor(private val companyId: String?) {
+        private val rows = mutableListOf<SyncOutboxEntity>()
+
+        fun record(
+            entityType: String,
+            entityId: String,
+            opType: String,
+            payloadJson: String,
+            baseRowVersion: Long? = null,
+        ) {
+            rows += SyncOutboxEntity(
                 opId = UUID.randomUUID().toString(),
                 entityType = entityType,
                 entityId = entityId,
@@ -35,9 +50,15 @@ class OutboxWriter(
                 createdAt = clock.nowMillis(),
                 status = STATUS_PENDING,
                 error = null,
-                companyId = companyIdProvider?.invoke(),
-            ),
-        )
+                companyId = companyId,
+            )
+        }
+
+        suspend fun flush() {
+            if (rows.isEmpty()) return
+            syncOutboxDao().insertAll(rows)
+            rows.clear()
+        }
     }
 
     private companion object {
