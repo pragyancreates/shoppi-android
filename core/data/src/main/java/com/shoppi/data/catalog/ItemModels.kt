@@ -125,6 +125,7 @@ sealed interface ItemResult {
 }
 
 enum class ItemFailure {
+    CONFLICT,
     PERMISSION_DENIED,
     NOT_FOUND,
     VALIDATION,

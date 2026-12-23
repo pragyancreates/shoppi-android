@@ -236,6 +236,11 @@ class ItemFormStateTest {
         assertThat(patch.currentStock).isNull()
         assertThat(patch.costPrice).isNull()
         assertThat(patch.supplier).isEqualTo(SupplierInput.Omitted)
+        val edited = toItemPatch(television, draft.copy(currentStockRaw = "8", costPriceRaw = "42.50"),
+            false, false, opened.copy(costPricePaise = 100))
+        assertThat(edited.currentStock?.milli).isEqualTo(8_000L)
+        assertThat(edited.costPrice?.paise).isEqualTo(4_250L)
+        assertThat(edited.opened?.currentStockMilli).isEqualTo(10_000L)
     }
 
     @Test

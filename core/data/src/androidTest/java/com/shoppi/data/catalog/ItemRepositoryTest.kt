@@ -659,8 +659,8 @@ class ItemRepositoryTest {
                 if (change.costPrice != null) add(stale.copy(costPrice = Money(125_000)))
             }
             for (patch in conflicts) {
-                assertThat(repo.updateItem(COMPANY, Role.ADMIN, opened.id, patch, true))
-                    .isInstanceOf(ItemResult.Failure::class.java)
+                val rejected = repo.updateItem(COMPANY, Role.ADMIN, opened.id, patch, true)
+                assertThat((rejected as ItemResult.Failure).reason).isEqualTo(ItemFailure.CONFLICT)
                 assertThat(repo.getItem(COMPANY, opened.id)).isEqualTo(latest)
                 assertThat(db.syncOutboxDao().pending(limit = 100)).hasSize(pending)
             }
@@ -673,6 +673,12 @@ class ItemRepositoryTest {
             assertThat(repo.observeMovements(COMPANY, opened.id).first()).hasSize(movements)
             assertThat(db.syncOutboxDao().pending(limit = 100)).hasSize(pending + 1)
         }
+        val adjustment = ItemPatch(opened = baseline, currentStock = Quantity(12_000))
+        successId(repo.updateItem(COMPANY, Role.ADMIN, opened.id, adjustment, true))
+        val movements = repo.observeMovements(COMPANY, opened.id).first()
+        assertThat(movements).hasSize(4)
+        assertThat(movements.first().quantityDeltaMilli).isEqualTo(3_000L)
+        assertThat(db.syncOutboxDao().pending(limit = 100)).hasSize(13)
     }
 
     @Test
