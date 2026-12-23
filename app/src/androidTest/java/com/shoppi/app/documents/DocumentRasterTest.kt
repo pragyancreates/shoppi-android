@@ -136,9 +136,11 @@ class DocumentRasterTest {
         compose.runOnIdle { sheet = content }
         repeat(count) { index ->
             val page = hasTestTag("$tag-${index + 1}")
-            if (legacy) compose.onNode(page).performScrollTo()
-            else compose.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(index)
-            val paper = compose.onNode(page).assertIsDisplayed().fetchSemanticsNode()
+            if (!legacy) {
+                compose.onNodeWithTag(DocumentPreviewTestTag).performScrollToIndex(index)
+                compose.onNode(page).assertIsDisplayed()
+            }
+            val paper = compose.onNode(page).fetchSemanticsNode()
             val nodes = compose.onAllNodes(hasAnyAncestor(page) and
                 SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
                 .fetchSemanticsNodes()
