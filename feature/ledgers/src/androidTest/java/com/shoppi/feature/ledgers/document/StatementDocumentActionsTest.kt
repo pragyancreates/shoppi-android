@@ -99,6 +99,7 @@ class StatementDocumentActionsTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val fileName = statementPdfFileName(bareDocument())
         val file = statementCacheFile(context, fileName)
+        assertThat(statementCacheFile(context, fileName)).isNotEqualTo(file)
         assertThat(file.parentFile?.canonicalPath)
             .isEqualTo(File(context.cacheDir, "statements").canonicalPath)
         assertThat(file.parentFile?.isDirectory).isTrue()
