@@ -199,7 +199,7 @@ class CloudImportRepositoryTest {
             mapped(fullDownload()).copy(capturedHeadSeq = 0L), ImportTarget.FIRST_RUN, ADMIN_ID,
         )
         assertThat(result).isInstanceOf(CloudImportResult.Success::class.java)
-        db.close()
+        dbProvider.closeForRestore()
         dbProvider = AppDatabaseProvider(context, keyManager, databaseName)
         db = dbProvider.database()
         assertThat(db.syncStateDao().getByKey(SyncStateKeys.SYNC_CURSOR_SEQ)?.value).isEqualTo("0")
