@@ -259,11 +259,17 @@ class SyncEngine(
     suspend fun resolveVersionConflict(opId: String): Boolean = StoreSync.run(database) {
         try {
             val link = currentLinkCompanyId() ?: return@run false
-            val op = outboxDao.conflicts().singleOrNull { it.opId == opId && it.companyId == link }
+            val conflicts = outboxDao.conflicts()
+            val op = conflicts.singleOrNull { it.opId == opId && it.companyId == link }
                 ?: return@run false
             if (classifySyncConflict(op.error) != SyncConflictKind.VERSION) return@run false
             val table = MasterPush.TABLE[op.entityType] ?: return@run false
             val id = op.entityId
+            // MasterPush marks every coalesced upload with the same refusal.
+            // Only this exact set may be replaced; recheck after the network read.
+            val selected = conflicts.filter {
+                it.entityType == op.entityType && it.entityId == id && it.companyId == link && it.error == op.error
+            }.toSet()
             val remoteId = if (table == "user_profiles") {
                 entityReader.user(id)?.cloudUserId ?: return@run false
             } else id
@@ -283,9 +289,8 @@ class SyncEngine(
             ) return@run false
 
             mergeWriter.inTransaction {
-                if (currentLinkCompanyId() != link ||
-                    outboxDao.allNonTerminalForType(op.entityType, Int.MAX_VALUE)
-                        .filter { it.entityId == id }.singleOrNull() != op
+                if (currentLinkCompanyId() != link || outboxDao.pendingForEntity(op.entityType, id).isNotEmpty() ||
+                    outboxDao.conflicts().filter { it.entityType == op.entityType && it.entityId == id }.toSet() != selected
                 ) return@inTransaction false
                 if (table == "user_profiles" && entityReader.user(id)?.cloudUserId != remoteId) {
                     return@inTransaction false
@@ -302,7 +307,7 @@ class SyncEngine(
                         syncStateDao.put(SyncStateEntity(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS, status, now))
                     }
                 }
-                outboxDao.ack(listOf(opId))
+                selected.map { it.opId }.chunked(500).forEach { outboxDao.ack(it) }
                 true
             }
         } catch (e: CancellationException) {

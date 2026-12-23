@@ -38,6 +38,7 @@ class CloudAuthRepositoryTest {
         Triple(
             CloudAuthRepository(
                 gateway, store, clock, config, canRelinkLocalStore, healNullStampedOutbox,
+                activeRelinkUser = { true }, relinkTransaction = { it() },
             ),
             gateway,
             store,
@@ -322,7 +323,7 @@ class CloudAuthRepositoryTest {
             var healed = false
             val repo = CloudAuthRepository(FakeGateway(profileResult = inventor), store, clock,
                 CloudConfig("https://example.invalid", "dummy-key"), { true }, { healed = true },
-                activeRelinkUser = { active })
+                activeRelinkUser = { active }, relinkTransaction = { it() })
             val result = repo.signIn("alice@example.com", "pw")
             assertThat(healed).isEqualTo(active)
             assertThat(repo.linkedCloudCompanyId()).isEqualTo(if (active) company.id else null)
@@ -417,6 +418,8 @@ class CloudAuthRepositoryTest {
             // Last-linked company differs from detected company.
             val mismatched = freshStore()
             mismatched.forKey(CloudSessionStore.KEY_CLOUD_LAST_COMPANY_ID).save("other-company")
+            mismatched.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID).save("other-company")
+            mismatched.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS).save("active")
             val (repo1, g1) = repository(
                 store = mismatched,
                 canRelinkLocalStore = { true },
@@ -424,6 +427,7 @@ class CloudAuthRepositoryTest {
             assertThat(repo1.signIn("alice@example.com", "pw"))
                 .isEqualTo(CloudAuthOutcome.SignedIn(profile, company))
             assertThat(repo1.linkedCloudCompanyId()).isNull()
+            assertThat(mismatched.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS).load()).isNull()
             assertThat(g1.companyByIdCalls).isEqualTo(0)
 
             // Same last-linked company but local store guard rejects (different local store).

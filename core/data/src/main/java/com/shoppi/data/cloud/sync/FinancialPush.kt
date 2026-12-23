@@ -749,11 +749,10 @@ internal class FinancialPush(
     }
 
     /**
-     * Wave #5 discard side-effect set: every non-terminal op of the aggregate
-     * itself PLUS its side effects (shared coverage helpers / parseMove reuse):
+     * Discard a selected conflict or an explicit whole-entity upload set.
      * - invoice: deterministic/adopted voucher op, sale movement ops (payload
      *   reference scan + deterministic ids), covered stock_item ops.
-     * - receipt: deterministic/adopted voucher op (no movement/stock effects).
+     * - receipt: deterministic/adopted voucher and tagged invoice payment updates.
      * - purchase_order: order lines only. Deliveries are independent aggregates.
      * - purchase_order_receipt: voucher op, child receipt-item ops, receive
      *   movement ops, covered item ops.
@@ -762,10 +761,15 @@ internal class FinancialPush(
     suspend fun discardSideEffectOpIds(entityType: String, entityId: String, selected: String?): Set<String> {
         val ids = LinkedHashSet<String>()
         val conflicts = outboxDao.conflicts().filter(::stamped).groupBy { it.entityType to it.entityId }
+        val root = conflicts[entityType to entityId]?.firstOrNull { it.opId == selected }
+        // A derived header update does not own the parent aggregate's other effects.
+        if (root != null && (root.source("receiptSource") != null || root.source("deliverySource") != null)) {
+            return setOf(root.opId)
+        }
         suspend fun addFor(type: String, id: String) {
             (outboxDao.pendingForEntity(type, id).filter(::stamped) + conflicts[type to id].orEmpty())
                 .filter { selected == null || type != entityType || it.opId == selected }
-                .filter { type != TYPE_PO_ITEM || it.source("deliverySource") == null }
+                .filter { type != TYPE_PO_ITEM || entityType == TYPE_PO_ITEM || it.source("deliverySource") == null }
                 .forEach { ids += it.opId }
         }
         suspend fun addVoucher(idsToAdd: Collection<String>) {

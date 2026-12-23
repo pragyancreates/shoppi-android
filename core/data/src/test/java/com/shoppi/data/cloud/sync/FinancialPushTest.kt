@@ -1062,6 +1062,7 @@ class FinancialPushTest {
         assertThat(box.rows).containsExactly(conflict, unrelated, later)
         assertThat(writes).isEmpty()
         box.rows.remove(later)
+        box.rows.add(conflict.copy(opId = "coalesced"))
         gateway.rowsFor = { _, _, _, _ -> listOf(obj("""{"id":"cat","company_id":"$link","name":"Books"}""")) }
         assertThat(sync.resolveVersionConflict("chosen")).isTrue()
         assertThat(sync.resolveVersionConflict("chosen")).isFalse()

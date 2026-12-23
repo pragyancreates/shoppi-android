@@ -56,8 +56,8 @@ class CloudAuthRepository(
      * :app wires a single UPDATE sync_outbox SET company_id=? WHERE company_id IS NULL.
      */
     private val healNullStampedOutbox: suspend (relinkedCompanyId: String) -> Unit = {},
-    private val activeRelinkUser: suspend (CloudProfile) -> Boolean = { true },
-    private val relinkTransaction: suspend (suspend () -> Boolean) -> Boolean = { it() },
+    private val activeRelinkUser: suspend (CloudProfile) -> Boolean,
+    private val relinkTransaction: suspend (suspend () -> Boolean) -> Boolean,
 ) {
 
     suspend fun signIn(email: String, password: String): CloudAuthOutcome {
@@ -69,6 +69,7 @@ class CloudAuthRepository(
 
         // Identity provider differs; everything after authentication is shared.
         return StoreSync.changeLink {
+            clearOrphanLink()
             completeSignIn(gateway.signInWithPassword(cleanEmail, cleanPassword))
         }
     }
@@ -80,7 +81,19 @@ class CloudAuthRepository(
      * role backstop and outcomes stay byte-for-byte identical (Dv2).
      */
     suspend fun signInWithGoogle(idToken: String): CloudAuthOutcome =
-        StoreSync.changeLink { completeSignIn(gateway.signInWithGoogleIdToken(idToken)) }
+        StoreSync.changeLink {
+            clearOrphanLink()
+            completeSignIn(gateway.signInWithGoogleIdToken(idToken))
+        }
+
+    // The SDK can persist a session before validation. Never pair it with
+    // orphaned link keys from a previous interrupted sign-out.
+    private suspend fun clearOrphanLink() {
+        if (sessionStore.load() == null) {
+            sessionStore.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_ID).clear()
+            sessionStore.forKey(CloudSessionStore.KEY_CLOUD_COMPANY_STATUS).clear()
+        }
+    }
 
     private suspend fun completeSignIn(authResult: GatewayAuthResult): CloudAuthOutcome {
         val authUserId = when (authResult) {
