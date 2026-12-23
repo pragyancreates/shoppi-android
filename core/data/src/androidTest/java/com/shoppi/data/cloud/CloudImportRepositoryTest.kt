@@ -1,5 +1,10 @@
 package com.shoppi.data.cloud
 
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import com.shoppi.data.cloud.sync.SnapshotMerge
+import java.util.concurrent.atomic.AtomicInteger
+
 import com.shoppi.data.cloud.sync.FakeSyncGateway
 import com.shoppi.data.cloud.sync.ProductionFinancialEntityReader
 import com.shoppi.data.cloud.sync.ProductionFinancialEntityWriter
@@ -90,6 +95,80 @@ class CloudImportRepositoryTest {
     }
 
     // ---------------------------------------------------------------- tests
+
+    @Test fun stagedImportAndRepair20k(): Unit = runBlocking {
+        val name = "scale-$databaseName"
+        val sql = AtomicInteger()
+        val store = Room.databaseBuilder(context, ShoppiDatabase::class.java, name)
+            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .setQueryCallback(object : RoomDatabase.QueryCallback {
+                override fun onQuery(sqlQuery: String, bindArgs: List<Any?>) { sql.incrementAndGet() }
+            }, java.util.concurrent.Executor { it.run() })
+            .build()
+        val wal = File(context.getDatabasePath(name).path + "-wal")
+        val runtime = Runtime.getRuntime()
+        suspend fun measure(label: String, block: suspend () -> Unit) {
+            sql.set(0)
+            var peak = 0L
+            var bytes = 0L
+            val timer = java.util.Timer(true)
+            val sample = object : java.util.TimerTask() {
+                @Synchronized override fun run() {
+                    peak = maxOf(peak, runtime.totalMemory() - runtime.freeMemory())
+                    bytes = maxOf(bytes, wal.length())
+                }
+            }
+            timer.schedule(sample, 0L, 20L)
+            try { block() } finally {
+                timer.cancel()
+                sample.run()
+                android.util.Log.i("SY08", "$label heap=$peak sql=${sql.get()} wal=$bytes")
+            }
+        }
+        fun row(i: Int) = invoice().copy(id = "scale$i", invoiceNo = "INV/$i", voucherId = null)
+        try {
+            store.openHelper.writableDatabase
+            measure("import") {
+                val bundle = mapped(fullDownload(
+                    invoices = List(20000, ::row), invoiceItems = emptyList(), serials = emptyList(),
+                    vouchers = emptyList(), allocations = emptyList(),
+                ))
+                val result = CloudImportRepository(TransactionRunner { store }, clock)
+                    .importStore(bundle, ImportTarget.FIRST_RUN, ADMIN_ID)
+                check(result is CloudImportResult.Success) { result.toString() }
+            }
+            repeat(100) {
+                store.syncOutboxDao().insert(SyncOutboxEntity(
+                    opId = "op$it", entityType = "invoice", entityId = "scale$it",
+                    opType = "UPSERT", payloadJson = "{}", baseRowVersion = null, createdAt = 1L,
+                    status = "CONFLICT", error = null, companyId = COMPANY_ID,
+                ))
+            }
+            val gw = FakeSyncGateway()
+            gw.companyRow = cloudJson.encodeToJsonElement(CloudCompanyDto.serializer(), fullDownload().company) as kotlinx.serialization.json.JsonObject
+            gw.countFor = { if (it == "invoices") 20000 else if (it == "parties") 1 else 0 }
+            gw.pageFor = { table, from ->
+                when (table) {
+                    "invoices" -> (from until minOf(from + 1000, 20000)).map {
+                        cloudJson.encodeToJsonElement(CloudInvoiceDto.serializer(), row(it).copy(buyerName = "Updated")) as kotlinx.serialization.json.JsonObject
+                    }
+                    "parties" -> listOf(cloudJson.encodeToJsonElement(CloudPartyDto.serializer(), customer()) as kotlinx.serialization.json.JsonObject)
+                    else -> emptyList()
+                }
+            }
+            measure("repair") {
+                val result = SnapshotMerge(CloudDownloader(gw), gw, ProductionRoomMergeWriter(store) { COMPANY_ID },
+                    store.syncOutboxDao(), store.syncStateDao(), COMPANY_ID, NOW - 1).repair()
+                check(result.deferred == 100 && result.upserted == 19902) { result.toString() }
+            }
+            store.query("SELECT count(*), sum(buyer_name = 'Updated') FROM invoices", null).use {
+                check(it.moveToFirst() && it.getInt(0) == 20000 && it.getInt(1) == 19900)
+            }
+        } finally {
+            store.close()
+            context.deleteDatabase(name)
+        }
+    }
 
     @Test
     fun happyPathImportsAllTablesReconcilesSyncStateAndWritesNoOutbox(): Unit = runBlocking {
