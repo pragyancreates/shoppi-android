@@ -21,6 +21,10 @@ class PurchaseOrderFormTest {
         assertThat(validatePurchaseOrderForm(formState(lines = listOf(max)))).isNull()
         assertThat(purchaseOrderFormTotalPaise(formState(lines = listOf(max)))).isEqualTo(999_999_999_999_999L)
         val extra = PurchaseOrderFormLine("b", "b", 500, 1)
+        val maxQuantity = extra.copy(quantityOrderedMilli = 999_999_999_999_999L)
+        assertThat(purchaseOrderFormTotalPaise(formState(lines = listOf(maxQuantity)))).isEqualTo(1_000_000_000_000L)
+        assertThat(purchaseOrderFormTotalPaise(formState(lines = listOf(max, extra.copy(quantityOrderedMilli = 499)))))
+            .isEqualTo(999_999_999_999_999L)
         for (lines in listOf(
             listOf(max, extra),
             listOf(max.copy(quantityOrderedMilli = 1001)),

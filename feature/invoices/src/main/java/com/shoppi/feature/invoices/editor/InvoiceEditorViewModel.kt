@@ -1242,8 +1242,17 @@ class InvoiceEditorViewModel internal constructor(
     }
 
     private fun scheduleAutosave() {
-        autosavePending = true
         autosaveJob?.cancel()
+        // Keep the last recoverable draft when a pasted amount exceeds the storage range.
+        val state = _uiState.value
+        autosavePending = !state.totals.exceedsLimit && "amountPaid" !in state.fieldErrors &&
+            state.lines.none { line ->
+                val prefix = "lines.${line.key}."
+                (line.quantityText.isNotBlank() && prefix + "quantity" in state.fieldErrors) ||
+                    (line.rateText.isNotBlank() && prefix + "rate" in state.fieldErrors) ||
+                    prefix + "discount" in state.fieldErrors
+            }
+        if (!autosavePending) return
         autosaveJob = viewModelScope.launch {
             delay(AUTOSAVE_DEBOUNCE_MS)
             flushAutosave()
@@ -1454,7 +1463,7 @@ class InvoiceEditorViewModel internal constructor(
                 errors[prefix + "description"] = INVALID_ITEM_MESSAGE
             }
             val rate = parseMoneyTextPaise(line.rateText)
-            if (rate == null || rate <= 0L) {
+            if (rate == null || rate !in 1..Money.MAX_DOCUMENT_PAISE) {
                 errors[prefix + "rate"] = INVALID_ITEM_MESSAGE
             }
             val qty = line.quantityText.toIntOrNull()

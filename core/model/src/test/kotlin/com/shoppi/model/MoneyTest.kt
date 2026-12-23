@@ -4,6 +4,14 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class MoneyTest {
+    @Test fun extremeExponentsCannotExpandIntoUnboundedDecimals() {
+        assertThat(parseMoneyTextPaise("1e2147483647")).isNull()
+        assertThat(parseMoneyTextPaise("1e-2147483647")).isNull()
+        assertThat(Quantity.parse("1e2147483647")).isNull()
+        assertThat(parseMoneyTextPaise("0.0049")).isEqualTo(0L)
+        assertThat(parseMoneyTextPaise("0.005")).isEqualTo(1L)
+    }
+
     @Test fun `parses rupees to paise`() {
         assertThat(Money.fromRupees("11800")).isEqualTo(Money(1_180_000))
         assertThat(Money.fromRupees("999.99")).isEqualTo(Money(99_999))
