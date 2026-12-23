@@ -1,5 +1,38 @@
 # Release verification
 
+## QA01 · ticket 40 · streaming catalog CSV
+
+2026-12-23. Base `ae466681326b84b9433aa5acfca050691c922fc0`; web
+`d722949cc40852b50b463e843f49600ef3fd2cfd` (`CSVImportSheet.tsx`).
+Android scans logical records twice to preserve row count and manual remapping
+from one bounded byte snapshot. Preview retains mapped validation results and
+the snapshot, no raw row table. It still displays 20 rows and numbers valid
+imports sequentially. No appearance or motion changes.
+
+Hosted Ubuntu 24.04, Temurin 21, catalog debug JVM test `fiveMiBClassPreviewHeap`:
+20,000 rows, 5,200,022 UTF-8 bytes including a 250-character ignored column.
+One post-GC used-heap delta per revision, fixture allocated before sampling:
+
+- [Baseline](https://github.com/pragyancreates/shoppi-android/actions/runs/51238746941)
+  `728493a2f7b6b2e26aaf5cdf39eb48499e888522`: 18,090,984 bytes. Measurement
+  passed; full run failed as expected on the missing `CsvEngine.rows` API.
+- [Streaming](https://github.com/pragyancreates/shoppi-android/actions/runs/51239883346)
+  `d082ed969e673a66f0d0bdf9e90b4cddcf47ec28`: 15,742,616 bytes (13% lower).
+  Full JVM suite passed, including limit ±1, cancellation between reads,
+  multiline records, remapping, duplicate SKUs, preview cap, ordered progress,
+  reason numbering and writer compatibility. See `CSV_HEAP` in CSV measurement logs.
+- [Merged master](https://github.com/pragyancreates/shoppi-android/actions/runs/51241238967)
+  `e5763092cef79f6f37a33afe184fcd95b4488051`: full JVM suite passed after
+  removal of temporary workflow steps.
+
+Samsung J810G `5db0e007`, API 29, fresh hosted streaming revision catalog
+debug instrumentation APK SHA-256 `717C2E264D414F91ABF312CFB633BAFCC65A7EAEA9F2EC6EC479E51FE2943941`.
+AndroidJUnitRunner `CatalogCsvTest` and `CatalogCsvImportProgressTest`:
+`OK (5 tests)` serially, covering repository imports, invalid rows, export,
+round trip and progress. No picker or rotation run. JVM figures are diagnostic;
+GC timing, peak heap, Android heap and frame times were not measured.
+Memory still scales with validated row count and largest logical record.
+
 ## QA04 · ticket 35 · physical document baseline
 
 Measured 2026-12-22. Use [the archived set](qa04/) for tickets 36/37.
