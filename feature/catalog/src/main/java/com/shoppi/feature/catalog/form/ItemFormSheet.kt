@@ -799,6 +799,7 @@ class ItemFormViewModel(
                                 draft = current.draft,
                                 presetSwitch = presetSwitch,
                                 keepPresetKey = keepPresetKey,
+                                opened = stored,
                             ),
                             true,
                         )

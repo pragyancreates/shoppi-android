@@ -231,7 +231,7 @@ class ItemFormStateTest {
     fun renameOmitsInventoryAndUnchangedSupplier() {
         val opened = storedItem("{}").copy(currentStockMilli = 10_000, supplierId = "sup-1")
         val draft = draftFromItem(opened).copy(name = "Renamed", currentStockRaw = "10.000")
-        val patch = toItemPatch(television, draft, false, false)
+        val patch = toItemPatch(television, draft, false, false, opened)
         assertThat(patch.name).isEqualTo("Renamed")
         assertThat(patch.currentStock).isNull()
         assertThat(patch.costPrice).isNull()
@@ -253,14 +253,15 @@ class ItemFormStateTest {
             fields = listOf(PresetFieldDef("finish", "Finish", PresetFieldType.TEXT)),
             modelNoRequired = false,
         )
-        val patch = toItemPatch(fridge, draft, presetSwitch = true, keepPresetKey = false)
+        val opened = storedItem("{}").copy(barcode = "old", categoryId = "old")
+        val patch = toItemPatch(fridge, draft, presetSwitch = true, keepPresetKey = false, opened = opened)
         assertThat(patch.presetKey).isEqualTo("refrigerator")
         assertThat(patch.presetSwitch).isTrue()
         assertThat(patch.attributes).isEqualTo(mapOf("finish" to PresetAttributeValue.Text("Black")))
         assertThat(patch.categoryId).isNull()
         assertThat(patch.barcode).isEqualTo("")
 
-        val legacy = toItemPatch(null, draft.copy(categoryId = "cat-1"), presetSwitch = false, keepPresetKey = true)
+        val legacy = toItemPatch(null, draft.copy(categoryId = "cat-1"), false, true, opened)
         assertThat(legacy.presetKey).isNull()
         assertThat(legacy.attributes).isNull()
         assertThat(legacy.categoryId).isEqualTo("cat-1")
@@ -272,8 +273,8 @@ class ItemFormStateTest {
         val draft = draftFromItem(stored)
         assertThat(draft.supplierId).isEqualTo("sup-1")
         assertThat(toItemInput(television, draft).supplierId).isEqualTo("sup-1")
-        val patch = toItemPatch(television, draft, presetSwitch = false, keepPresetKey = false)
-        assertThat(patch.supplier).isEqualTo(SupplierInput.Explicit("sup-1"))
+        val patch = toItemPatch(television, draft, false, false, stored)
+        assertThat(patch.supplier).isEqualTo(SupplierInput.Omitted)
     }
 
     @Test
@@ -282,7 +283,7 @@ class ItemFormStateTest {
             name = "Samsung TV", sku = "SKU-1", supplierId = null,
         )
         assertThat(toItemInput(television, draft).supplierId).isNull()
-        val patch = toItemPatch(television, draft, presetSwitch = false, keepPresetKey = false)
+        val patch = toItemPatch(television, draft, false, false, storedItem("{}").copy(supplierId = "sup-1"))
         assertThat(patch.supplier).isEqualTo(SupplierInput.Explicit(null))
     }
 

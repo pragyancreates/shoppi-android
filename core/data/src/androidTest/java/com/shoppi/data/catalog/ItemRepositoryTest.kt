@@ -632,6 +632,50 @@ class ItemRepositoryTest {
     }
 
     @Test
+    fun formPreservesInterveningInventoryAndRejectsConflictingEdits() = runBlocking {
+        insertCategory(id = "cat-tv", name = "Televisions", slug = "televisions")
+        val opened = storedItem(currentStockMilli = 10_000)
+        insertStoredItem(opened)
+        val repo = repository()
+        // Exercise the states seen by save after sale, receive, sync and manual adjustment.
+        val changes = listOf(
+            ItemPatch(currentStock = Quantity(8_000)),
+            ItemPatch(currentStock = Quantity(11_000), costPrice = Money(110_000)),
+            ItemPatch(sellingPrice = Money(130_000), costPrice = Money(115_000)),
+            ItemPatch(currentStock = Quantity(9_000)),
+        )
+        var baseline = opened
+        for ((index, change) in changes.withIndex()) {
+            successId(repo.updateItem(COMPANY, Role.ADMIN, opened.id, change, false))
+            val latest = repo.getItem(COMPANY, opened.id)!!
+            val movements = repo.observeMovements(COMPANY, opened.id).first().size
+            val pending = db.syncOutboxDao().pending(limit = 100).size
+            val stale = ItemPatch(opened = baseline, name = "Renamed $index")
+            val conflicts = buildList {
+                if (change.currentStock != null) {
+                    add(stale.copy(currentStock = Quantity(12_000)))
+                    add(stale.copy(isStockTracked = false))
+                }
+                if (change.costPrice != null) add(stale.copy(costPrice = Money(125_000)))
+            }
+            for (patch in conflicts) {
+                assertThat(repo.updateItem(COMPANY, Role.ADMIN, opened.id, patch, true))
+                    .isInstanceOf(ItemResult.Failure::class.java)
+                assertThat(repo.getItem(COMPANY, opened.id)).isEqualTo(latest)
+                assertThat(db.syncOutboxDao().pending(limit = 100)).hasSize(pending)
+            }
+            successId(repo.updateItem(COMPANY, Role.ADMIN, opened.id, stale, true))
+            baseline = repo.getItem(COMPANY, opened.id)!!
+            assertThat(baseline.name).isEqualTo("Renamed $index")
+            assertThat(baseline.currentStockMilli).isEqualTo(latest.currentStockMilli)
+            assertThat(baseline.costPricePaise).isEqualTo(latest.costPricePaise)
+            assertThat(baseline.sellingPricePaise).isEqualTo(latest.sellingPricePaise)
+            assertThat(repo.observeMovements(COMPANY, opened.id).first()).hasSize(movements)
+            assertThat(db.syncOutboxDao().pending(limit = 100)).hasSize(pending + 1)
+        }
+    }
+
+    @Test
     fun updateStockEditWritesAdjustmentDeltaIncludingNegative() = runBlocking {
         insertCategory(id = "cat-tv", name = "Televisions", slug = "televisions")
         insertStoredItem(storedItem(currentStockMilli = 5_000L))

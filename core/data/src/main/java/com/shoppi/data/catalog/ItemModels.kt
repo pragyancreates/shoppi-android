@@ -1,5 +1,6 @@
 package com.shoppi.data.catalog
 
+import com.shoppi.database.entity.StockItemEntity
 import com.shoppi.model.Money
 import com.shoppi.model.Quantity
 import com.shoppi.model.preset.PresetAttributeValue
@@ -104,6 +105,8 @@ data class ItemPatch(
      */
     val supplier: SupplierInput = SupplierInput.Omitted,
     val presetSwitch: Boolean = false,
+    /** Immutable row captured on opening the edit form. Commands without a form omit it. */
+    val opened: StockItemEntity? = null,
 )
 
 /**
