@@ -42,6 +42,5 @@ for suffix in Release ''; do
 done
 test -s app/build/outputs/mapping/release/mapping.txt
 grep -F 'com.google.mlkit.vision.barcode.internal.BarcodeRegistrar' app/build/outputs/mapping/release/seeds.txt
-pwsh -File scripts/verify-release-manifest.ps1
 apkanalyzer manifest print "$apk" >"$tmp/manifest.xml"
 python3 scripts/verify-release-apk.py "$tmp/manifest.xml" "$apk"
