@@ -132,6 +132,9 @@ class CloudImportRepositoryTest {
                 val bundle = mapped(fullDownload(
                     invoices = List(20000, ::row), invoiceItems = emptyList(), serials = emptyList(),
                     vouchers = emptyList(), allocations = emptyList(),
+                    purchaseOrders = emptyList(), purchaseOrderItems = emptyList(),
+                    purchaseOrderReceipts = emptyList(), purchaseOrderReceiptItems = emptyList(),
+                    movements = emptyList(), items = emptyList(),
                 ))
                 val result = CloudImportRepository(TransactionRunner { store }, clock)
                     .importStore(bundle, ImportTarget.FIRST_RUN, ADMIN_ID)
