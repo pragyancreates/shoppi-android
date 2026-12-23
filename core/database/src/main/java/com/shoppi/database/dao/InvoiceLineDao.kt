@@ -39,6 +39,9 @@ interface InvoiceLineDao {
     )
     suspend fun getById(companyId: String, id: String): InvoiceLineEntity?
 
+    @Query("SELECT * FROM invoice_lines WHERE company_id = :companyId AND id IN (:ids) AND deleted_at IS NULL")
+    suspend fun getByIds(companyId: String, ids: List<String>): List<InvoiceLineEntity>
+
     @Query(
         """
         DELETE FROM invoice_lines

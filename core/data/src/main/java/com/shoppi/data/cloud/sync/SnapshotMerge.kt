@@ -42,6 +42,10 @@ interface MergeWriter {
     suspend fun <T> inTransaction(block: suspend () -> T): T
     /** Current local row (including tombstones) for field preservation, or null. */
     suspend fun current(table: String, entityId: String): Any?
+    suspend fun currentBatch(table: String, ids: List<String>): Map<String, Any?> =
+        ids.associateWith { current(table, it) }
+    /** Null selects live per-key checks for writers without a bulk read. */
+    suspend fun dirtyKeys(): Set<Pair<String, String>>? = null
     /** Live local (id -> createdAt) rows; the C7 guard skips rows created after pull start. */
     suspend fun localRows(table: String): Map<String, Long>
     suspend fun upsert(table: String, entity: Any)
@@ -97,18 +101,20 @@ class SnapshotMerge(
         val capturedHead = download.capturedHeadSeq ?: gateway.maxChangeSeq(linkCompanyId)
 
         val (rows, skipped) = snapshotRows(download, now, writer)
-        suspend fun blocked(row: Row) =
-            writer.pullBlocked(outboxDao, row.table, row.entityId, row.incomingParent)
-        val candidates = rows.filterNot { blocked(it) }
+        val preflight = writer.dirtyKeys()
+        val candidates = rows.filterNot {
+            writer.pullBlocked(outboxDao, it.table, it.entityId, it.incomingParent, dirtyKeys = preflight)
+        }
         var deferred = rows.size - candidates.size
 
-        val snapshotIds = rows.groupBy({ it.table }, { it.entityId }).mapValues { it.value.toSet() }
+        val snapshotIds = mutableMapOf<String, MutableSet<String>>()
+        rows.forEach { snapshotIds.getOrPut(it.table) { hashSetOf() }.add(it.entityId) }
         val absent = mutableListOf<Pair<String, String>>()
         for (table in DELETE_ORDER) {
             val keep = snapshotIds[table].orEmpty()
             for ((localId, createdAt) in writer.localRows(table)) {
                 if (localId in keep || createdAt > now) continue
-                if (writer.pullBlocked(outboxDao, table, localId, deleting = true)) {
+                if (writer.pullBlocked(outboxDao, table, localId, deleting = true, dirtyKeys = preflight)) {
                     deferred++
                     continue
                 }
@@ -118,12 +124,14 @@ class SnapshotMerge(
 
         val (upserts, deletes) = writer.inTransaction {
             // Validate before any write can change the local parent lookup.
+            val live = writer.dirtyKeys()
             val safeRows = candidates.filterNot { row ->
-                blocked(row) || (row.cloudUserId != null &&
+                writer.pullBlocked(outboxDao, row.table, row.entityId, row.incomingParent, dirtyKeys = live) ||
+                    (row.cloudUserId != null &&
                     (writer.localUserIdForCloud(row.cloudUserId) ?: row.cloudUserId) != row.entityId)
             }
             val safeDeletes = absent.filterNot { (table, id) ->
-                writer.pullBlocked(outboxDao, table, id, deleting = true)
+                writer.pullBlocked(outboxDao, table, id, deleting = true, dirtyKeys = live)
             }
             safeRows.forEach { writer.upsert(it.table, it.entity) }
             // C7: all upserts first, then deletes children-before-parents.
@@ -207,12 +215,13 @@ class SnapshotMerge(
             dto: T,
             s: KSerializer<T>,
             cloudId: String,
+            batch: Map<String, Any?>? = null,
             categoryExists: (String) -> Boolean = { true },
         ) {
             val row: JsonObject = cloudJson.encodeToJsonElement(s, dto) as JsonObject
             val id = if (table == "user_profiles") writer.localUserIdForCloud(cloudId) else cloudId
             val localId = id ?: cloudId
-            val current = writer.current(table, localId)
+            val current = if (batch == null) writer.current(table, localId) else batch[localId]
             val entity = MergeMappings.map(
                 table, row, d.company.id, current, now, companyEntity, categoryExists,
             ) ?: throw MergeMappingException(table, cloudId, "unmappable snapshot row")
@@ -238,9 +247,16 @@ class SnapshotMerge(
         }
         d.parties.forEach { add("parties", it, CloudPartyDto.serializer(), it.id) }
         d.items.forEach { add("stock_items", it, CloudItemDto.serializer(), it.id) }
-        d.invoices.forEach { add("invoices", it, CloudInvoiceDto.serializer(), it.id) }
-        d.invoiceItems.forEach { add("invoice_items", it, CloudInvoiceItemDto.serializer(), it.id) }
-        d.serials.forEach { add("invoice_item_serial_numbers", it, CloudInvoiceSerialDto.serializer(), it.id) }
+        for (page in d.invoices.asSequence().chunked(500)) {
+            val current = writer.currentBatch("invoices", page.map { it.id })
+            page.forEach { add("invoices", it, CloudInvoiceDto.serializer(), it.id, current) }
+        }
+        for (page in d.invoiceItems.asSequence().chunked(500)) {
+            val current = writer.currentBatch("invoice_items", page.map { it.id })
+            page.forEach { add("invoice_items", it, CloudInvoiceItemDto.serializer(), it.id, current) }
+        }
+        // Serial mapping uses only the incoming row.
+        d.serials.forEach { add("invoice_item_serial_numbers", it, CloudInvoiceSerialDto.serializer(), it.id, emptyMap()) }
         d.vouchers.forEach { add("vouchers", it, CloudVoucherDto.serializer(), it.id) }
         // Wave #5 receipt synthesis: mirror M22 import — every app-source
         // Receipt voucher gets its local ReceiptEntity (same id, party snapshot).
