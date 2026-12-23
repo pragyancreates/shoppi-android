@@ -336,6 +336,35 @@ class SyncEngineMasterTest {
 
     private fun obj(text: String): JsonObject = Json.parseToJsonElement(text) as JsonObject
 
+    @Test fun lateTombstoneSurvivesSparseReplayAndLocalDeferral(): Unit = runBlocking {
+        val state = FakeStateDao()
+        val outbox = FakeOutboxDao()
+        val log = mutableListOf(SyncChange(102L, "categories", "first", "DELETE"))
+        val starts = mutableListOf<Long>()
+        val gateway = object : ChangeLogPullTest.StubGateway() {
+            override suspend fun fetchChangeLog(c: String, a: Long, l: Int): List<SyncChange> {
+                starts += a
+                return log.filter { it.seq > a }.sortedBy { it.seq }.take(l)
+            }
+        }
+        val deletes = mutableListOf<String>()
+        val writer = object : MergeWriter by NoopMergeWriter {
+            override suspend fun delete(table: String, entityId: String) { deletes += entityId }
+        }
+        suspend fun pull(cursor: Long) =
+            ChangeLogPull.pullDelta(gateway, outbox, writer, state, linkId, cursor, 100L)
+        assertThat(pull(100).cursorSeq).isEqualTo(102L)
+        log += SyncChange(101L, "categories", "late", "DELETE")
+        log += SyncChange(9001L, "categories", "far", "DELETE")
+        outbox.insert(op("category", "late"))
+        assertThat(pull(102).cursorSeq).isEqualTo(102L)
+        outbox.rows.clear()
+        assertThat(pull(102).cursorSeq).isEqualTo(9001L)
+        assertThat(pull(9001).cursorSeq).isEqualTo(9001L)
+        assertThat(starts).containsExactly(0L, 0L, 0L, 8501L).inOrder()
+        assertThat(deletes).containsExactly("first", "late", "far")
+    }
+
     @Test fun deltaRechecksEditsBeforeApply() = pullRace(snapshot = false)
 
     @Test fun repairRechecksEditsBeforeUpsertAndAbsenceDelete() = pullRace(snapshot = true)
