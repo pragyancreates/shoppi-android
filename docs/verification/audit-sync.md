@@ -101,3 +101,43 @@ Settings uses the existing dialog with updated wording; layout and motion are
 unchanged. No screenshots, performance measurements or live Supabase runs.
 Samsung J810G `5db0e007`: **deferred — pending device availability** at owner
 request. Run `CloudRelinkRoomTest` and `Wave5ConvergenceRoomTest` after release.
+
+## 47 · SY03/SY04 · 2026-12-23
+
+Base `d808b29`; web `2533a26c11167bf1182f448e7d65c46a3e982e55`
+(`00058_two_way_sync_contract.sql`: company-scoped global sequences and
+delete tombstones). Android stores the captured head and bootstrap marker in
+the import transaction and tracks applied sequences in Room. The strict
+gateway lower bound is `max(0, cursor - 500)`. A dirty late sequence pins
+advancement. Outbox reads use insertion order through the initial maximum
+rowid; movement coverage includes backoff and conflict rows for the link.
+
+Hosted attempts:
+
+- [d6020e5](https://github.com/pragyancreates/shoppi-android/actions/runs/51341930758)
+  reproduced the missed late tombstone. [41071e0](https://github.com/pragyancreates/shoppi-android/actions/runs/51342996837)
+  built APKs only.
+- [c331409](https://github.com/pragyancreates/shoppi-android/actions/runs/51344279011)
+  failed only the old exact-head legacy expectation. Its [APK](https://github.com/pragyancreates/shoppi-android/actions/runs/51345689893)
+  passed 53/54 on Samsung J810G API 29: the restart fixture left the
+  provider lock held. `0707646` releases ownership before reopening.
+- [785d17a](https://github.com/pragyancreates/shoppi-android/actions/runs/51347181310)
+  passed the JVM suites, including the revised legacy overlap assertion.
+  Fake RPC payloads start at 508 units, sell 501 units, leave 7 and
+  acknowledge 1,003 operations. A foreign movement stays inert. Another
+  fixture reaches a due retry behind 500 vouchers and preserves a delayed one.
+- [9fb50df](https://github.com/pragyancreates/shoppi-android/actions/runs/51348801308)
+  passed `:core:model:test testDebugUnitTest :app:check` and built the test APKs
+  after integrating tickets 48 and 53. Fresh data APK SHA-256
+  `190cf4df3205dbd9f25801f6e80c57471aaed9043e50f31af1f73f0b8d5e50b5`
+  on Samsung J810G `5db0e007` API 29: **60/60 passed** in one serial run
+  (CloudImportRepository, PullMergeRoom, FinancialPushRoom, SnapshotRepairRoom,
+  CloudRelinkRoom and Wave5ConvergenceRoom). Includes encrypted Room reopen
+  at zero without a callback, profile deletion and 500 tied inert rows.
+  Local transcript: `%TEMP%\opencode\t47-51348801308\samsung.log`.
+
+Limits: synthetic fixtures only. Final stock is reconstructed from outgoing
+RPC quantities; no live Supabase company was used. Page size bounds SQL
+reads; full due groups and dependency lists remain in memory, and applied
+sequence history can grow behind a pinned cursor. No speed, heap or UI
+claims. No presentation or motion changes.

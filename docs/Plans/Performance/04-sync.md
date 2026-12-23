@@ -18,15 +18,15 @@ See [06 · serialization](../../../.scratch/master-plan/issues/06-serialize-conc
 
 ## SY03 · Preserve import and delta provenance · 3, 6
 
-- [ ] Inspect CloudImportRepository, bootstrap marker, ChangeLogPull and gateway pagination.
-- [ ] Commit the pre-download head, including zero, with the imported store. Reread the previous 500 sequence numbers with monotonic applied position, deduplication and deferred-row protection.
-- [ ] Verify restart before callback, late 101 after 102, sparse sequences, tombstones, retention gaps and replay. Check no skipped or duplicated effects.
+- [x] Inspect CloudImportRepository, bootstrap marker, ChangeLogPull and gateway pagination.
+- [x] Commit the pre-download head, including zero, with the imported store. Reread the previous 500 sequence numbers with monotonic applied position, deduplication and deferred-row protection.
+- [x] Verify restart before callback, late 101 after 102, sparse sequences, tombstones, retention gaps and replay. Check no skipped or duplicated effects.
 
 ## SY04 · Handle large pending backlogs · 2
 
-- [ ] Inspect FinancialPush coverage, SyncOutboxDao and SyncEngine drain.
-- [ ] Page dependencies with stable keys scoped to the active link. Include all relevant movements and scan past inert rows with bounded continuation.
-- [ ] Verify 501 sales of one unit, 500 inert rows before valid work, mixed links, failed and delayed operations. Compare first payload, final stock and acknowledgements.
+- [x] Inspect FinancialPush coverage, SyncOutboxDao and SyncEngine drain.
+- [x] Page dependencies with stable keys scoped to the active link. Include all relevant movements and scan past inert rows with bounded continuation.
+- [x] Verify 501 sales of one unit, 500 inert rows before valid work, mixed links, failed and delayed operations. Compare first payload, final stock and acknowledgements. [Evidence and limits](../../verification/audit-sync.md#47--sy03sy04--2026-12-23)
 
 ## SY05 · Isolate discard and cloud replacement · 4, 5
 
