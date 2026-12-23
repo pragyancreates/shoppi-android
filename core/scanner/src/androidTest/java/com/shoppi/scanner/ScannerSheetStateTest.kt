@@ -15,6 +15,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.lifecycle.Lifecycle
@@ -48,6 +50,8 @@ class ScannerSheetStateTest {
         override val detections: Flow<List<String>> = flow
 
         val torchCalls = mutableListOf<Boolean>()
+        var analyzing = false
+        override fun setAnalysisActive(active: Boolean) { analyzing = active }
 
         override suspend fun detectBitmap(bitmap: Bitmap): List<String> = listOf("PHOTO-1")
 
@@ -163,10 +167,15 @@ class ScannerSheetStateTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("scannerDetectedValue").assertTextContains("SN-42")
+        composeRule.runOnIdle { assertThat(fake.analyzing).isFalse() }
+        composeRule.mainClock.advanceTimeBy(30_000)
+        composeRule.runOnIdle { fake.emit("STALE") }
+        composeRule.onNodeWithTag("scannerDetectedValue").assertTextContains("SN-42")
 
         composeRule.onNodeWithTag("scannerUseAsSerial").performClick()
 
         assertThat(writes).containsExactly(listOf("SN-0", "SN-42")).inOrder()
+        composeRule.runOnIdle { assertThat(fake.analyzing).isTrue() }
     }
 
     @Test
@@ -218,7 +227,9 @@ class ScannerSheetStateTest {
         composeRule.onNodeWithTag("scannerModePhoto").performClick()
         composeRule.onNodeWithTag("scannerManualField").assertIsDisplayed()
         composeRule.onNodeWithTag("scannerManualField").performTextInput("SN-77")
-        composeRule.onNodeWithTag("scannerManualAdd").performClick()
+        composeRule.onNodeWithTag("scannerManualAdd")
+            .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
 
         assertThat(writes).containsExactly(listOf("SN-0", "SN-77")).inOrder()
     }

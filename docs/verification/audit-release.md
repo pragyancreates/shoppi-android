@@ -1,5 +1,30 @@
 # Release verification
 
+## QA05 / QA06 · ticket 41 · scanner
+
+2026-12-23. Base `e7eb3de9786deb653b68f6467ef968a95a7fd819`; web
+`d722949cc40852b50b463e843f49600ef3fd2cfd` (`SerialPhotoUpload.tsx`).
+Android keeps the MIME rules and 10 MiB limit, counts provider bytes into
+private cache and suppresses superseded work. All ML Kit formats retained.
+CameraX keeps its binding while the preview is clipped behind confirmation;
+analysis is limited to 1280 × 720 or smaller. No motion changes.
+
+- `3f75411` [JVM passed](https://github.com/pragyancreates/shoppi-android/actions/runs/51243725046);
+  Samsung 13/14, manual Add failed (`.scratch/41-first/run.txt`). The test now
+  scrolls to the enabled button and waits for idle. Intermediate `90dae21`
+  [cancelled](https://github.com/pragyancreates/shoppi-android/actions/runs/51245539530).
+- `e52b2a430749c151e32e74c288309b8cb7af7132` [hosted JVM passed on retry](https://github.com/pragyancreates/shoppi-android/actions/runs/51245809781)
+  after Maven HTTP 429. Includes reverse completion and simulated front-only/busy binds.
+  Attempt 1 debug scanner test APK SHA256 `9c2b1b731bab7e09a99ace4bcb56dbc309547d7982ce9cf39f1840b8596c8a79`,
+  Samsung SM-J810G `5db0e007`, fresh install, 14/14 in 23.042 s,
+  `core/scanner/build/device-test-logs/20261223-095623-379-22964-e9993d96.log`.
+  Includes synthetic Code128, EXIF, byte cap, cleanup, fake permission and
+  torch actions, and 30 seconds of Compose clock time during confirmation.
+  Test APK reports camera, camera.any and autofocus optional.
+- Outstanding: physical barcode and release scan, hardware busy/front-only/no-flash,
+  torch feedback, release manifest and live preview frame timing. No measured
+  performance comparison, physical decode claim or visual regression claim.
+
 ## QA01 · ticket 40 · streaming catalog CSV
 
 2026-12-23. Base `ae466681326b84b9433aa5acfca050691c922fc0`; web

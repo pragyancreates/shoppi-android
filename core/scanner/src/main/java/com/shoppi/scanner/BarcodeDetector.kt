@@ -10,6 +10,11 @@ import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.TorchState
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionFilter
+import androidx.lifecycle.Observer
+import androidx.camera.core.CameraState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -19,15 +24,29 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
 
 private const val TAG = "MlKitBarcodeDetector"
+
+internal fun <T : Any> bindAvailableCamera(bind: (back: Boolean) -> T): T? =
+    try {
+        bind(true)
+    } catch (_: Exception) {
+        try {
+            bind(false)
+        } catch (_: Exception) {
+            null
+        }
+    }
 
 /**
  * Barcode detection seam: live frames as a flow, plus a still-image path
@@ -41,6 +60,7 @@ interface BarcodeDetector {
     suspend fun detectBitmap(bitmap: Bitmap): List<String>
 
     suspend fun setTorch(enabled: Boolean) {}
+    fun setAnalysisActive(active: Boolean) {}
 
     fun close() {}
 }
@@ -65,50 +85,45 @@ class MlKitBarcodeDetector private constructor(
     override val detections: Flow<List<String>> = frameFlow
 
     private val closed = AtomicBoolean(false)
+    @Volatile private var session: Any? = Any()
+    private var releaseCamera: (() -> Unit)? = null
+    var torchOn by androidx.compose.runtime.mutableStateOf<Boolean?>(null)
+        private set
+
+    override fun setAnalysisActive(active: Boolean) {
+        if (active != (session != null)) session = if (active) Any() else null
+    }
 
     @Volatile
     private var camera: Camera? = null
 
-    @Volatile
-    private var cameraProvider: ProcessCameraProvider? = null
-
     override suspend fun detectBitmap(bitmap: Bitmap): List<String> {
         val input = InputImage.fromBitmap(bitmap, 0)
-        return suspendCancellableCoroutine { continuation ->
-            scanner.process(input)
-                .addOnSuccessListener { barcodes ->
-                    if (continuation.isActive) {
-                        continuation.resume(barcodes.mapNotNull { it.rawValue })
-                    }
+        // ML Kit has no cancellation token. The caller recycles on return, so
+        // even a dismissed sheet must wait until the Task releases its input.
+        val values = suspendCoroutine<List<String>> { continuation ->
+            scanner.process(input).addOnCompleteListener { task ->
+                when {
+                    task.isCanceled -> continuation.resumeWithException(kotlinx.coroutines.CancellationException())
+                    task.isSuccessful -> continuation.resume(task.result.mapNotNull { it.rawValue })
+                    else -> continuation.resumeWithException(checkNotNull(task.exception))
                 }
-                .addOnFailureListener { error ->
-                    if (continuation.isActive) {
-                        continuation.resumeWithException(error)
-                    }
-                }
+            }
         }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        return values
     }
 
     override suspend fun setTorch(enabled: Boolean) {
-        val control = camera?.cameraControl ?: return
-        // No camera bound (still-only detector) or no torch unit: no-op.
-        try {
-            suspendCancellableCoroutine<Unit> { continuation ->
-                control.enableTorch(enabled).addListener(
-                    { if (continuation.isActive) continuation.resume(Unit) },
-                    executor,
-                )
-            }
-        } catch (e: Exception) {
-            // Torch toggle is best-effort; the sheet owns its UI state.
-        }
+        // Only CameraInfo.torchState updates the displayed state.
+        camera?.cameraControl?.enableTorch(enabled)
     }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         // Unbind first so no new frames arrive after the scanner closes.
         try {
-            cameraProvider?.unbindAll()
+            releaseCamera?.invoke()
         } catch (e: Exception) {
             // Provider already released.
         }
@@ -118,15 +133,16 @@ class MlKitBarcodeDetector private constructor(
             // Already closed/released.
         }
         camera = null
-        cameraProvider = null
+        releaseCamera = null
         executor.shutdown()
     }
 
     @OptIn(markerClass = [ExperimentalGetImage::class])
     private fun analyzeFrame(imageProxy: ImageProxy) {
         try {
+            val token = session
             val mediaImage = imageProxy.image
-            if (mediaImage == null || closed.get()) {
+            if (mediaImage == null || closed.get() || token == null) {
                 imageProxy.close()
                 return
             }
@@ -136,7 +152,7 @@ class MlKitBarcodeDetector private constructor(
             )
             scanner.process(input)
                 .addOnSuccessListener { barcodes ->
-                    if (!closed.get()) {
+                    if (!closed.get() && session === token) {
                         frameFlow.tryEmit(barcodes.mapNotNull { it.rawValue })
                     }
                 }
@@ -164,11 +180,16 @@ class MlKitBarcodeDetector private constructor(
                     onBindFailure()
                     return@addListener
                 }
-            cameraProvider = provider
             val preview = Preview.Builder().build().also {
                 it.surfaceProvider = previewView.surfaceProvider
             }
             val analysis = ImageAnalysis.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder().setResolutionFilter(ResolutionFilter { sizes, _ ->
+                        sizes.filter { maxOf(it.width, it.height) <= 1280 && minOf(it.width, it.height) <= 720 }
+                            .sortedByDescending { it.width * it.height }
+                    }).build(),
+                )
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
                 .also { useCase ->
@@ -178,24 +199,28 @@ class MlKitBarcodeDetector private constructor(
                 }
             // CameraX 1.7 has no DEFAULT_CAMERA selector; back-preferred
             // bind with front fallback emulates it (front-only devices).
-            camera = runCatching {
+            camera = bindAvailableCamera { back ->
                 provider.bindToLifecycle(
                     lifecycleOwner,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    if (back) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA,
                     preview,
                     analysis,
                 )
-            }.recoverCatching {
-                Log.w(TAG, "Back camera bind failed; falling back to front camera", it)
-                provider.bindToLifecycle(
-                    lifecycleOwner,
-                    CameraSelector.DEFAULT_FRONT_CAMERA,
-                    preview,
-                    analysis,
-                )
-            }.onFailure { error -> Log.w(TAG, "Failed to bind camera to lifecycle", error) }
-                .getOrNull()
-            if (camera == null) onBindFailure()
+            }
+            val bound = camera ?: return@addListener onBindFailure()
+            val info = bound.cameraInfo
+            val state = Observer<CameraState> {
+                if (it.error != null && !closed.get()) onBindFailure()
+            }
+            val torch = Observer<Int> { torchOn = it == TorchState.ON }
+            releaseCamera = {
+                info.cameraState.removeObserver(state)
+                info.torchState.removeObserver(torch)
+                analysis.clearAnalyzer()
+                provider.unbind(preview, analysis)
+            }
+            if (info.hasFlashUnit()) info.torchState.observe(lifecycleOwner, torch)
+            info.cameraState.observe(lifecycleOwner, state)
         }, ContextCompat.getMainExecutor(context))
     }
 

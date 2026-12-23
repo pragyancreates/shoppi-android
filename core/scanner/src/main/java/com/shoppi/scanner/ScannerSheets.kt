@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -63,6 +66,7 @@ import com.shoppi.designsystem.theme.ShoppiMonoTextStyle
 import com.shoppi.designsystem.theme.ShoppiSpacing
 import com.shoppi.model.search.MAX_SERIAL_LENGTH
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 // Internal copy finalized with the permission chrome (spec §6): the
 // no-camera sentence is spec-pinned verbatim.
@@ -592,9 +596,7 @@ private fun LiveCameraPreview(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var torchOn by remember { mutableStateOf(false) }
     var bindFailed by remember(detector, lifecycleOwner) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
 
     val previewView = remember(detector) {
         if (detector == null) PreviewView(context) else null
@@ -610,8 +612,13 @@ private fun LiveCameraPreview(
         onDispose { prodDetector?.close() }
     }
     val effectiveDetector = detector ?: prodDetector
+    val torchOn = prodDetector?.torchOn ?: false
 
     if (effectiveDetector != null) {
+        androidx.compose.runtime.SideEffect {
+            effectiveDetector.setAnalysisActive(detectionActive && !bindFailed)
+            if (bindFailed) prodDetector?.close()
+        }
         LaunchedEffect(effectiveDetector, detectionActive) {
             if (detectionActive) {
                 effectiveDetector.detections.collect { codes ->
@@ -621,21 +628,37 @@ private fun LiveCameraPreview(
         }
     }
 
-    if (pausedContent != null) {
-        pausedContent()
-        return
-    }
-
     if (bindFailed) {
+        if (pausedContent != null) return pausedContent()
         ScannerMessageText(CameraBindFailedCopy, isError = true)
         ScannerPhotoFallbackButton(photoActionLabel, onUsePhoto)
         return
     }
 
+    Column {
+        PreviewSurface(
+            previewView, effectiveDetector, pausedContent != null, torchOn,
+            hasTorch = detector != null || prodDetector?.torchOn != null,
+        )
+        pausedContent?.invoke()
+    }
+}
+
+@Composable
+private fun PreviewSurface(
+    previewView: PreviewView?,
+    effectiveDetector: BarcodeDetector?,
+    paused: Boolean,
+    torchOn: Boolean,
+    hasTorch: Boolean,
+) {
+    val scope = rememberCoroutineScope()
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(ScannerPreviewHeight),
+            .clipToBounds()
+            .height(if (paused) 0.dp else ScannerPreviewHeight)
+            .requiredHeight(ScannerPreviewHeight),
     ) {
         if (previewView != null) {
             AndroidView(
@@ -657,14 +680,12 @@ private fun LiveCameraPreview(
                 )
             }
         }
-        if (effectiveDetector != null) {
+        if (effectiveDetector != null && !paused && hasTorch) {
             ShoppiIconButton(
                 icon = if (torchOn) ShoppiIcons.FlashlightOn else ShoppiIcons.FlashlightOff,
                 contentDescription = if (torchOn) "Turn torch off" else "Turn torch on",
                 onClick = {
-                    torchOn = !torchOn
-                    val target = torchOn
-                    scope.launch { effectiveDetector.setTorch(target) }
+                    scope.launch { effectiveDetector.setTorch(!torchOn) }
                 },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -688,6 +709,22 @@ private fun rememberStillDetector(injected: BarcodeDetector?): BarcodeDetector {
     return injected ?: still!!
 }
 
+/** Main-thread confined. A cancelled ML task can still finish after its successor. */
+internal class PhotoSelection(private val scope: kotlinx.coroutines.CoroutineScope) {
+    private var job: kotlinx.coroutines.Job? = null
+
+    fun cancel() = job?.cancel()
+
+    fun start(decode: suspend () -> PhotoDecodeOutcome, publish: (PhotoDecodeOutcome) -> Unit) {
+        cancel()
+        job = scope.launch {
+            val result = decode()
+            coroutineContext.ensureActive()
+            publish(result)
+        }
+    }
+}
+
 /**
  * "Choose a photo" affordance + decode plumbing shared by both sheets.
  * [onDecoded] receives the normalized decoded text; [onErrorMessage]
@@ -704,21 +741,22 @@ private fun PhotoPickContent(
     val stillDetector = rememberStillDetector(detector)
     val scope = rememberCoroutineScope()
     var decoding by remember { mutableStateOf(false) }
+    val selection = remember(stillDetector) { PhotoSelection(scope) }
+    DisposableEffect(selection) {
+        onDispose { selection.cancel() }
+    }
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                onStartDecode()
-                decoding = true
-                try {
-                    when (val outcome = decodePhoto(uri, context.contentResolver, stillDetector)) {
-                        is PhotoDecodeOutcome.Decoded -> onDecoded(outcome.text)
-                        PhotoDecodeOutcome.NoBarcode -> onErrorMessage(ScannerCopy.photoNoBarcode)
-                        is PhotoDecodeOutcome.Rejected -> onErrorMessage(outcome.message)
-                    }
-                } finally {
-                    decoding = false
+            onStartDecode()
+            decoding = true
+            selection.start({ decodePhoto(uri, context, stillDetector) }) { outcome ->
+                decoding = false
+                when (outcome) {
+                    is PhotoDecodeOutcome.Decoded -> onDecoded(outcome.text)
+                    PhotoDecodeOutcome.NoBarcode -> onErrorMessage(ScannerCopy.photoNoBarcode)
+                    is PhotoDecodeOutcome.Rejected -> onErrorMessage(outcome.message)
                 }
             }
         }
@@ -731,8 +769,9 @@ private fun PhotoPickContent(
         )
         ShoppiOutlinedButton(
             text = "Choose a photo",
-            enabled = !decoding,
             onClick = {
+                selection.cancel()
+                decoding = false
                 try {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 } catch (_: ActivityNotFoundException) {

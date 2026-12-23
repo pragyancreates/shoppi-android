@@ -30,6 +30,35 @@ class MlKitPhotoDecodeTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
+    fun singleOpenEnforcesActualBytesAndCleansUpOnCancellation() = runBlocking {
+        val dir = File(context.cacheDir, "stage-test").apply { mkdirs() }
+        var opens = 0
+        var captured: Bitmap? = null
+        val detector = object : BarcodeDetector {
+            override val detections = kotlinx.coroutines.flow.emptyFlow<List<String>>()
+            override suspend fun detectBitmap(bitmap: Bitmap): List<String> {
+                captured = bitmap
+                throw kotlinx.coroutines.CancellationException("cancel")
+            }
+        }
+        val bytes = ByteArray(10 * 1024 * 1024 + 1)
+        val png = java.io.ByteArrayOutputStream()
+        renderBarcode("M17TEST123").compress(Bitmap.CompressFormat.PNG, 100, png)
+        png.toByteArray().copyInto(bytes)
+        assertThat(decodePhoto(dir, detector) { opens++; bytes.inputStream() })
+            .isEqualTo(PhotoDecodeOutcome.Rejected(ScannerCopy.photoSize))
+        assertThat(opens).isEqualTo(1)
+        try {
+            decodePhoto(dir, detector) { opens++; bytes.inputStream(0, bytes.size - 1) }
+            error("Cancellation swallowed")
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            assertThat(captured!!.isRecycled).isTrue()
+        }
+        assertThat(opens).isEqualTo(2)
+        assertThat(dir.listFiles()!!.size).isEqualTo(0)
+    }
+
+    @Test
     fun detectBitmap_readsRenderedCode128() = runBlocking {
         val detector = MlKitBarcodeDetector.createStill(context)
         try {
