@@ -105,6 +105,27 @@ class StatementSnapshotTest {
         val next = buildStatement(after, header, "2026-01-15")
         assertThat(next.totalDuePaise).isEqualTo(6_000L)
         assertThat(next.adjustmentPaise).isEqualTo(0L)
+
+        // A later pull can bring an independent invoice under the original number
+        // and an allocation without a display number. Keep the captured print intact.
+        val original = checkNotNull(db.invoiceDao().getById("c", "i"))
+        db.invoiceDao().update(original.copy(invoiceNo = "INV/002"))
+        val independent = original.copy(
+            id = "server", idempotencyKey = "server-sale", amountPaidPaise = 0L,
+        )
+        val allocation = allocations.listForReceipt("c", committed.result.receiptId).single()
+        repeat(2) {
+            db.invoiceDao().upsert(independent)
+            allocations.upsertAll(listOf(allocation.copy(invoiceNo = null)))
+            val current = checkNotNull(ledger.statementData("c", "p"))
+            assertThat(current.receipts.single().allocations.single().invoiceNo).isEqualTo("INV/002")
+            val print = buildStatement(current, header, "2026-01-15")
+            assertThat(print.payments.single().appliedTo).containsExactly("INV/002")
+            assertThat(print.totalDuePaise).isEqualTo(16_000L)
+            assertThat(planStatementPages(print)).isNotEmpty()
+            assertThat(db.invoiceDao().getById("c", "server")).isEqualTo(independent)
+        }
+        assertThat(next.payments.single().appliedTo).containsExactly("INV/001")
     }
 
     private suspend fun seed(db: ShoppiDatabase) {

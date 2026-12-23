@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.shoppi.data.clock.Clock
+import com.shoppi.data.daybook.DaybookRepository
 import com.shoppi.data.db.AppDatabaseProvider
 import com.shoppi.data.db.TransactionRunner
 import com.shoppi.data.db.SoftDelete
@@ -30,6 +31,7 @@ import com.shoppi.database.entity.SyncOutboxEntity
 import com.shoppi.database.security.DatabaseKeyManager
 import com.shoppi.model.auth.Permission
 import com.shoppi.model.auth.Role
+import com.shoppi.model.daybook.DaybookQuery
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1005,13 +1007,17 @@ class InvoiceRepositoryTest {
         val number = "INV/20260115/099"
         assertThat(invoices.renumberInvoice(SEED_ID, Role.ADMIN, sale.invoiceId, number))
             .isEqualTo(RenumberInvoiceResult.Success(number))
-        suspend fun search(no: String) =
-            db.voucherDao().listPage(SEED_ID, null, null, null, "%$no%", 10, 0)
+        val daybook = DaybookRepository(db.voucherDao(), tx)
+        suspend fun search(no: String) = daybook.allFiltered(SEED_ID, DaybookQuery(search = no))
         assertThat(search(number).single().invoiceId).isEqualTo(sale.invoiceId)
+        assertThat(db.invoiceDao().getById(SEED_ID, search(number).single().invoiceId!!)!!.invoiceNo)
+            .isEqualTo(number)
         assertThat(search(sale.invoiceNo)).isEmpty()
         val movement = db.stockMovementDao().observeByItem(SEED_ID, "item-1").first().single()
         assertThat(movement.referenceId).isEqualTo(sale.invoiceId)
         assertThat(movement.referenceNo).isEqualTo(number)
+        assertThat(db.stockMovementDao().observePreview(SEED_ID, "item-1").first().single().movement.notes)
+            .isEqualTo("Sold on invoice $number")
         val receiptId = payment.result.receiptId
         val detail = receipts.receiptById(SEED_ID, receiptId)!!
         assertThat(detail.allocations.single().invoiceNo).isEqualTo(number)

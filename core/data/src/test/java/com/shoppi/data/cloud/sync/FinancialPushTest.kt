@@ -132,7 +132,8 @@ class FinancialPushTest {
         }
         override suspend fun deleteMasterRow(table: String, id: String, expectedVersion: Long?) = verdict("deleteMasterRow")
         override suspend fun createInvoiceV2(payload: JsonObject, items: JsonArray, idempotencyKey: String, clientInvoiceId: String): RpcOutcome {
-            add("createInvoiceV2", "key" to idempotencyKey, "clientId" to clientInvoiceId, "items" to items.toString())
+            add("createInvoiceV2", "key" to idempotencyKey, "clientId" to clientInvoiceId,
+                "items" to items.toString(), "payload" to payload.toString())
             return verdict("createInvoiceV2")
         }
         override suspend fun deleteInvoiceRpc(invoiceId: String): RpcOutcome { add("deleteInvoiceRpc", "id" to invoiceId); return verdict("deleteInvoiceRpc") }
@@ -383,6 +384,17 @@ class FinancialPushTest {
         gw.script("createInvoiceV2", rejected("invoice_no already exists for company"))
         assertThat(engine(outbox, state, gw, reader, writer).runPushOnly().conflicts).isEqualTo(1)
         assertThat(outbox.rows.single().error).isEqualTo("invoice_no already exists for company")
+
+        reader.invoices["inv1"] = invoice(no = "INV-2")
+        outbox.updateStatus(outbox.rows.single().opId, "PENDING", null)
+        gw.script("createInvoiceV2", applied())
+        val retry = engine(outbox, state, gw, reader, writer)
+        assertThat(retry.runPushOnly().acked).isEqualTo(1)
+        assertThat(retry.runPushOnly().acked).isEqualTo(0)
+        assertThat(gw.calls.map { it.method }).containsExactly("createInvoiceV2", "createInvoiceV2")
+        assertThat(gw.calls.map { it.arg("clientId") }).containsExactly("inv1", "inv1")
+        assertThat(gw.calls.map { obj(it.arg("payload")!!)["invoice_no"] })
+            .containsExactly(JsonPrimitive("INV-1"), JsonPrimitive("INV-2")).inOrder()
     }
 
     @Test
