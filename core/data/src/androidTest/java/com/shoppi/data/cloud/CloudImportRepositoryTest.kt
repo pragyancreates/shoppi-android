@@ -204,10 +204,11 @@ class CloudImportRepositoryTest {
         db = dbProvider.database()
         assertThat(db.syncStateDao().getByKey(SyncStateKeys.SYNC_CURSOR_SEQ)?.value).isEqualTo("0")
         assertThat(db.syncStateDao().getByKey(SyncStateKeys.SYNC_BOOTSTRAPPED)?.value).isEqualTo("1")
+        assertThat(db.localUserDao().findByCloudUserIdIncludingTombstoned(INVENTOR_ID)).isNotNull()
         val gateway = FakeSyncGateway().apply {
             minSeq = 101L
             maxSeq = 101L
-            changeLog = listOf(SyncChange(101L, "parties", PARTY_ID, "DELETE"))
+            changeLog = listOf(SyncChange(101L, "user_profiles", INVENTOR_ID, "DELETE"))
         }
         val engine = SyncEngine(
             db.syncOutboxDao(), db.syncStateDao(), gateway, ProductionMasterEntityReader(db),
@@ -216,7 +217,7 @@ class CloudImportRepositoryTest {
             hasLocalBusinessRows = { true },
         )
         assertThat(engine.runSyncPass(SyncTrigger.PERIODIC).cursorSeq).isEqualTo(101L)
-        assertThat(db.partyDao().countLiveByCompany(COMPANY_ID)).isEqualTo(0)
+        assertThat(db.localUserDao().findByCloudUserIdIncludingTombstoned(INVENTOR_ID)).isNull()
     }
 
     @Test
