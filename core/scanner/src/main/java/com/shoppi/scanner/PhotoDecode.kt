@@ -1,12 +1,15 @@
 package com.shoppi.scanner
 
-import android.content.ContentResolver
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
-import android.provider.OpenableColumns
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.shoppi.model.search.MAX_SERIAL_LENGTH
 import com.shoppi.model.search.normalizeSerial
 import kotlinx.coroutines.Dispatchers
@@ -52,48 +55,76 @@ sealed interface PhotoDecodeOutcome {
 }
 
 /**
- * Guard a picked photo (MIME via resolver, size via [OpenableColumns.SIZE]),
+ * Guard a picked photo (MIME via resolver, size from actual bytes),
  * decode it downsampled with EXIF orientation applied, and return the
  * first detected value that is non-blank after [normalizeSerial].
  * Undecodable photos and empty-after-normalize results are [NoBarcode].
  */
 suspend fun decodePhoto(
     uri: Uri,
-    contentResolver: ContentResolver,
+    context: Context,
     detector: BarcodeDetector,
 ): PhotoDecodeOutcome = withContext(Dispatchers.IO) {
-    val mimeType = runCatching { contentResolver.getType(uri) }.getOrNull()
-    val sizeBytes = querySize(contentResolver, uri)
-    photoGuardError(mimeType, sizeBytes)?.let { copy ->
+    val resolver = context.contentResolver
+    val mimeType = try {
+        resolver.getType(uri)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+    photoGuardError(mimeType, null)?.let { copy ->
         return@withContext PhotoDecodeOutcome.Rejected(copy)
     }
 
-    val bitmap = preparePhotoBitmap {
-        runCatching { contentResolver.openInputStream(uri) }.getOrNull()
-    } ?: return@withContext PhotoDecodeOutcome.NoBarcode
+    decodePhoto(context.cacheDir, detector) { resolver.openInputStream(uri) }
+}
 
-    try {
-        val text = detector.detectBitmap(bitmap)
-            .firstNotNullOfOrNull { normalizeSerial(it).ifEmpty { null } }
-        if (text == null) PhotoDecodeOutcome.NoBarcode else PhotoDecodeOutcome.Decoded(text)
-    } catch (e: Exception) {
+internal suspend fun decodePhoto(
+    directory: File,
+    detector: BarcodeDetector,
+    open: () -> InputStream?,
+): PhotoDecodeOutcome {
+    return try {
+        val file = File.createTempFile("scan-", ".tmp", directory)
+        val bitmap = try {
+            val input = open() ?: return PhotoDecodeOutcome.NoBarcode
+            input.use {
+                file.outputStream().use { out ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var remaining = MAX_PHOTO_SIZE_BYTES.toInt()
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer, 0, minOf(buffer.size, remaining + 1))
+                        if (count < 0) break
+                        if (count > remaining) return PhotoDecodeOutcome.Rejected(ScannerCopy.photoSize)
+                        out.write(buffer, 0, count)
+                        remaining -= count
+                    }
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            preparePhotoBitmap { file.inputStream() } ?: return PhotoDecodeOutcome.NoBarcode
+        } finally {
+            file.delete()
+        }
+        detectAndRecycle(bitmap, detector)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
         PhotoDecodeOutcome.NoBarcode
-    } finally {
-        bitmap.recycle()
     }
 }
 
-private fun querySize(contentResolver: ContentResolver, uri: Uri): Long? =
-    runCatching {
-        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-            if (!cursor.moveToFirst()) {
-                null
-            } else {
-                val index = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (index < 0 || cursor.isNull(index)) null else cursor.getLong(index)
-            }
-        }
-    }.getOrNull()
+private suspend fun detectAndRecycle(bitmap: Bitmap, detector: BarcodeDetector): PhotoDecodeOutcome =
+    try {
+        currentCoroutineContext().ensureActive()
+        val text = detector.detectBitmap(bitmap)
+            .firstNotNullOfOrNull { normalizeSerial(it).ifEmpty { null } }
+        if (text == null) PhotoDecodeOutcome.NoBarcode else PhotoDecodeOutcome.Decoded(text)
+    } finally {
+        bitmap.recycle()
+    }
 
 /**
  * Decode [openStream] with bounds first, downsampled to a long edge of

@@ -48,6 +48,8 @@ class ScannerSheetStateTest {
         override val detections: Flow<List<String>> = flow
 
         val torchCalls = mutableListOf<Boolean>()
+        var analyzing = false
+        override fun setAnalysisActive(active: Boolean) { analyzing = active }
 
         override suspend fun detectBitmap(bitmap: Bitmap): List<String> = listOf("PHOTO-1")
 
@@ -163,10 +165,15 @@ class ScannerSheetStateTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("scannerDetectedValue").assertTextContains("SN-42")
+        composeRule.runOnIdle { assertThat(fake.analyzing).isFalse() }
+        composeRule.mainClock.advanceTimeBy(30_000)
+        composeRule.runOnIdle { fake.emit("STALE") }
+        composeRule.onNodeWithTag("scannerDetectedValue").assertTextContains("SN-42")
 
         composeRule.onNodeWithTag("scannerUseAsSerial").performClick()
 
         assertThat(writes).containsExactly(listOf("SN-0", "SN-42")).inOrder()
+        composeRule.runOnIdle { assertThat(fake.analyzing).isTrue() }
     }
 
     @Test

@@ -3,7 +3,7 @@ name: JVM tests
 
 on:
   push:
-    branches: [ticket/05-crash-safe-restore, integration/05-crash-safe-restore]
+    branches: [ticket/05-crash-safe-restore, integration/05-crash-safe-restore, ticket-41-scanner-photo]
     paths-ignore: ['docs/**']
   workflow_dispatch:
     inputs:
@@ -48,6 +48,16 @@ jobs:
 
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
+
+      - if: github.ref_name == 'ticket-41-scanner-photo'
+        run: ./gradlew :core:scanner:assembleDebugAndroidTest --no-daemon --max-workers=2 --console=plain
+      - if: github.ref_name == 'ticket-41-scanner-photo'
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner-tests
+          path: core/scanner/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Run model and Android debug JVM suites
         if: ${{ !inputs.data_apk && !inputs.buyer_apks && !inputs.invoice_apk }}
