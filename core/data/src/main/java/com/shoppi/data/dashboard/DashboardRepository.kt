@@ -12,6 +12,10 @@ import com.shoppi.model.purchase.isExpectedOverdue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.buffer
 
 /** One tracked needs-attention row (web NeedsAttentionRow fields). */
 data class NeedsAttentionItem(
@@ -53,7 +57,7 @@ internal fun Flow<List<StockItemEntity>>.dashboardStock(): Flow<DashboardStock> 
         )
     }
     DashboardStock(rows, NeedsAttentionData(out, low))
-}
+}.distinctUntilChanged().buffer(0).flowOn(Dispatchers.Default)
 
 private fun StockItemEntity.toNeedsAttentionItem() =
     NeedsAttentionItem(id, name, sku, currentStockMilli, reorderPointMilli, supplierId)
@@ -169,7 +173,7 @@ class DefaultDashboardRepository(
             limit = QUICK_ADD_LIMIT,
         )
         QuickAddData(shownPresets = shown, enabledTotal = enabledKeys.size)
-    }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     private companion object {
         /** Web useMovements(20) window (RecentActivity.tsx). */

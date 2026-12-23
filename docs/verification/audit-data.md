@@ -404,3 +404,41 @@ can still lose precision in a two-decimal server column.
   blank. No visual or performance measurements.
 - [Post-merge T4](phase-46.md): hosted checks passed and 741/741 instrumented
   tests passed on the Samsung at the same `9fc645a` revision.
+
+## Ticket 54 — background stock updates (2026-12-23)
+
+Hosted JVM/Robolectric, Android API 34, in-memory Room, fake gateway,
+production delta pull and merge writer. `StockDeltaTest` seeds 500 items,
+opens both stock pipelines, then changes only brand/version on all 500 in
+ten 50-row transactions. Counts exclude initial state and a final visible
+stock edit that must reach both collectors. One run per revision:
+
+| Revision / JVM result | Dashboard raw → delivered | Analytics raw → delivered |
+| --- | ---: | ---: |
+| [c77e15e baseline passed](https://github.com/pragyancreates/shoppi-android/actions/runs/51380231049) | 9 → 9 | 10 → 10 |
+| [26c3227 passed](https://github.com/pragyancreates/shoppi-android/actions/runs/51381494218) | 8 → 0 | 8 → 0 |
+
+Raw counts are DAO emissions, sensitive to Room scheduling. SQL counts and
+speedup were not measured. Equality suppresses identical projections after
+the read; changed values still propagate. The tests check upstream work
+leaves the collecting thread. Repository `flowOn(Default)` covers stock,
+category, preset, brand and ledger transforms; party flows use the injected
+merge dispatcher (Default). Catalog paging already builds on Default.
+Cold stock flows retain one prior projection per active collector for
+equality, with a rendezvous handoff. No `stateIn`/`WhileSubscribed`: the two
+queries return different projections, and replay would retain full lists
+after collectors leave. Reopening requires a fresh query.
+
+Web `2533a26c11167bf1182f448e7d65c46a3e982e55`: compared DemandForecastChart,
+customer-search, reorder-engine and anomaly-engine. Preserve Android signed
+shipments and existing elapsed 90-day cutoff (web `subDays` can differ near
+DST); no cutoff behavior change. Historical demand now buckets in one scan.
+Zoned endpoints are reused within a scan, preserving local gap/overlap rules.
+Customer ranking retains up to 4,096 raw and normalized text tuples per
+repository until the next populated search or disposal, never balances or
+result rows. Regression tests cover changed fields, midnight, future
+movements and DST. No appearance or motion changes.
+
+Samsung Dashboard-open background sync Perfetto trace **deferred — pending
+device availability** by owner request. No APK, frame, heap, GC or physical
+device measurements. Ticket 14's separate heap check remains open.

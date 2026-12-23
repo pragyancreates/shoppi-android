@@ -20,6 +20,8 @@ import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Ledger list/header reads (M14 spec section 4, decisions Dv2-Dv4).
@@ -125,7 +127,7 @@ class LedgerRepository(
             totalDebtPaise = debts.sum(),
             debtorCount = debts.count { it > 0L },
         )
-    }.distinctUntilChanged()
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     /**
      * Ledger detail (spec section 4/Dv2/Dv8): the summary is delegated

@@ -4,6 +4,20 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class CustomerSearchTest {
+    @Test fun repeatedSearchReusesOnlyUnchangedTextAndReturnsCurrentRows() {
+        val cache = CustomerSearchKeys()
+        val original = TestCustomer("1", "Ji-ban  Das", "98-76", "Market\u00a0Road", "AB-123")
+        val first = cache.prepare(listOf(original)).single()
+        val copy = original.copy(id = "2")
+        assertThat(cache.prepare(listOf(copy)).single()).isSameInstanceAs(first)
+        val edited = original.copy(phone = "444", address = null, gstin = "XYZ", name = "Rohan")
+        for (rows in listOf(listOf(original), listOf(copy), listOf(edited, original))) {
+            for (query in listOf("jiban", "jibon", "9876", "market road", "ab123", "444", "xyz", "roh")) {
+                assertThat(rankCustomers(query, rows, cache = cache)).isEqualTo(rankCustomers(query, rows))
+            }
+        }
+    }
+
     private data class TestCustomer(
         override val id: String,
         override val name: String,

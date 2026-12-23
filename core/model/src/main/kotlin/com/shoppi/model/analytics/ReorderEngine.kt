@@ -82,12 +82,12 @@ private fun dailyConsumptionBuckets(
 ): LongArray {
     val buckets = LongArray(WINDOW_DAYS)
     val cutoffMillis = nowMillis - WINDOW_DAYS * DAY_MS
-    val zone = ZoneId.systemDefault()
+    val now = java.time.Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault())
     for (movement in movements) {
         val outbound = movement.kind == AnalyticsMovementKind.SHIPPED ||
             (movement.kind == AnalyticsMovementKind.ADJUSTED && movement.quantityMilli < 0)
         if (!outbound || movement.createdAtMillis < cutoffMillis) continue
-        val dayOffset = fullDaysBetween(movement.createdAtMillis, nowMillis, zone)
+        val dayOffset = now.fullDaysSince(movement.createdAtMillis)
             .coerceIn(0L, (WINDOW_DAYS - 1).toLong())
             .toInt()
         buckets[dayOffset] += abs(movement.quantityMilli)

@@ -13,6 +13,9 @@ import com.shoppi.model.preset.slugifyCategory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.json.JSONObject
 import java.util.UUID
 
@@ -93,7 +96,7 @@ class CategoryRepository(
         categories.map { category ->
             CategoryWithCount(category = category, itemCount = countByCategoryId[category.id] ?: 0)
         }
-    }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     suspend fun createCategory(companyId: String, name: String): CategoryResult {
         val trimmed = name.trim()

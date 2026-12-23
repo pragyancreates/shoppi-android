@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Test
 
 class DashboardStockTest {
@@ -18,7 +19,9 @@ class DashboardStockTest {
             needsReview = false, tallyGuid = null, createdAt = 1L, updatedAt = 1L, rowVersion = 3L, deletedAt = null,
         )
         var subscriptions = 0
+        val collector = Thread.currentThread()
         val stock = flow {
+            assertNotSame(collector, Thread.currentThread())
             subscriptions++
             emit(listOf(item, item.copy(id = "b", isStockTracked = false),
                 item.copy(id = "c", currentStockMilli = 1000), item.copy(id = "d")))

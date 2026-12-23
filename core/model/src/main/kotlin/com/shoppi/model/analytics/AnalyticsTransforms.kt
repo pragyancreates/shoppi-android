@@ -503,37 +503,38 @@ fun demandSeries(
     nowMillis: Long,
 ): DemandSeries {
     val zone = ZoneId.systemDefault()
-    val itemMovements = movements.filter { it.itemId == item.id }
-
     val cutoffMillis = nowMillis - 90L * DAY_MS
-    val outboundMilli = itemMovements
-        .filter { movement ->
-            (movement.kind == AnalyticsMovementKind.SHIPPED ||
-                (movement.kind == AnalyticsMovementKind.ADJUSTED && movement.quantityMilli < 0)) &&
-                movement.createdAtMillis >= cutoffMillis
+    val nowDate = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+    val starts = LongArray(30) { nowDate.minusDays(29L - it).atStartOfDay(zone).toInstant().toEpochMilli() }
+    val changes = LongArray(starts.size)
+    var outboundMilli = 0L
+    for (movement in movements) {
+        if (movement.itemId != item.id) continue
+        val time = movement.createdAtMillis
+        // The web average has only a lower bound; actuals stop at now.
+        if (time >= cutoffMillis && (movement.kind == AnalyticsMovementKind.SHIPPED ||
+                (movement.kind == AnalyticsMovementKind.ADJUSTED && movement.quantityMilli < 0))) {
+            outboundMilli += abs(movement.quantityMilli)
         }
-        .sumOf { abs(it.quantityMilli) }
+        if (time < starts.first() || time > nowMillis) continue
+        // Last start <= time, including coincident starts across a skipped local date.
+        var lo = 0
+        var hi = starts.size
+        while (lo + 1 < hi) {
+            val mid = (lo + hi) / 2
+            if (starts[mid] <= time) lo = mid else hi = mid
+        }
+        changes[lo] += movement.quantityMilli
+    }
     val avgDailyMilli = outboundMilli.toDouble() / 90.0
 
     val points = mutableListOf<DemandPoint>()
-    val nowDate = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+    var actual = item.currentStockMilli - changes.sum()
     for (dayOffset in -30..0) {
-        val date = nowDate.plusDays(dayOffset.toLong())
-        val dayEndMillis = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
-        var netFutureMilli = 0L
-        for (movement in itemMovements) {
-            if (movement.createdAtMillis <= dayEndMillis || movement.createdAtMillis > nowMillis) {
-                continue
-            }
-            netFutureMilli += when (movement.kind) {
-                AnalyticsMovementKind.RECEIVED -> -movement.quantityMilli
-                AnalyticsMovementKind.SHIPPED -> -movement.quantityMilli
-                AnalyticsMovementKind.ADJUSTED -> -movement.quantityMilli
-            }
-        }
+        if (dayOffset > -30) actual += changes[dayOffset + 29]
         points += DemandPoint(
             dayOffset = dayOffset,
-            actualMilli = maxOf(0L, item.currentStockMilli + netFutureMilli),
+            actualMilli = maxOf(0L, actual),
             projectedMilli = null,
         )
     }

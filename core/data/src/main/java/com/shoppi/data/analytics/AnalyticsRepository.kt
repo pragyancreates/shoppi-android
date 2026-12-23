@@ -19,6 +19,8 @@ import com.shoppi.model.stock.analyticsKindOfWire
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.Dispatchers
 
 data class InsightWindow(
@@ -92,6 +94,9 @@ interface AnalyticsRepository {
     ): ReorderApplyResult
 }
 
+internal fun Flow<List<AnalyticsItemLite>>.analyticsStock() =
+    distinctUntilChanged().buffer(0).flowOn(Dispatchers.Default)
+
 class DefaultAnalyticsRepository(
     database: ShoppiDatabase,
     private val partyRepository: PartyRepository,
@@ -107,7 +112,7 @@ class DefaultAnalyticsRepository(
     private val purchaseOrderReceiptItemDao = database.purchaseOrderReceiptItemDao()
 
     override fun observeAllItems(companyId: String): Flow<List<AnalyticsItemLite>> =
-        stockItemDao.analyticsItems(companyId)
+        stockItemDao.analyticsItems(companyId).analyticsStock()
 
     override fun observeMovementsSince(
         companyId: String,
@@ -135,7 +140,7 @@ class DefaultAnalyticsRepository(
     override fun observeCategories(companyId: String): Flow<List<AnalyticsCategoryRow>> =
         categoryDao.observeLiveByCompany(companyId).map { rows ->
             rows.map { row -> AnalyticsCategoryRow(id = row.id, name = row.name) }
-        }
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     override fun observeSuppliers(companyId: String): Flow<List<SupplierListItem>> =
         partyRepository.observeSuppliers(companyId)
