@@ -9,6 +9,9 @@ import com.shoppi.database.entity.SyncOutboxEntity
 interface SyncOutboxDao {
 
     @Insert
+    suspend fun insertAll(rows: List<SyncOutboxEntity>)
+
+    @Insert
     suspend fun insert(entry: SyncOutboxEntity)
 
     @Query(

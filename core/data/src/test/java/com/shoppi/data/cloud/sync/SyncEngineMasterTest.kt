@@ -50,6 +50,8 @@ class SyncEngineMasterTest {
         val rows = mutableListOf<SyncOutboxEntity>()
         var throwOnGates = false
 
+        override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
+
         override suspend fun insert(entry: SyncOutboxEntity) { rows.add(entry) }
         override suspend fun pending(limit: Int): List<SyncOutboxEntity> =
             rows.filter { it.status == "PENDING" }.take(limit)

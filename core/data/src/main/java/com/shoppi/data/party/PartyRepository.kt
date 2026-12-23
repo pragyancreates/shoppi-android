@@ -455,30 +455,32 @@ class PartyRepository(
             // included (web useCompanyItems universe, spec B3); each
             // row bumps rowVersion and carries its own outbox row,
             // mirroring CategoryRepository's delete reassignment.
-            for (item in stockItemDaoTx.getLiveBySupplier(companyId, existing.id)) {
+            val pendingOps = outboxWriter.batch()
+            stockItemDaoTx.updateAll(stockItemDaoTx.getLiveBySupplier(companyId, existing.id).map { item ->
                 val nulled = item.copy(
                     supplierId = null,
                     updatedAt = now,
                     rowVersion = item.rowVersion + 1,
                 )
-                stockItemDaoTx.update(nulled)
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE_STOCK_ITEM,
                     entityId = nulled.id,
                     opType = OP_UPSERT,
                     payloadJson = stockItemPayload(nulled),
                     baseRowVersion = item.rowVersion,
                 )
-            }
+                nulled
+            })
             val tombstone = softDelete.deleteParty(existing)
             partyDaoTx.update(tombstone)
-            outboxWriter.record(
+            pendingOps.record(
                 entityType = ENTITY_TYPE,
                 entityId = tombstone.id,
                 opType = OP_DELETE,
                 payloadJson = partyPayload(tombstone),
                 baseRowVersion = existing.rowVersion,
             )
+            pendingOps.flush()
             PartyResult.Success(tombstone.id)
         }
     }

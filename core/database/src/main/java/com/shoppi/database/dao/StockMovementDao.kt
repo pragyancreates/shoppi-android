@@ -48,6 +48,9 @@ data class MovementWindowRow(
  */
 @Dao
 interface StockMovementDao {
+
+    @Insert
+    suspend fun insertAll(rows: List<StockMovementEntity>)
     // A null id marks a confidence aggregate. Keep it in the same snapshot as
     // the live window; ordinary Analytics charts need only the first arm.
     @Query("""

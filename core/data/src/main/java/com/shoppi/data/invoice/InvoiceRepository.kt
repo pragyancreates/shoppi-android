@@ -189,6 +189,8 @@ class InvoiceRepository(
             val interState = policy == InvoiceTaxPolicy.INTER
 
             val stockItemDaoTx = db.stockItemDao()
+            val liveItems = input.lines.mapNotNull { it.itemId }.distinct().chunked(900)
+                .flatMap { stockItemDaoTx.getByIds(companyId, it) }.associateBy { it.id }
             val itemsById = LinkedHashMap<String, StockItemEntity>()
             val prepared = mutableListOf<PreparedLine>()
             for (line in input.lines) {
@@ -231,7 +233,7 @@ class InvoiceRepository(
                 if (itemId != null && itemId !in itemsById) {
                     // getById excludes tombstones; any other mismatch is a
                     // validation failure, never a silent skip (Dv13).
-                    val item = stockItemDaoTx.getById(itemId)
+                    val item = liveItems[itemId]
                     if (item == null || item.companyId != companyId) {
                         return@inTransaction validationError(
                             "Invoice line references an item that does not belong to this company.",
@@ -456,12 +458,9 @@ class InvoiceRepository(
                 val prefix = resolveInvoicePrefix(company.invoicePrefix)
                 val dateSegment = yyyymmdd(invoiceDate)
                 val sequenceDaoTx = db.numberSequenceDao()
-                var sequence = sequenceDaoTx.get(companyId, prefix, dateSegment)?.lastSequence ?: 0
-                var candidate: String
-                do {
-                    sequence++
-                    candidate = formatInvoiceNumber(prefix, invoiceDate, sequence)
-                } while (invoiceDaoTx.existsByInvoiceNo(companyId, candidate))
+                val last = sequenceDaoTx.get(companyId, prefix, dateSegment)?.lastSequence ?: 0
+                val sequence = invoiceDaoTx.firstFreeSequence(companyId, "$prefix/$dateSegment/", last + 1)
+                val candidate = formatInvoiceNumber(prefix, invoiceDate, sequence)
                 sequenceDaoTx.upsert(
                     NumberSequenceEntity(
                         companyId = companyId, prefix = prefix,
@@ -557,21 +556,18 @@ class InvoiceRepository(
             val decrementedItemIds = LinkedHashSet<String>()
             val workingStock = itemsById.mapValues { it.value.currentStockMilli }.toMutableMap()
 
+            val seenSerials = prepared.flatMap { it.serials }.map { it.uppercase(Locale.ROOT) }
+                .distinct().chunked(900).flatMap { invoiceSerialDaoTx.existingSerials(companyId, it) }
+                .toMutableSet()
             for ((index, prep) in prepared.withIndex()) {
                 val line = prep.input
                 val tax = taxResults[index]
                 val lineId = UUID.randomUUID().toString()
-                // Company-wide duplicate warning before this line's rows
-                // land: earlier invoices (and earlier lines of this one)
-                // are already in the DB, matching the web RPC check order.
+                // Match persisted rows and earlier lines, never peers on this line.
                 for (serial in prep.serials) {
-                    if (invoiceSerialDaoTx.existsNormalizedInCompany(
-                            companyId, serial.uppercase(Locale.ROOT),
-                        )
-                    ) {
-                        duplicateSerials.add(serial)
-                    }
+                    if (serial.uppercase(Locale.ROOT) in seenSerials) duplicateSerials.add(serial)
                 }
+                prep.serials.mapTo(seenSerials) { it.uppercase(Locale.ROOT) }
                 val lineEntity = InvoiceLineEntity(
                     id = lineId,
                     companyId = companyId,
@@ -599,7 +595,6 @@ class InvoiceRepository(
                     rowVersion = 1L,
                     deletedAt = null,
                 )
-                invoiceLineDaoTx.insertAll(listOf(lineEntity))
                 val serialEntities = prep.serials.map { serial ->
                     InvoiceSerialEntity(
                         id = UUID.randomUUID().toString(),
@@ -613,9 +608,6 @@ class InvoiceRepository(
                         rowVersion = 1L,
                         deletedAt = null,
                     )
-                }
-                if (serialEntities.isNotEmpty()) {
-                    invoiceSerialDaoTx.insertAll(serialEntities)
                 }
                 lineEntities.add(lineEntity)
                 serialsByLineId[lineId] = serialEntities
@@ -653,14 +645,17 @@ class InvoiceRepository(
                         rowVersion = 1L,
                         deletedAt = null,
                     )
-                    stockMovementDaoTx.insert(movement)
                     movements.add(movement)
                 }
             }
 
-            // ---- outbox + final stock (step 9) ----
+            invoiceLineDaoTx.insertAll(lineEntities)
+            invoiceSerialDaoTx.insertAll(serialsByLineId.values.flatten())
             // One stock_item UPSERT per affected item with the final
             // stock; row_version bumps once per item per transaction.
+            val pendingOps = outboxWriter.batch()
+            stockMovementDaoTx.insertAll(movements)
+            val finalItems = mutableListOf<StockItemEntity>()
             for (itemId in decrementedItemIds) {
                 val original = itemsById[itemId]!!
                 val finalItem = original.copy(
@@ -668,8 +663,8 @@ class InvoiceRepository(
                     updatedAt = now,
                     rowVersion = original.rowVersion + 1,
                 )
-                stockItemDaoTx.update(finalItem)
-                outboxWriter.record(
+                finalItems.add(finalItem)
+                pendingOps.record(
                     entityType = ENTITY_TYPE_STOCK_ITEM,
                     entityId = finalItem.id,
                     opType = OP_UPSERT,
@@ -677,8 +672,9 @@ class InvoiceRepository(
                     baseRowVersion = original.rowVersion,
                 )
             }
+            stockItemDaoTx.updateAll(finalItems)
             for (movement in movements) {
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE_MOVEMENT,
                     entityId = movement.id,
                     opType = OP_UPSERT,
@@ -686,14 +682,14 @@ class InvoiceRepository(
                     baseRowVersion = null,
                 )
             }
-            outboxWriter.record(
+            pendingOps.record(
                 entityType = ENTITY_TYPE_VOUCHER,
                 entityId = voucher.id,
                 opType = OP_UPSERT,
                 payloadJson = VoucherPayloads.voucherPayload(voucher),
                 baseRowVersion = null,
             )
-            outboxWriter.record(
+            pendingOps.record(
                 entityType = ENTITY_TYPE_INVOICE,
                 entityId = invoiceId,
                 opType = OP_UPSERT,
@@ -704,6 +700,7 @@ class InvoiceRepository(
             // ---- draft delete + success (step 10) ----
             deleteDraftForSave(db, companyId, input.draftId)
             val negativeEntries = negativeStockEntries(negativeInputs)
+            pendingOps.flush()
             InvoiceResult.Success(
                 invoiceId = invoiceId,
                 invoiceNo = invoiceNo,
@@ -892,10 +889,12 @@ class InvoiceRepository(
             val movements = mutableListOf<StockMovementEntity>()
             val restoredItems = LinkedHashMap<String, StockItemEntity>()
             val workingStock = mutableMapOf<String, Long>()
+            val liveItems = lines.mapNotNull { it.itemId }.distinct().chunked(900)
+                .flatMap { stockItemDaoTx.getByIds(companyId, it) }.associateBy { it.id }
             for (line in lines) {
                 val itemId = line.itemId
                 if (itemId == null || !line.isStockTracked) continue
-                val item = stockItemDaoTx.getById(itemId) ?: continue
+                val item = liveItems[itemId] ?: continue
                 if (item.companyId != companyId) continue
                 if (itemId !in restoredItems) {
                     restoredItems[itemId] = item
@@ -918,17 +917,19 @@ class InvoiceRepository(
                     rowVersion = 1L,
                     deletedAt = null,
                 )
-                stockMovementDaoTx.insert(movement)
                 movements.add(movement)
             }
+            val pendingOps = outboxWriter.batch()
+            stockMovementDaoTx.insertAll(movements)
+            val finalItems = mutableListOf<StockItemEntity>()
             for ((itemId, original) in restoredItems) {
                 val finalItem = original.copy(
                     currentStockMilli = workingStock[itemId]!!,
                     updatedAt = now,
                     rowVersion = original.rowVersion + 1,
                 )
-                stockItemDaoTx.update(finalItem)
-                outboxWriter.record(
+                finalItems.add(finalItem)
+                pendingOps.record(
                     entityType = ENTITY_TYPE_STOCK_ITEM,
                     entityId = itemId,
                     opType = OP_UPSERT,
@@ -936,8 +937,9 @@ class InvoiceRepository(
                     baseRowVersion = original.rowVersion,
                 )
             }
+            stockItemDaoTx.updateAll(finalItems)
             for (movement in movements) {
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE_MOVEMENT,
                     entityId = movement.id,
                     opType = OP_UPSERT,
@@ -952,7 +954,7 @@ class InvoiceRepository(
             invoiceDaoTx.deleteById(companyId, invoiceId)
             if (voucher != null) {
                 voucherDaoTx.deleteById(companyId, voucher.id)
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE_VOUCHER,
                     entityId = voucher.id,
                     opType = OP_DELETE,
@@ -960,7 +962,7 @@ class InvoiceRepository(
                     baseRowVersion = voucher.rowVersion,
                 )
             }
-            outboxWriter.record(
+            pendingOps.record(
                 entityType = ENTITY_TYPE_INVOICE,
                 entityId = invoiceId,
                 opType = OP_DELETE,
@@ -969,6 +971,7 @@ class InvoiceRepository(
                 ),
                 baseRowVersion = invoice.rowVersion,
             )
+            pendingOps.flush()
             DeleteInvoiceResult.Success(invoice.invoiceNo)
         }
     }

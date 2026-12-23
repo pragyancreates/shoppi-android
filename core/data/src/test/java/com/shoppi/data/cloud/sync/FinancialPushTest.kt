@@ -54,6 +54,8 @@ class FinancialPushTest {
     private class Outbox : SyncOutboxDao {
         val rows = mutableListOf<SyncOutboxEntity>()
         var seq = 0
+        override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
+
         override suspend fun insert(entry: SyncOutboxEntity) { rows.add(entry.copy(createdAt = (++seq).toLong())) }
         override suspend fun pending(limit: Int) = rows.filter { it.status == "PENDING" }.take(limit)
         override suspend fun updateStatus(opId: String, status: String, error: String?) {

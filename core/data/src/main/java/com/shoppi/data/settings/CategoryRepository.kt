@@ -211,51 +211,53 @@ class CategoryRepository(
                 val fallback = categorySeeder.ensureUncategorized(db, companyId)
                 val now = clock.nowMillis()
                 val stockItemDao = db.stockItemDao()
-                for (item in stockItemDao.getLiveByCategory(companyId, existing.id)) {
+                val pendingOps = outboxWriter.batch()
+                stockItemDao.updateAll(stockItemDao.getLiveByCategory(companyId, existing.id).map { item ->
                     val reassigned = item.copy(
                         categoryId = fallback.id,
                         updatedAt = now,
                         rowVersion = item.rowVersion + 1,
                     )
-                    stockItemDao.update(reassigned)
-                    outboxWriter.record(
+                    pendingOps.record(
                         entityType = ENTITY_TYPE_STOCK_ITEM,
                         entityId = reassigned.id,
                         opType = OP_UPSERT,
                         payloadJson = stockItemPayload(reassigned),
                         baseRowVersion = item.rowVersion,
                     )
-                }
+                    reassigned
+                })
                 // C11: web clears company_custom_presets.category_id on
                 // category delete (on delete set null); Android's NOT NULL
                 // column mirrors that as a reassign to Uncategorized. Tombstones
                 // are excluded, archived-but-live rows included (they keep
                 // resolving for existing items). Same transaction + outbox.
                 val customPresetDao = db.companyCustomPresetDao()
-                for (preset in customPresetDao.getLiveByCategory(companyId, existing.id)) {
+                customPresetDao.updateAll(customPresetDao.getLiveByCategory(companyId, existing.id).map { preset ->
                     val reassigned = preset.copy(
                         categoryId = fallback.id,
                         updatedAt = now,
                         rowVersion = preset.rowVersion + 1,
                     )
-                    customPresetDao.update(reassigned)
-                    outboxWriter.record(
+                    pendingOps.record(
                         entityType = ENTITY_TYPE_CUSTOM_PRESET,
                         entityId = reassigned.id,
                         opType = OP_UPSERT,
                         payloadJson = customPresetPayload(reassigned),
                         baseRowVersion = preset.rowVersion,
                     )
-                }
+                    reassigned
+                })
                 val tombstone = softDelete.deleteCategory(existing)
                 categoryDao.update(tombstone)
-                outboxWriter.record(
+                pendingOps.record(
                     entityType = ENTITY_TYPE,
                     entityId = tombstone.id,
                     opType = OP_DELETE,
                     payloadJson = categoryPayload(tombstone),
                     baseRowVersion = existing.rowVersion,
                 )
+                pendingOps.flush()
                 CategoryResult.Success(tombstone.id)
             }
         } catch (e: CancellationException) {

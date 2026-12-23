@@ -1012,6 +1012,8 @@ class PurchaseOrderReceiveTest {
         val realOutbox = db.syncOutboxDao()
         val failingOnFirst = OutboxWriter({
             object : SyncOutboxDao {
+                override suspend fun insertAll(rows: List<SyncOutboxEntity>) { rows.forEach { insert(it) } }
+
                 override suspend fun insert(entry: SyncOutboxEntity) {
                     // First receive outbox record is the voucher (pinned order).
                     throw RuntimeException("outbox boom on voucher record")

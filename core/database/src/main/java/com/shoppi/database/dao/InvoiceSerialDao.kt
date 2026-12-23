@@ -19,6 +19,15 @@ import com.shoppi.database.entity.InvoiceSerialEntity
 @Dao
 interface InvoiceSerialDao {
 
+    @Query("SELECT * FROM invoice_serials WHERE company_id = :companyId AND invoice_id IN (:ids) AND deleted_at IS NULL ORDER BY rowid")
+    suspend fun listForInvoices(companyId: String, ids: List<String>): List<InvoiceSerialEntity>
+
+    @Query("""
+        SELECT DISTINCT serial_normalized FROM invoice_serials
+        WHERE company_id = :companyId AND serial_normalized IN (:valuesToCheck) AND deleted_at IS NULL
+    """)
+    suspend fun existingSerials(companyId: String, valuesToCheck: List<String>): List<String>
+
     @Insert
     suspend fun insertAll(serials: List<InvoiceSerialEntity>)
 
