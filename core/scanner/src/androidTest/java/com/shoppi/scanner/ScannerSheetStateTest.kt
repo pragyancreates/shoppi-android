@@ -15,6 +15,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.lifecycle.Lifecycle
@@ -225,7 +227,9 @@ class ScannerSheetStateTest {
         composeRule.onNodeWithTag("scannerModePhoto").performClick()
         composeRule.onNodeWithTag("scannerManualField").assertIsDisplayed()
         composeRule.onNodeWithTag("scannerManualField").performTextInput("SN-77")
-        composeRule.onNodeWithTag("scannerManualAdd").performClick()
+        composeRule.onNodeWithTag("scannerManualAdd")
+            .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
 
         assertThat(writes).containsExactly(listOf("SN-0", "SN-77")).inOrder()
     }

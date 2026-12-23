@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -594,7 +597,6 @@ private fun LiveCameraPreview(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var bindFailed by remember(detector, lifecycleOwner) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
 
     val previewView = remember(detector) {
         if (detector == null) PreviewView(context) else null
@@ -633,10 +635,30 @@ private fun LiveCameraPreview(
         return
     }
 
+    Column {
+        PreviewSurface(
+            previewView, effectiveDetector, pausedContent != null, torchOn,
+            hasTorch = detector != null || prodDetector?.torchOn != null,
+        )
+        pausedContent?.invoke()
+    }
+}
+
+@Composable
+private fun PreviewSurface(
+    previewView: PreviewView?,
+    effectiveDetector: BarcodeDetector?,
+    paused: Boolean,
+    torchOn: Boolean,
+    hasTorch: Boolean,
+) {
+    val scope = rememberCoroutineScope()
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (pausedContent == null) ScannerPreviewHeight else androidx.compose.ui.unit.Dp(0f)),
+            .clipToBounds()
+            .height(if (paused) 0.dp else ScannerPreviewHeight)
+            .requiredHeight(ScannerPreviewHeight),
     ) {
         if (previewView != null) {
             AndroidView(
@@ -658,7 +680,7 @@ private fun LiveCameraPreview(
                 )
             }
         }
-        if (effectiveDetector != null && pausedContent == null && (detector != null || prodDetector?.torchOn != null)) {
+        if (effectiveDetector != null && !paused && hasTorch) {
             ShoppiIconButton(
                 icon = if (torchOn) ShoppiIcons.FlashlightOn else ShoppiIcons.FlashlightOff,
                 contentDescription = if (torchOn) "Turn torch off" else "Turn torch on",
@@ -672,7 +694,6 @@ private fun LiveCameraPreview(
             )
         }
     }
-    pausedContent?.invoke()
 }
 
 /** Still-image detector for photo decode: injected fake wins. */
