@@ -320,3 +320,10 @@ are deferred at owner request. No device or performance measurements.
   resource table. Observed permissions: ACCESS_NETWORK_STATE, CAMERA,
   FOREGROUND_SERVICE, INTERNET, RECEIVE_BOOT_COMPLETED, USE_BIOMETRIC,
   USE_FINGERPRINT, WAKE_LOCK and the app's dynamic receiver permission.
+- `710b9a8`: [Release safety](https://github.com/pragyancreates/shoppi-android/actions/runs/51364142060)
+  passed on retry after Kotlin plugin resolution failed. Six unsigned requests
+  rejected, debug and benchmark built, direct and aggregate APK/AAB signatures
+  verified, R8 mapping and barcode registrar present. Packaged APK checks
+  passed for permissions, backup flags, five cache paths and absence of
+  profiling/debugging. Both APK SHA-256 values:
+  `698c67caedf04113f1c82c30210d06084281d3de028342f80fdef3cc4635e63e`.
